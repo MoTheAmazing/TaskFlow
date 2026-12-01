@@ -1,0 +1,56 @@
+com.taskflow.app-core-ktx-1.15.0-0 C:\Users\muham\.gradle\caches\8.13\transforms\03c36b8bc2df3318bb8eed305482955f\transformed\core-ktx-1.15.0\res
+com.taskflow.app-ui-text-release-1 C:\Users\muham\.gradle\caches\8.13\transforms\04bc7873091df4f98647a5938422ae18\transformed\ui-text-release\res
+com.taskflow.app-material3-release-2 C:\Users\muham\.gradle\caches\8.13\transforms\0aa7cbfb2f5edd787097ff32df73c39b\transformed\material3-release\res
+com.taskflow.app-profileinstaller-1.4.0-3 C:\Users\muham\.gradle\caches\8.13\transforms\28a52a3ec9135270f462eb6c6804d660\transformed\profileinstaller-1.4.0\res
+com.taskflow.app-ui-graphics-release-4 C:\Users\muham\.gradle\caches\8.13\transforms\2ea07685fe89c561a841e46964875ca1\transformed\ui-graphics-release\res
+com.taskflow.app-savedstate-ktx-1.2.1-5 C:\Users\muham\.gradle\caches\8.13\transforms\318bb9a3d10bd33f0fea3daf26ec9980\transformed\savedstate-ktx-1.2.1\res
+com.taskflow.app-activity-1.10.1-6 C:\Users\muham\.gradle\caches\8.13\transforms\37b83b8ce0e6fc81e22de91bcd696c98\transformed\activity-1.10.1\res
+com.taskflow.app-core-runtime-2.2.0-7 C:\Users\muham\.gradle\caches\8.13\transforms\4807acb167057f4904d01a622e4f1625\transformed\core-runtime-2.2.0\res
+com.taskflow.app-datastore-release-8 C:\Users\muham\.gradle\caches\8.13\transforms\5306e8475bf685dbc43d1435021d344c\transformed\datastore-release\res
+com.taskflow.app-sqlite-2.4.0-9 C:\Users\muham\.gradle\caches\8.13\transforms\53f28ea4117595363432a8bbeb3357e0\transformed\sqlite-2.4.0\res
+com.taskflow.app-foundation-layout-release-10 C:\Users\muham\.gradle\caches\8.13\transforms\57d157032eda6218774233e4d10f9867\transformed\foundation-layout-release\res
+com.taskflow.app-lifecycle-viewmodel-savedstate-2.8.7-11 C:\Users\muham\.gradle\caches\8.13\transforms\59460d1b906cb27380644a64d3f318e0\transformed\lifecycle-viewmodel-savedstate-2.8.7\res
+com.taskflow.app-lifecycle-process-2.8.7-12 C:\Users\muham\.gradle\caches\8.13\transforms\6543692a609529ab683c17174bfdaa07\transformed\lifecycle-process-2.8.7\res
+com.taskflow.app-sqlite-framework-2.4.0-13 C:\Users\muham\.gradle\caches\8.13\transforms\65f5771cd3108d5fc0892b4eeb20e998\transformed\sqlite-framework-2.4.0\res
+com.taskflow.app-annotation-experimental-1.4.1-14 C:\Users\muham\.gradle\caches\8.13\transforms\736ea9ffcb5f40f3facb917982be1dc9\transformed\annotation-experimental-1.4.1\res
+com.taskflow.app-ui-release-15 C:\Users\muham\.gradle\caches\8.13\transforms\74f8a022dd31a1353d5f5ce35fc38fdc\transformed\ui-release\res
+com.taskflow.app-core-1.15.0-16 C:\Users\muham\.gradle\caches\8.13\transforms\781777b3f038b303b43ac66de7c9acaf\transformed\core-1.15.0\res
+com.taskflow.app-activity-compose-1.10.1-17 C:\Users\muham\.gradle\caches\8.13\transforms\7e4db3fd934d0825e68df38daa3c9cdf\transformed\activity-compose-1.10.1\res
+com.taskflow.app-startup-runtime-1.1.1-18 C:\Users\muham\.gradle\caches\8.13\transforms\7fa310b3200a87b960eacfb11708f241\transformed\startup-runtime-1.1.1\res
+com.taskflow.app-ui-util-release-19 C:\Users\muham\.gradle\caches\8.13\transforms\8051d5bb73bdf32f047a2cee34f00682\transformed\ui-util-release\res
+com.taskflow.app-ui-unit-release-20 C:\Users\muham\.gradle\caches\8.13\transforms\84f14d82420e514987e377f0a70383e6\transformed\ui-unit-release\res
+com.taskflow.app-material-ripple-release-21 C:\Users\muham\.gradle\caches\8.13\transforms\86abac5a8f26e76acadd97fdfe07d401\transformed\material-ripple-release\res
+com.taskflow.app-lifecycle-runtime-ktx-release-22 C:\Users\muham\.gradle\caches\8.13\transforms\8936bf36ab8e11d6179ca440bfeb68d3\transformed\lifecycle-runtime-ktx-release\res
+com.taskflow.app-room-runtime-2.6.1-23 C:\Users\muham\.gradle\caches\8.13\transforms\a4c6ac28345662869b10946a3f31a64b\transformed\room-runtime-2.6.1\res
+com.taskflow.app-material-icons-core-release-24 C:\Users\muham\.gradle\caches\8.13\transforms\a9c6addea727a36edbdf5a97e0591078\transformed\material-icons-core-release\res
+com.taskflow.app-lifecycle-runtime-release-25 C:\Users\muham\.gradle\caches\8.13\transforms\b3ba5eb95d985507d71964e1d5685ef9\transformed\lifecycle-runtime-release\res
+com.taskflow.app-lifecycle-viewmodel-ktx-2.8.7-26 C:\Users\muham\.gradle\caches\8.13\transforms\b61796bae0755aa38913b0edb84a5cf3\transformed\lifecycle-viewmodel-ktx-2.8.7\res
+com.taskflow.app-room-ktx-2.6.1-27 C:\Users\muham\.gradle\caches\8.13\transforms\b750d39bbdbb25283da947561ecfa4e2\transformed\room-ktx-2.6.1\res
+com.taskflow.app-savedstate-1.2.1-28 C:\Users\muham\.gradle\caches\8.13\transforms\b786f894af2344a04315517433590321\transformed\savedstate-1.2.1\res
+com.taskflow.app-runtime-release-29 C:\Users\muham\.gradle\caches\8.13\transforms\b97b7c14649e179965777168adcfe878\transformed\runtime-release\res
+com.taskflow.app-activity-ktx-1.10.1-30 C:\Users\muham\.gradle\caches\8.13\transforms\bd3e38e67e1cc98191ce611784963735\transformed\activity-ktx-1.10.1\res
+com.taskflow.app-emoji2-1.3.0-31 C:\Users\muham\.gradle\caches\8.13\transforms\c47283b2e1bdd9751cb9a437e9a2f26d\transformed\emoji2-1.3.0\res
+com.taskflow.app-foundation-release-32 C:\Users\muham\.gradle\caches\8.13\transforms\c7e1a065e51435e51ccaaf969653a568\transformed\foundation-release\res
+com.taskflow.app-material-icons-extended-release-33 C:\Users\muham\.gradle\caches\8.13\transforms\cddb32e5dab180992ff89ddccf46f9d4\transformed\material-icons-extended-release\res
+com.taskflow.app-lifecycle-runtime-compose-release-34 C:\Users\muham\.gradle\caches\8.13\transforms\d14324f11202c5321eb5d0b1c100523e\transformed\lifecycle-runtime-compose-release\res
+com.taskflow.app-datastore-preferences-release-35 C:\Users\muham\.gradle\caches\8.13\transforms\d4f7239c2ffebf6223d9c015d1fe6deb\transformed\datastore-preferences-release\res
+com.taskflow.app-animation-release-36 C:\Users\muham\.gradle\caches\8.13\transforms\d6cd8e2d37a33ade2a2e97544c4f1f35\transformed\animation-release\res
+com.taskflow.app-ui-geometry-release-37 C:\Users\muham\.gradle\caches\8.13\transforms\d952110dcd191cd24d36c9c2892fec38\transformed\ui-geometry-release\res
+com.taskflow.app-datastore-core-release-38 C:\Users\muham\.gradle\caches\8.13\transforms\dc4bcb437de7fd45990c417c1437fe65\transformed\datastore-core-release\res
+com.taskflow.app-tracing-1.2.0-39 C:\Users\muham\.gradle\caches\8.13\transforms\e2c81398a0bd574d1f8790e902d6f640\transformed\tracing-1.2.0\res
+com.taskflow.app-runtime-saveable-release-40 C:\Users\muham\.gradle\caches\8.13\transforms\e68da7bdc341c5f9b7d3caef58c44ab8\transformed\runtime-saveable-release\res
+com.taskflow.app-lifecycle-viewmodel-release-41 C:\Users\muham\.gradle\caches\8.13\transforms\f1b53fa24d80343e50b08eedca27b537\transformed\lifecycle-viewmodel-release\res
+com.taskflow.app-ui-tooling-preview-release-42 C:\Users\muham\.gradle\caches\8.13\transforms\f27d11ecf012ec7d02a3808dae2cc255\transformed\ui-tooling-preview-release\res
+com.taskflow.app-customview-poolingcontainer-1.0.0-43 C:\Users\muham\.gradle\caches\8.13\transforms\f3caaebb59fd3121723edb959ad40dd1\transformed\customview-poolingcontainer-1.0.0\res
+com.taskflow.app-lifecycle-livedata-core-2.8.7-44 C:\Users\muham\.gradle\caches\8.13\transforms\f64bf18ba2e46cbfe944af4620770dba\transformed\lifecycle-livedata-core-2.8.7\res
+com.taskflow.app-graphics-path-1.0.1-45 C:\Users\muham\.gradle\caches\8.13\transforms\f88a198080fe3d9c2c2ec6a4c47003ca\transformed\graphics-path-1.0.1\res
+com.taskflow.app-core-viewtree-1.0.0-46 C:\Users\muham\.gradle\caches\8.13\transforms\f89d33f83d1f96f414c489e220e67467\transformed\core-viewtree-1.0.0\res
+com.taskflow.app-animation-core-release-47 C:\Users\muham\.gradle\caches\8.13\transforms\f8f4a55b0d7da948590098e8967b0775\transformed\animation-core-release\res
+com.taskflow.app-pngs-48 C:\Users\muham\Documents\TaskFlow - Native\app\build\generated\res\pngs\release
+com.taskflow.app-resValues-49 C:\Users\muham\Documents\TaskFlow - Native\app\build\generated\res\resValues\release
+com.taskflow.app-updated_navigation_xml-50 C:\Users\muham\Documents\TaskFlow - Native\app\build\generated\updated_navigation_xml\release
+com.taskflow.app-packageReleaseResources-51 C:\Users\muham\Documents\TaskFlow - Native\app\build\intermediates\incremental\release\packageReleaseResources\merged.dir
+com.taskflow.app-packageReleaseResources-52 C:\Users\muham\Documents\TaskFlow - Native\app\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
+com.taskflow.app-release-53 C:\Users\muham\Documents\TaskFlow - Native\app\build\intermediates\merged_res\release\mergeReleaseResources
+com.taskflow.app-main-54 C:\Users\muham\Documents\TaskFlow - Native\app\src\main\res
+com.taskflow.app-release-55 C:\Users\muham\Documents\TaskFlow - Native\app\src\release\res

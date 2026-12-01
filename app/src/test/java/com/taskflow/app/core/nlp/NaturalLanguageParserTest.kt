@@ -1,0 +1,70 @@
+package com.taskflow.app.core.nlp
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class NaturalLanguageParserTest {
+    private val zone = ZoneId.of("Pacific/Auckland")
+    private val parser = NaturalLanguageParser(
+        Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"), zone),
+    )
+
+    @Test
+    fun parsesAbbreviatedWeekdayAndMeridiemTime() {
+        val result = parser.parse("Revise mechanics tue 5pm")
+
+        assertEquals("Revise mechanics", result.title)
+        assertEquals(LocalDateTime.of(2026, 12, 1, 17, 0), result.dueAt)
+        assertTrue(result.recognizedDate)
+        assertTrue(result.recognizedTime)
+    }
+
+    @Test
+    fun parsesWeekdayVariantsAndNextWeekdayStrictlyAhead() {
+        assertEquals(LocalDateTime.of(2026, 12, 4, 0, 0), parser.parse("Read notes fri").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 3, 0, 0), parser.parse("Read notes thurs").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 3, 0, 0), parser.parse("Physics thur").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 0, 0), parser.parse("Study calc next mon").dueAt)
+    }
+
+    @Test
+    fun parsesRelativeDatesAndTomorrowAliases() {
+        assertEquals(LocalDateTime.of(2026, 12, 1, 0, 0), parser.parse("Call teacher tmr").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 2, 14, 30), parser.parse("Finish in 2 days 14:30").dueAt)
+    }
+
+    @Test
+    fun parsesTwentyFourHourAndExplicitMonthDate() {
+        assertEquals(LocalDateTime.of(2026, 11, 30, 14, 30), parser.parse("Meeting today 14:30").dueAt)
+        assertEquals(LocalDateTime.of(2027, 11, 25, 0, 0), parser.parse("Submit essay 25 Nov").dueAt)
+    }
+
+    @Test
+    fun doesNotInventDateForAmbiguousOrInvalidExpressions() {
+        assertNull(parser.parse("Do the work at 25").dueAt)
+        assertNull(parser.parse("Task 31 Feb").dueAt)
+        assertFalse(parser.parse("Task at 25").recognizedDate)
+    }
+
+    @Test
+    fun mapsTimeOfDayPhrasesToExplicitTimes() {
+        assertEquals(LocalDateTime.of(2026, 11, 30, 20, 0), parser.parse("Read tonight").dueAt)
+        assertEquals(LocalDateTime.of(2026, 11, 30, 18, 0), parser.parse("Read this evening").dueAt)
+        assertEquals(LocalDateTime.of(2026, 11, 30, 15, 0), parser.parse("Review this afternoon").dueAt)
+    }
+
+    @Test
+    fun dateOnlyInputDoesNotInventATime() {
+        val result = parser.parse("Maths homework wed")
+
+        assertEquals(LocalDateTime.of(2026, 12, 2, 0, 0), result.dueAt)
+        assertFalse(result.recognizedTime)
+    }
+}

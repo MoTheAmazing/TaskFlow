@@ -1,0 +1,226 @@
+package com.taskflow.app.core.nlp
+
+import java.time.Clock
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.DateTimeException
+import java.util.Locale
+
+data class ParsedTask(
+    val title: String,
+    val dueAt: LocalDateTime?,
+    val recognizedDate: Boolean,
+    val recognizedTime: Boolean,
+)
+
+class NaturalLanguageParser(
+    private val clock: Clock = Clock.systemDefaultZone(),
+) {
+    fun parse(input: String): ParsedTask {
+        val now = LocalDateTime.now(clock)
+        val source = input.trim()
+        if (source.isEmpty()) return ParsedTask("", null, false, false)
+
+        var remainder = source
+        var date: LocalDate? = null
+        var time: LocalTime? = null
+        var dateRecognized = false
+        var timeRecognized = false
+
+        val timeMatch = timePattern.find(remainder)
+        if (timeMatch != null) {
+            val parsedTime = parseTime(timeMatch.value)
+            if (parsedTime != null) {
+                time = parsedTime
+                timeRecognized = true
+                remainder = remainder.removeRange(timeMatch.range)
+            }
+        }
+        val informalTimeMatch = informalTimePattern.find(remainder)
+        if (time == null && informalTimeMatch != null) {
+            time = when (informalTimeMatch.value.lowercase(Locale.ROOT)) {
+                "this afternoon" -> LocalTime.of(15, 0)
+                "this evening" -> LocalTime.of(18, 0)
+                "tonight" -> LocalTime.of(20, 0)
+                else -> null
+            }
+            if (time != null) {
+                timeRecognized = true
+                remainder = remainder.removeRange(informalTimeMatch.range)
+            }
+        }
+
+        val phraseMatch = datePhrasePattern.find(remainder)
+        if (phraseMatch != null) {
+            date = resolveDatePhrase(phraseMatch.value.lowercase(Locale.ROOT), now.toLocalDate())
+            if (date != null) {
+                dateRecognized = true
+                remainder = remainder.removeRange(phraseMatch.range)
+            }
+        }
+
+        if (!dateRecognized) {
+            val weekdayMatch = weekdayPattern.find(remainder)
+            if (weekdayMatch != null) {
+                date = resolveDatePhrase(weekdayMatch.value.lowercase(Locale.ROOT), now.toLocalDate())
+                if (date != null) {
+                    dateRecognized = true
+                    remainder = remainder.removeRange(weekdayMatch.range)
+                }
+            }
+        }
+
+        if (!dateRecognized) {
+            val explicitMatch = explicitDatePattern.find(remainder)
+            if (explicitMatch != null) {
+                date = parseExplicitDate(explicitMatch.value, now.toLocalDate())
+                if (date != null) {
+                    dateRecognized = true
+                    remainder = remainder.removeRange(explicitMatch.range)
+                }
+            }
+        }
+
+        if (!dateRecognized) {
+            val relativeMatch = relativeDatePattern.find(remainder)
+            if (relativeMatch != null) {
+                date = resolveRelativeDate(relativeMatch.value.lowercase(Locale.ROOT), now.toLocalDate())
+                if (date != null) {
+                    dateRecognized = true
+                    remainder = remainder.removeRange(relativeMatch.range)
+                }
+            }
+        }
+
+        if (!dateRecognized && timeRecognized) {
+            date = now.toLocalDate()
+            dateRecognized = true
+        }
+        val dueAt = date?.let { LocalDateTime.of(it, time ?: LocalTime.MIDNIGHT) }
+        if (dueAt != null && timeRecognized && dueAt.isBefore(now.minusMinutes(1))) {
+            return ParsedTask(source, null, false, false)
+        }
+        if (dueAt != null && !timeRecognized && dueAt.toLocalDate().isBefore(now.toLocalDate())) {
+            return ParsedTask(source, null, false, false)
+        }
+
+        val title = remainder
+            .replace(boundaryAtPattern, " ")
+            .replace(whitespacePattern, " ")
+            .trim(' ', ',', '.', '-', '—')
+            .replace(whitespacePattern, " ")
+            .trim()
+
+        return ParsedTask(
+            title = title,
+            dueAt = dueAt,
+            recognizedDate = dateRecognized || (timeRecognized && dueAt != null),
+            recognizedTime = timeRecognized && dueAt != null,
+        )
+    }
+
+    private fun parseTime(value: String): LocalTime? {
+        val normalized = value.lowercase(Locale.ROOT).replace(".", "")
+        val meridiemMatch = meridiemPattern.matchEntire(normalized)
+        if (meridiemMatch != null) {
+            val hour = meridiemMatch.groupValues[1].toIntOrNull() ?: return null
+            val minute = meridiemMatch.groupValues[2].takeIf(String::isNotEmpty)?.toIntOrNull() ?: 0
+            val meridiem = meridiemMatch.groupValues[3]
+            if (hour !in 1..12 || minute !in 0..59) return null
+            return LocalTime.of((hour % 12) + if (meridiem == "pm") 12 else 0, minute)
+        }
+
+        val twentyFourHourMatch = twentyFourHourPattern.matchEntire(normalized) ?: return null
+        val hour = twentyFourHourMatch.groupValues[1].toIntOrNull() ?: return null
+        val minute = twentyFourHourMatch.groupValues[2].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return LocalTime.of(hour, minute)
+    }
+
+    private fun resolveDatePhrase(phrase: String, today: LocalDate): LocalDate? {
+        val normalized = phrase.replace(whitespacePattern, " ").trim()
+        when (normalized) {
+            "today" -> return today
+            "tomorrow", "tmr", "tmw" -> return today.plusDays(1)
+            "tonight", "this evening", "this afternoon" -> return today
+            "next week" -> return today.plusWeeks(1)
+        }
+
+        val nextWeekday = nextWeekdayPattern.matchEntire(normalized)
+        if (nextWeekday != null) {
+            val target = weekday(nextWeekday.groupValues[1]) ?: return null
+            val daysAhead = ((target.value - today.dayOfWeek.value + 7) % 7).let {
+                if (it == 0) 7 else it
+            }
+            return today.plusDays(daysAhead.toLong())
+        }
+
+        val weekdayMatch = weekdayPattern.matchEntire(normalized) ?: return null
+        val target = weekday(weekdayMatch.groupValues[1]) ?: return null
+        val daysAhead = (target.value - today.dayOfWeek.value + 7) % 7
+        return today.plusDays(daysAhead.toLong())
+    }
+
+    private fun resolveRelativeDate(phrase: String, today: LocalDate): LocalDate? {
+        val inDays = relativeDatePattern.matchEntire(phrase) ?: return null
+        val count = inDays.groupValues[1].toLongOrNull() ?: return null
+        if (count !in 1..3650) return null
+        return today.plusDays(count)
+    }
+
+    private fun parseExplicitDate(value: String, today: LocalDate): LocalDate? {
+        val match = explicitDatePattern.matchEntire(value.lowercase(Locale.ROOT)) ?: return null
+        val day = match.groupValues[1].toIntOrNull() ?: return null
+        val month = monthNumber(match.groupValues[2]) ?: return null
+        val suppliedYear = match.groupValues[3].takeIf(String::isNotEmpty)?.toIntOrNull()
+        val year = suppliedYear ?: today.year
+        val parsed = try {
+            LocalDate.of(year, month, day)
+        } catch (_: DateTimeException) {
+            return null
+        }
+        if (suppliedYear != null) return parsed.takeIf { !it.isBefore(today) }
+        return if (parsed.isBefore(today)) parsed.plusYears(1) else parsed
+    }
+
+    private fun weekday(value: String): DayOfWeek? = when (value.lowercase(Locale.ROOT)) {
+        "mon", "monday" -> DayOfWeek.MONDAY
+        "tue", "tues", "tuesday" -> DayOfWeek.TUESDAY
+        "wed", "wednesday" -> DayOfWeek.WEDNESDAY
+        "thu", "thur", "thurs", "thursday" -> DayOfWeek.THURSDAY
+        "fri", "friday" -> DayOfWeek.FRIDAY
+        "sat", "saturday" -> DayOfWeek.SATURDAY
+        "sun", "sunday" -> DayOfWeek.SUNDAY
+        else -> null
+    }
+
+    private fun monthNumber(value: String): Int? =
+        monthNames[value.lowercase(Locale.ROOT).take(3)]
+
+    companion object {
+        private val whitespacePattern = Regex("\\s+")
+        private val boundaryAtPattern = Regex("(?i)\\bat\\b")
+        private val timePattern = Regex(
+            "(?i)(?<![\\w:])(?:[01]?\\d|2[0-3]):[0-5]\\d(?!\\d)|(?<!\\w)(?:1[0-2]|0?[1-9])(?::[0-5]\\d)?\\s*[ap]m\\b"
+        )
+        private val informalTimePattern = Regex("(?i)\\bthis\\s+(?:afternoon|evening)|\\btonight\\b")
+        private val meridiemPattern = Regex("^(\\d{1,2})(?::(\\d{2}))?\\s*([ap]m)$")
+        private val twentyFourHourPattern = Regex("^(\\d{1,2}):(\\d{2})$")
+        private val datePhrasePattern = Regex(
+            "(?i)\\b(?:next\\s+(?:week|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)|this\\s+(?:afternoon|evening)|today|tomorrow|tmr|tmw|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b"
+        )
+        private val relativeDatePattern = Regex("(?i)\\bin\\s+(\\d{1,4})\\s+days?\\b")
+        private val weekdayPattern = Regex("(?i)\\b(monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)\\b")
+        private val nextWeekdayPattern = Regex("(?i)\\bnext\\s+(monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)\\b")
+        private val explicitDatePattern = Regex(
+            "(?i)\\b(\\d{1,2})\\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+(\\d{4}))?\\b"
+        )
+        private val monthNames = mapOf(
+            "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6,
+            "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12,
+        )
+    }
+}

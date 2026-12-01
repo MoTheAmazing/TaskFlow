@@ -1,0 +1,1665 @@
+package com.taskflow.app.ui
+
+import android.app.TimePickerDialog
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.PopupProperties
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.KeyboardActions
+import com.taskflow.app.MainActivity
+import com.taskflow.app.TaskViewModel
+import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.Task
+import com.taskflow.app.core.nlp.NaturalLanguageParser
+import com.taskflow.app.core.preferences.ColorTheme
+import com.taskflow.app.ui.theme.TaskflowTheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.delay
+
+private enum class Destination(val label: String) {
+    TODAY("Today"),
+    UPCOMING("Upcoming"),
+    PROJECTS("Projects"),
+    COMPLETED("Done"),
+    SETTINGS("Settings"),
+}
+
+@Composable
+fun TaskflowApp(viewModel: TaskViewModel) {
+    val context = LocalContext.current
+    val tasks by viewModel.tasks.collectAsState()
+    val darkThemePreference by viewModel.darkTheme.collectAsState()
+    val colorTheme by viewModel.colorTheme.collectAsState()
+    val floatingNavigation by viewModel.floatingNavigation.collectAsState()
+    val savedProjects by viewModel.projects.collectAsState()
+    val darkTheme = colorTheme == ColorTheme.AMOLED_BLACK || (darkThemePreference ?: isSystemInDarkTheme())
+    var destination by remember { mutableStateOf(Destination.TODAY) }
+    var previousDestination by remember { mutableStateOf(Destination.TODAY) }
+    var query by remember { mutableStateOf("") }
+    var editingTask by remember { mutableStateOf<Task?>(null) }
+    var composerProject by remember { mutableStateOf("Personal") }
+    var showComposer by remember { mutableStateOf(false) }
+    val addTask = {
+        editingTask = null
+        composerProject = "Personal"
+        showComposer = true
+    }
+    val addTaskToProject: (String) -> Unit = { project ->
+        editingTask = null
+        composerProject = project
+        showComposer = true
+    }
+    val openSettings = {
+        previousDestination = destination.takeUnless { it == Destination.SETTINGS } ?: previousDestination
+        destination = Destination.SETTINGS
+    }
+    val closeSettings = { destination = previousDestination }
+    BackHandler(enabled = destination == Destination.SETTINGS) { closeSettings() }
+
+    TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme) {
+        val colors = MaterialTheme.colorScheme
+        SideEffect {
+            (context as? MainActivity)?.window?.let { window ->
+                window.statusBarColor = AndroidColor.TRANSPARENT
+                window.navigationBarColor = AndroidColor.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
+        }
+        Scaffold(
+            containerColor = colors.background,
+            contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
+            floatingActionButton = {
+                if (destination != Destination.SETTINGS) {
+                    FloatingActionButton(
+                        onClick = { addTask() },
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 6.dp),
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
+                    }
+                }
+            },
+            bottomBar = {
+                if (destination != Destination.SETTINGS && !floatingNavigation) {
+                    TaskflowNavigation(
+                        selected = destination,
+                        floating = false,
+                        onSelect = { destination = it },
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(innerPadding),
+                ) {
+                TopBar(
+                    darkTheme = darkTheme,
+                    canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
+                    settingsPage = destination == Destination.SETTINGS,
+                    onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
+                    onSettingsClick = openSettings,
+                    onBackClick = closeSettings,
+                )
+                AnimatedVisibility(
+                    visible = destination != Destination.SETTINGS,
+                    enter = fadeIn(tween(190)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(130)) + shrinkVertically(tween(210, easing = FastOutSlowInEasing)),
+                ) {
+                    SearchBar(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier
+                            .padding(horizontal = 22.dp)
+                            .padding(bottom = 6.dp),
+                    )
+                }
+                AnimatedContent(
+                    targetState = destination,
+                    transitionSpec = {
+                        if (targetState == Destination.SETTINGS || initialState == Destination.SETTINGS) {
+                            val enteringSettings = targetState == Destination.SETTINGS
+                            (
+                                fadeIn(tween(240)) +
+                                    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                                        if (enteringSettings) it / 12 else -it / 20
+                                    } +
+                                    scaleIn(initialScale = 0.985f, animationSpec = tween(320, easing = FastOutSlowInEasing))
+                                ).togetherWith(
+                                fadeOut(tween(180)) +
+                                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                                        if (enteringSettings) -it / 24 else it / 12
+                                    } +
+                                    scaleOut(targetScale = 0.99f, animationSpec = tween(250, easing = FastOutSlowInEasing)),
+                            )
+                        } else {
+                            (fadeIn(tween(190)) + slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { it / 18 })
+                                .togetherWith(
+                                    fadeOut(tween(120)) + slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 18 },
+                                )
+                        }
+                    },
+                    label = "destination",
+                    modifier = Modifier.weight(1f),
+                ) { target ->
+                    val matching = tasks.filter { task ->
+                        query.isBlank() || task.title.contains(query, ignoreCase = true) ||
+                            task.description.contains(query, ignoreCase = true) ||
+                            task.category.contains(query, ignoreCase = true)
+                    }
+                    when (target) {
+                        Destination.TODAY -> TodayScreen(
+                            tasks = matching.filter {
+                                !it.isCompleted &&
+                                    (it.dueAt == null || isToday(it.dueAt) || it.dueAt < System.currentTimeMillis())
+                            },
+                            allTasks = matching,
+                            onComplete = viewModel::toggle,
+                            onEdit = { editingTask = it; showComposer = true },
+                            onDelete = viewModel::delete,
+                            onAdd = addTask,
+                        )
+                        Destination.UPCOMING -> TaskListScreen(
+                            title = "Coming up",
+                            subtitle = "A little preparation goes a long way.",
+                            tasks = matching.filter {
+                                !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
+                            },
+                            onComplete = viewModel::toggle,
+                            onEdit = { editingTask = it; showComposer = true },
+                            onDelete = viewModel::delete,
+                        )
+                        Destination.PROJECTS -> ProjectsScreen(
+                            projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
+                            tasks = matching.filterNot { it.isCompleted },
+                            onOpenProject = { category ->
+                                destination = Destination.TODAY
+                                query = category
+                            },
+                            onAddProject = viewModel::addProject,
+                            onDeleteProject = viewModel::removeProject,
+                            onAddTask = addTaskToProject,
+                        )
+                        Destination.COMPLETED -> TaskListScreen(
+                            title = "All caught up",
+                            subtitle = "Look at everything you’ve moved forward.",
+                            tasks = matching.filter { it.isCompleted },
+                            onComplete = viewModel::toggle,
+                            onEdit = { editingTask = it; showComposer = true },
+                            onDelete = viewModel::delete,
+                        )
+                        Destination.SETTINGS -> SettingsScreen(
+                            colorTheme = colorTheme,
+                            onColorThemeChange = viewModel::setColorTheme,
+                            floatingNavigation = floatingNavigation,
+                            onFloatingNavigationChange = viewModel::setFloatingNavigation,
+                        )
+                    }
+                }
+                }
+                AnimatedVisibility(
+                    visible = destination != Destination.SETTINGS && floatingNavigation,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = fadeIn(tween(190)) +
+                        slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 3 } +
+                        scaleIn(initialScale = 0.96f, animationSpec = tween(320, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(130)) +
+                        slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 } +
+                        scaleOut(targetScale = 0.98f, animationSpec = tween(210, easing = FastOutSlowInEasing)),
+                ) {
+                    TaskflowNavigation(
+                        selected = destination,
+                        floating = true,
+                        onSelect = { destination = it },
+                    )
+                }
+            }
+        }
+        if (showComposer) {
+            TaskComposer(
+                task = editingTask,
+                initialCategory = composerProject,
+                projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
+                onDismiss = { showComposer = false },
+                onDelete = {
+                    editingTask?.let(viewModel::delete)
+                    showComposer = false
+                },
+                onSave = { title, description, category, priority, dueAt, hasDueTime ->
+                    viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
+                    if (dueAt != null) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                    showComposer = false
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopBar(
+    darkTheme: Boolean,
+    canToggleTheme: Boolean,
+    settingsPage: Boolean,
+    onThemeClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onBackClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedContent(
+            targetState = settingsPage,
+            transitionSpec = {
+                (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { if (targetState) 8 else -8 })
+                    .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(180)) { if (targetState) -5 else 5 })
+            },
+            label = "topBarTitle",
+        ) { showingSettings ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showingSettings) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
+                    }
+                    Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(colors.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "taskflow",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.8).sp,
+                        color = colors.onBackground,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        AnimatedVisibility(
+            visible = !settingsPage && canToggleTheme,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(130)),
+        ) {
+            IconButton(onClick = onThemeClick) {
+                Icon(
+                    if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.NightsStay,
+                    contentDescription = if (darkTheme) "Switch to light theme" else "Switch to dark theme",
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = !settingsPage,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(130)),
+        ) {
+            IconButton(onClick = onSettingsClick) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        singleLine = true,
+        placeholder = { Text("Find a task or project", fontSize = 14.sp) },
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = if (value.isNotEmpty()) {
+            { IconButton(onClick = { onValueChange("") }) { Icon(Icons.Outlined.Close, "Clear search") } }
+        } else null,
+        shape = RoundedCornerShape(17.dp),
+        textStyle = TextStyle(fontSize = 14.sp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = colors.surface,
+            focusedContainerColor = colors.surface,
+            unfocusedBorderColor = colors.outline.copy(alpha = 0.55f),
+            focusedBorderColor = colors.primary,
+        ),
+    )
+}
+
+@Composable
+private fun TodayScreen(
+    tasks: List<Task>,
+    allTasks: List<Task>,
+    onComplete: (Task) -> Unit,
+    onEdit: (Task) -> Unit,
+    onDelete: (Task) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val today = tasks.filter { task ->
+        task.dueAt == null || task.dueAt.let { due -> isToday(due) || due < System.currentTimeMillis() }
+    }
+    val completedToday = allTasks.count { task ->
+        task.isCompleted && (
+            task.dueAt == null ||
+                task.dueAt.let { due -> isToday(due) || due < System.currentTimeMillis() }
+            )
+    }
+    val totalToday = today.size + completedToday
+    val progress = if (totalToday == 0) 0f else completedToday.toFloat() / totalToday
+    val animatedProgress by animateFloatAsState(progress, animationSpec = tween(600), label = "progress")
+    val upcomingTasks = allTasks.filter {
+        !it.isCompleted && it.dueAt != null && it.dueAt > System.currentTimeMillis() && !isToday(it.dueAt)
+    }.sortedBy { it.dueAt }
+    val upcoming = upcomingTasks.take(3)
+    val nextTask = upcoming.firstOrNull()
+    val nextTaskTime = nextTask?.dueAt?.let { formatDue(it, nextTask.hasDueTime) }
+    val momentumTitle = when {
+        totalToday > 0 -> "$completedToday of $totalToday done"
+        nextTask != null -> "Nothing due today"
+        else -> "All clear today"
+    }
+    val momentumDetail = when {
+        totalToday == 0 && nextTask != null -> "Next up · ${nextTask.title} · ${nextTaskTime.orEmpty()}"
+        totalToday == 0 -> "No tasks planned today or ahead."
+        upcomingTasks.isNotEmpty() -> "${upcomingTasks.size} coming up · Next: ${nextTask?.title}"
+        else -> "You’re building a good rhythm."
+    }
+    val greeting = when (LocalTime.now().hour) {
+        in 5..11 -> "Good morning,"
+        in 12..16 -> "Good afternoon,"
+        else -> "Good evening,"
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item {
+            Column {
+                Text(
+                    greeting,
+                    fontSize = 29.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-1.1).sp,
+                    color = colors.onBackground,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Make room for what matters.",
+                        fontSize = 15.sp,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.primaryContainer.copy(alpha = 0.7f))
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "TODAY’S MOMENTUM",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.5.sp,
+                            color = colors.onPrimary.copy(alpha = 0.72f),
+                        )
+                        AnimatedContent(
+                            targetState = momentumTitle,
+                            transitionSpec = {
+                                (fadeIn(tween(170)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 })
+                                    .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(170)) { -it / 4 })
+                            },
+                            label = "momentumTitle",
+                        ) { title ->
+                            Text(
+                                title,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.5).sp,
+                                color = colors.onPrimary,
+                            )
+                        }
+                        AnimatedContent(
+                            targetState = momentumDetail,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically(tween(230, easing = FastOutSlowInEasing)) { it / 4 })
+                                    .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(170)) { -it / 4 })
+                            },
+                            label = "momentumDetail",
+                        ) { detail ->
+                            Text(
+                                detail,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                color = colors.onPrimary.copy(alpha = 0.78f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (totalToday > 0) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(66.dp)) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val stroke = 5.dp.toPx()
+                                drawArc(
+                                    color = colors.onPrimary.copy(alpha = 0.2f),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(stroke, cap = StrokeCap.Round),
+                                )
+                                drawArc(
+                                    color = colors.onPrimary,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * animatedProgress,
+                                    useCenter = false,
+                                    style = Stroke(stroke, cap = StrokeCap.Round),
+                                )
+                            }
+                            Text("${(animatedProgress * 100).toInt()}%", color = colors.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(66.dp)
+                                .border(1.dp, colors.onPrimary.copy(alpha = 0.28f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (nextTask == null) Icons.Outlined.CheckCircle else Icons.Outlined.CalendarMonth,
+                                contentDescription = null,
+                                tint = colors.onPrimary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (tasks.isNotEmpty()) {
+            item(key = "focus-header") {
+                Row(
+                    modifier = Modifier.animateItem(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Your focus", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp)
+                        Text(
+                            "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} on your list",
+                            fontSize = 13.sp,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = onAdd) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Add task", fontSize = 13.sp)
+                    }
+                }
+            }
+            items(tasks, key = { it.id }) { task ->
+                TaskCard(
+                    task = task,
+                    onComplete = { onComplete(task) },
+                    onClick = { onEdit(task) },
+                    onDelete = { onDelete(task) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        } else if (upcoming.isEmpty()) {
+            item(key = "empty-day-action") {
+                TextButton(
+                    onClick = onAdd,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(),
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Plan a task", fontSize = 13.sp)
+                }
+            }
+        }
+        if (upcoming.isNotEmpty()) {
+            item(key = "on-horizon") {
+                Column(
+                    modifier = Modifier.animateItem(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("On the horizon", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                    }
+                    upcoming.forEach { task ->
+                        UpcomingPreview(task, onClick = { onEdit(task) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskListScreen(
+    title: String,
+    subtitle: String,
+    tasks: List<Task>,
+    onComplete: (Task) -> Unit,
+    onEdit: (Task) -> Unit,
+    onDelete: (Task) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 27.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        item {
+            Column(modifier = Modifier.padding(bottom = 7.dp)) {
+                Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
+                Spacer(Modifier.height(4.dp))
+                Text(subtitle, fontSize = 14.sp, color = colors.onSurfaceVariant)
+                Text(
+                    "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"}",
+                    fontSize = 12.sp,
+                    color = colors.primary,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            }
+        }
+        if (tasks.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(colors.surface)
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(if (title == "Coming up") "A clear horizon" else "Nothing completed just yet", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (title == "Coming up") "Tasks with a future date will appear here." else "Finished tasks will find their way here.",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        } else {
+            items(tasks, key = { it.id }) { task ->
+                TaskCard(
+                    task,
+                    { onComplete(task) },
+                    { onEdit(task) },
+                    { onDelete(task) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectsScreen(
+    projects: List<String>,
+    tasks: List<Task>,
+    onOpenProject: (String) -> Unit,
+    onAddProject: (String) -> Unit,
+    onDeleteProject: (String) -> Unit,
+    onAddTask: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val taskCounts = tasks.groupBy { it.category }
+    var showAddProject by remember { mutableStateOf(false) }
+    var projectName by remember { mutableStateOf("") }
+    var projectPendingDelete by remember { mutableStateOf<String?>(null) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 27.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Your spaces", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
+                    Text("Keep different parts of life in view.", fontSize = 14.sp, color = colors.onSurfaceVariant)
+                }
+                IconButton(onClick = { showAddProject = true }) {
+                    Icon(Icons.Outlined.Add, contentDescription = "Create project", tint = colors.primary)
+                }
+            }
+        }
+        if (projects.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary)
+                        Text("Your projects will live here", fontWeight = FontWeight.SemiBold)
+                        Text("Create a project to give related tasks a home.", color = colors.onSurfaceVariant, fontSize = 13.sp)
+                        TextButton(onClick = { showAddProject = true }) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Text("Create project")
+                        }
+                    }
+                }
+            }
+        } else {
+            items(projects, key = { it }) { name ->
+                val projectTasks = taskCounts[name].orEmpty()
+                Card(
+                    onClick = { onOpenProject(name) },
+                    shape = RoundedCornerShape(21.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 17.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(43.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary)
+                        }
+                        Spacer(Modifier.width(13.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${projectTasks.size} active ${if (projectTasks.size == 1) "task" else "tasks"}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        }
+                        IconButton(
+                            onClick = { onAddTask(name) },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "Add task to $name", tint = colors.primary)
+                        }
+                        if (!name.equals("Personal", ignoreCase = true)) {
+                            IconButton(
+                                onClick = { projectPendingDelete = name },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Delete,
+                                    contentDescription = "Delete project $name",
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showAddProject) {
+        AlertDialog(
+            onDismissRequest = { showAddProject = false },
+            title = { Text("Create a project") },
+            text = {
+                OutlinedTextField(
+                    value = projectName,
+                    onValueChange = { projectName = it },
+                    singleLine = true,
+                    label = { Text("Project name") },
+                    shape = RoundedCornerShape(14.dp),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onAddProject(projectName)
+                        projectName = ""
+                        showAddProject = false
+                    },
+                    enabled = projectName.isNotBlank(),
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        projectName = ""
+                        showAddProject = false
+                    },
+                ) { Text("Cancel") }
+            },
+        )
+    }
+    projectPendingDelete?.let { name ->
+        AlertDialog(
+            onDismissRequest = { projectPendingDelete = null },
+            title = { Text("Delete $name?") },
+            text = { Text("Its tasks will be kept and moved to Personal.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteProject(name)
+                        projectPendingDelete = null
+                    },
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectPendingDelete = null }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TaskCard(
+    task: Task,
+    onComplete: () -> Unit,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember(task.id) { mutableStateOf(false) }
+    val cardColor by animateColorAsState(
+        if (task.isCompleted) colors.surface.copy(alpha = 0.68f) else colors.surface,
+        animationSpec = tween(230),
+        label = "cardColor",
+    )
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f))
+            .clickable {
+                if (task.description.isNotBlank()) expanded = !expanded else onClick()
+            },
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = cardColor),
+    ) {
+        Column(modifier = Modifier.padding(start = 15.dp, top = 14.dp, end = 14.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CompletionButton(checked = task.isCompleted, onClick = onComplete)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        task.title,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
+                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(
+                            task.category,
+                            fontSize = 11.sp,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(colors.primaryContainer.copy(alpha = 0.62f))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                        )
+                        task.dueAt?.let { due ->
+                            Text("·", color = colors.onSurfaceVariant)
+                            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                            Text(formatDue(due, task.hasDueTime), fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+                PriorityMark(task.priority)
+                IconButton(onClick = onClick, modifier = Modifier.size(35.dp)) {
+                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
+            }
+            AnimatedVisibility(
+                visible = expanded && task.description.isNotBlank(),
+                enter = fadeIn(tween(130)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
+            ) {
+                Column(modifier = Modifier.padding(start = 40.dp, top = 10.dp)) {
+                    HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
+                    Text(
+                        task.description,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 7.dp),
+                    )
+                    Row {
+                        TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Text("Edit task", fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.width(15.dp))
+                        TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Icon(Icons.Outlined.Delete, null, modifier = Modifier.size(15.dp))
+                            Text("Delete", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val animatedColor by animateColorAsState(
+        if (checked) colors.primary else colors.outline,
+        animationSpec = tween(200),
+        label = "completion",
+    )
+    val scale by animateFloatAsState(
+        if (checked) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
+        label = "checkScale",
+    )
+    Box(
+        modifier = Modifier
+            .size(25.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(if (checked) animatedColor else androidx.compose.ui.graphics.Color.Transparent)
+            .border(1.7.dp, animatedColor, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) Icon(Icons.Outlined.Check, contentDescription = "Mark incomplete", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun PriorityMark(priority: Priority) {
+    val color = when (priority) {
+        Priority.HIGH -> MaterialTheme.colorScheme.error
+        Priority.MEDIUM -> MaterialTheme.colorScheme.secondary
+        Priority.LOW -> MaterialTheme.colorScheme.outline
+    }
+    Box(
+        modifier = Modifier
+            .size(7.dp)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+@Composable
+private fun UpcomingPreview(task: Task, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        color = colors.surface,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "", fontSize = 11.sp, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TaskflowNavigation(
+    selected: Destination,
+    floating: Boolean,
+    onSelect: (Destination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (floating) Modifier else Modifier.background(colors.surface))
+            .windowInsetsPadding(WindowInsets.navigationBars),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (floating) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.surface,
+                    shape = RoundedCornerShape(24.dp),
+                    shadowElevation = 12.dp,
+                ) {
+                    NavigationItems(selected, onSelect)
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.surface,
+                shape = RoundedCornerShape(0.dp),
+                shadowElevation = 0.dp,
+            ) {
+                NavigationItems(selected, onSelect)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Destination.values().filter { it != Destination.SETTINGS }.forEach { destination ->
+                val active = selected == destination
+                val icon = when (destination) {
+                    Destination.TODAY -> Icons.Outlined.WbSunny
+                    Destination.UPCOMING -> Icons.Outlined.CalendarMonth
+                    Destination.PROJECTS -> Icons.Outlined.FolderOpen
+                    Destination.COMPLETED -> Icons.Outlined.CheckCircle
+                    Destination.SETTINGS -> Icons.Outlined.Settings
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(17.dp))
+                        .clickable { onSelect(destination) }
+                        .padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .padding(horizontal = 18.dp, vertical = 5.dp),
+                    ) {
+                        Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
+                    Text(destination.label, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
+                }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TaskComposer(
+    task: Task?,
+    initialCategory: String,
+    projectOptions: List<String>,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+    onSave: (String, String, String, Priority, Long?, Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val parser = remember { NaturalLanguageParser() }
+    val titleFocusRequester = remember { FocusRequester() }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var text by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
+    var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
+    var category by remember(task?.id, initialCategory) { mutableStateOf(task?.category ?: initialCategory) }
+    var priority by remember(task?.id) { mutableStateOf(task?.priority ?: Priority.MEDIUM) }
+    var selectedDueAt by remember(task?.id) { mutableStateOf(task?.dueAt) }
+    var selectedHasDueTime by remember(task?.id) { mutableStateOf(task?.hasDueTime ?: false) }
+    var manualDueOverride by remember(task?.id) { mutableStateOf(false) }
+    var notesExpanded by remember(task?.id) { mutableStateOf(!task?.description.isNullOrBlank()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var scheduleMenuExpanded by remember { mutableStateOf(false) }
+    var projectMenuExpanded by remember(task?.id) { mutableStateOf(false) }
+    var priorityMenuExpanded by remember { mutableStateOf(false) }
+    val parsed = remember(text) { parser.parse(text) }
+    val parsedDueAt = if (manualDueOverride) {
+        selectedDueAt
+    } else if (parsed.dueAt != null && text != task?.title) {
+        parsed.dueAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    } else {
+        selectedDueAt
+    }
+    val parsedHasDueTime = if (manualDueOverride) {
+        selectedHasDueTime
+    } else if (parsed.dueAt != null && text != task?.title) {
+        parsed.recognizedTime
+    } else {
+        task?.hasDueTime ?: selectedHasDueTime
+    }
+    val displayTitle = parsed.title.ifBlank { text.trim() }
+
+    LaunchedEffect(task?.id) {
+        delay(300)
+        titleFocusRequester.requestFocus()
+        keyboardController?.show()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
+        sheetState = sheetState,
+        containerColor = colors.surface,
+        tonalElevation = 0.dp,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 7.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(colors.outline),
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.heightIn(min = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (task == null) "New task" else "Edit task",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.4).sp,
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(20.dp))
+                }
+            }
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(titleFocusRequester)
+                    .heightIn(min = 54.dp, max = 72.dp),
+                minLines = 1,
+                maxLines = 2,
+                placeholder = { Text("e.g. Revise mechanics tue 5pm", fontSize = 14.sp) },
+                textStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp),
+                shape = RoundedCornerShape(15.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedContainerColor = colors.background,
+                    focusedContainerColor = colors.background,
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { keyboardController?.hide() }),
+            )
+            if (parsedDueAt != null) {
+                val date = Instant.ofEpochMilli(parsedDueAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
+                Surface(
+                    color = colors.primaryContainer.copy(alpha = 0.56f),
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 11.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = colors.primary, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            date.format(
+                                DateTimeFormatter.ofPattern(
+                                    if (parsedHasDueTime) "EEE, d MMM · h:mm a" else "EEE, d MMM",
+                                    Locale.getDefault(),
+                                ),
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onPrimaryContainer,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        IconButton(
+                            onClick = {
+                                text = displayTitle
+                                selectedDueAt = null
+                                selectedHasDueTime = false
+                                manualDueOverride = true
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Remove due date", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    val scheduleLabel = parsedDueAt?.let {
+                        val local = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
+                        val dateLabel = when (local.toLocalDate()) {
+                            LocalDate.now() -> "Today"
+                            LocalDate.now().plusDays(1) -> "Tomorrow"
+                            else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+                        }
+                        if (parsedHasDueTime) {
+                            "$dateLabel ${local.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))}"
+                        } else {
+                            dateLabel
+                        }
+                    } ?: "Schedule"
+                    ComposerChip(
+                        label = scheduleLabel,
+                        icon = Icons.Outlined.CalendarMonth,
+                        onClick = {
+                            scheduleMenuExpanded = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DropdownMenu(
+                        expanded = scheduleMenuExpanded,
+                        onDismissRequest = { scheduleMenuExpanded = false },
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Choose date") },
+                            leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
+                            onClick = {
+                                scheduleMenuExpanded = false
+                                showDatePicker = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (parsedHasDueTime) "Change time" else "Add time") },
+                            leadingIcon = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
+                            onClick = {
+                                scheduleMenuExpanded = false
+                                val existing = if (parsedHasDueTime) {
+                                    parsedDueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime() }
+                                } else {
+                                    null
+                                } ?: LocalTime.of(9, 0)
+                                TimePickerDialog(
+                                    context,
+                                    { _, hour, minute ->
+                                        val date = parsedDueAt?.let {
+                                            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+                                        } ?: LocalDate.now()
+                                        selectedDueAt = LocalDateTime.of(date, LocalTime.of(hour, minute))
+                                            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                        selectedHasDueTime = true
+                                        manualDueOverride = true
+                                        if (parsedDueAt == null && text.isNotBlank()) {
+                                            text = "${text.trim()} today"
+                                        }
+                                    },
+                                    existing.hour,
+                                    existing.minute,
+                                    false,
+                                ).show()
+                            },
+                        )
+                        if (parsedDueAt != null) {
+                            DropdownMenuItem(
+                                text = { Text("Remove schedule") },
+                                leadingIcon = { Icon(Icons.Outlined.Close, contentDescription = null) },
+                                onClick = {
+                                    text = displayTitle
+                                    selectedDueAt = null
+                                    selectedHasDueTime = false
+                                    manualDueOverride = true
+                                    scheduleMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    ComposerChip(
+                        label = category,
+                        icon = Icons.Outlined.FolderOpen,
+                        onClick = {
+                            projectMenuExpanded = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DropdownMenu(
+                        expanded = projectMenuExpanded,
+                        onDismissRequest = { projectMenuExpanded = false },
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        projectOptions.forEach { project ->
+                            DropdownMenuItem(
+                                text = { Text(project) },
+                                onClick = {
+                                    category = project
+                                    projectMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    val priorityTint = when (priority) {
+                        Priority.HIGH -> colors.error
+                        Priority.MEDIUM -> colors.secondary
+                        Priority.LOW -> colors.primary
+                    }
+                    ComposerChip(
+                        label = priority.name.lowercase().replaceFirstChar { it.uppercase() },
+                        icon = Icons.Outlined.Flag,
+                        iconTint = priorityTint,
+                        onClick = {
+                            priorityMenuExpanded = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DropdownMenu(
+                        expanded = priorityMenuExpanded,
+                        onDismissRequest = { priorityMenuExpanded = false },
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        Priority.values().forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                                onClick = {
+                                    priority = option
+                                    priorityMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Surface(
+                onClick = {
+                    notesExpanded = !notesExpanded
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                },
+                color = colors.primaryContainer.copy(alpha = 0.32f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.38f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (notesExpanded) Icons.Outlined.Edit else Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (notesExpanded) "Hide note" else "Add a note",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        if (notesExpanded) Icons.Outlined.Close else Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = if (notesExpanded) "Hide note" else "Show note field",
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = notesExpanded,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp, max = 78.dp),
+                    minLines = 1,
+                    maxLines = 2,
+                    placeholder = { Text("Add a little context", fontSize = 13.sp) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = colors.background,
+                        focusedContainerColor = colors.background,
+                    ),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        val finalTitle = parsed.title.ifBlank { text.trim() }
+                        if (finalTitle.isNotBlank()) {
+                            keyboardController?.hide()
+                            onSave(finalTitle, description, category, priority, parsedDueAt, parsedHasDueTime)
+                        }
+                    },
+                    enabled = text.isNotBlank(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                ) {
+                    Text(if (task == null) "Add task" else "Save changes", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (task != null) {
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.height(48.dp),
+                    ) {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val initialDate = parsedDueAt?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialDate?.atStartOfDay(ZoneId.of("UTC"))?.toInstant()?.toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val date = Instant.ofEpochMilli(millis).atZone(ZoneId.of("UTC")).toLocalDate()
+                            val time = if (parsedHasDueTime) {
+                                parsedDueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime() }
+                            } else {
+                                null
+                            } ?: LocalTime.MIDNIGHT
+                            selectedDueAt = LocalDateTime.of(date, time)
+                                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            selectedHasDueTime = parsedHasDueTime
+                            manualDueOverride = true
+                        }
+                        showDatePicker = false
+                    },
+                ) { Text("Set date") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+@Composable
+private fun ComposerChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
+) {
+    val colors = MaterialTheme.colorScheme
+    val animatedIconTint by animateColorAsState(
+        targetValue = iconTint,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "composerChipTint",
+    )
+    Surface(
+        onClick = onClick,
+        color = colors.background,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.border(1.dp, colors.outline.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 40.dp)
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = animatedIconTint, modifier = Modifier.size(15.dp))
+            AnimatedContent(
+                targetState = label,
+                transitionSpec = {
+                    (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
+                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
+                },
+                label = "composerChipLabel",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { visibleLabel ->
+                Text(
+                    visibleLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+private fun isToday(timestamp: Long): Boolean =
+    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
+
+private fun formatDue(timestamp: Long, hasTime: Boolean): String {
+    val dateTime = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    val date = dateTime.toLocalDate()
+    if (!hasTime) {
+        return when (date) {
+            LocalDate.now() -> "Today"
+            LocalDate.now().plusDays(1) -> "Tomorrow"
+            else -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+        }
+    }
+    return when (date) {
+        LocalDate.now() -> "Today, ${dateTime.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))}"
+        LocalDate.now().plusDays(1) -> "Tomorrow, ${dateTime.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))}"
+        else -> dateTime.format(DateTimeFormatter.ofPattern("EEE, d MMM · h:mm a", Locale.getDefault()))
+    }
+}

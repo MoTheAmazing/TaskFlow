@@ -1,0 +1,139 @@
+package com.taskflow.app
+
+import android.Manifest
+import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.Task
+import com.taskflow.app.core.data.TaskDatabase
+import com.taskflow.app.core.data.TaskRepository
+import com.taskflow.app.core.preferences.ColorTheme
+import com.taskflow.app.core.preferences.ThemePreferences
+import com.taskflow.app.notifications.TaskReminderScheduler
+import com.taskflow.app.ui.TaskflowApp
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: TaskViewModel by viewModels()
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        setContent {
+            TaskflowApp(viewModel)
+        }
+    }
+
+    fun requestReminderPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+class TaskViewModel(application: Application) : AndroidViewModel(application) {
+    private val database = Room.databaseBuilder(application, TaskDatabase::class.java, "taskflow.db").build()
+    private val repository = TaskRepository(database.taskDao())
+    private val reminderScheduler = TaskReminderScheduler(application)
+    private val themePreferences = ThemePreferences(application)
+
+    val tasks = repository.tasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val darkTheme = themePreferences.darkTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val colorTheme = themePreferences.colorTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ColorTheme.GREEN)
+    val floatingNavigation = themePreferences.floatingNavigation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val projects = themePreferences.projects.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        listOf("Personal", "Work", "Study", "Home"),
+    )
+
+    fun save(
+        taskId: String?,
+        title: String,
+        description: String,
+        category: String,
+        priority: Priority,
+        dueAt: Long?,
+        hasDueTime: Boolean,
+    ) {
+        viewModelScope.launch {
+            val task = Task(
+                id = taskId ?: UUID.randomUUID().toString(),
+                title = title.trim(),
+                description = description.trim(),
+                category = category.trim().ifBlank { "Personal" },
+                priority = priority,
+                dueAt = dueAt,
+                hasDueTime = hasDueTime,
+                isCompleted = tasks.value.firstOrNull { it.id == taskId }?.isCompleted ?: false,
+                createdAt = tasks.value.firstOrNull { it.id == taskId }?.createdAt ?: System.currentTimeMillis(),
+            )
+            repository.save(task)
+            if (task.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(task)
+        }
+    }
+
+    fun toggle(task: Task) {
+        viewModelScope.launch {
+            val updated = task.copy(isCompleted = !task.isCompleted)
+            repository.save(updated)
+            if (updated.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(updated)
+        }
+    }
+
+    fun delete(task: Task) {
+        viewModelScope.launch {
+            reminderScheduler.cancel(task.id)
+            repository.delete(task.id)
+        }
+    }
+
+    fun setDarkTheme(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setDarkTheme(enabled) }
+    }
+
+    fun setColorTheme(theme: ColorTheme) {
+        viewModelScope.launch { themePreferences.setColorTheme(theme) }
+    }
+
+    fun setFloatingNavigation(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setFloatingNavigation(enabled) }
+    }
+
+    fun addProject(name: String) {
+        viewModelScope.launch { themePreferences.addProject(name) }
+    }
+
+    fun removeProject(name: String) {
+        if (name.equals("Personal", ignoreCase = true)) return
+        viewModelScope.launch {
+            repository.moveTasksToProject(name, "Personal")
+            themePreferences.removeProject(name)
+        }
+    }
+
+    override fun onCleared() {
+        database.close()
+        super.onCleared()
+    }
+}
