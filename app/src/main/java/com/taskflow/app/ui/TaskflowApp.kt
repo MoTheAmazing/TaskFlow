@@ -150,6 +150,7 @@ private enum class Destination(val label: String) {
     TODAY("Today"),
     UPCOMING("Upcoming"),
     PROJECTS("Projects"),
+    PROJECT_TASKS("Project"),
     COMPLETED("Done"),
     SETTINGS("Settings"),
 }
@@ -175,6 +176,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         (loadedAppearance.darkTheme ?: isSystemInDarkTheme())
     var destination by remember { mutableStateOf(Destination.TODAY) }
     var previousDestination by remember { mutableStateOf(Destination.TODAY) }
+    var selectedProject by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
@@ -194,7 +196,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         destination = Destination.SETTINGS
     }
     val closeSettings = { destination = previousDestination }
-    BackHandler(enabled = destination == Destination.SETTINGS) { closeSettings() }
+    val closeProject = {
+        selectedProject = null
+        destination = Destination.PROJECTS
+    }
+    BackHandler(enabled = destination == Destination.SETTINGS || destination == Destination.PROJECT_TASKS) {
+        if (destination == Destination.SETTINGS) closeSettings() else closeProject()
+    }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme) {
         val colors = MaterialTheme.colorScheme
@@ -217,7 +225,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             floatingActionButton = {
                 if (destination != Destination.SETTINGS) {
                     FloatingActionButton(
-                        onClick = { addTask() },
+                        onClick = {
+                            selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
+                                ?.let(addTaskToProject) ?: addTask()
+                        },
                         containerColor = colors.primary,
                         contentColor = colors.onPrimary,
                         shape = RoundedCornerShape(20.dp),
@@ -230,7 +241,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             bottomBar = {
                 if (destination != Destination.SETTINGS && !floatingNavigation) {
                     TaskflowNavigation(
-                        selected = destination,
+                        selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
                         floating = false,
                         onSelect = { destination = it },
                     )
@@ -248,12 +259,15 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     darkTheme = darkTheme,
                     canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
                     settingsPage = destination == Destination.SETTINGS,
+                    projectPageTitle = "Projects".takeIf { destination == Destination.PROJECT_TASKS },
                     onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
                     onSettingsClick = openSettings,
-                    onBackClick = closeSettings,
+                    onBackClick = {
+                        if (destination == Destination.SETTINGS) closeSettings() else closeProject()
+                    },
                 )
                 AnimatedVisibility(
-                    visible = destination != Destination.SETTINGS,
+                    visible = destination != Destination.SETTINGS && destination != Destination.PROJECT_TASKS,
                     enter = fadeIn(tween(190)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
                     exit = fadeOut(tween(130)) + shrinkVertically(tween(210, easing = FastOutSlowInEasing)),
                 ) {
@@ -268,7 +282,28 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 AnimatedContent(
                     targetState = destination,
                     transitionSpec = {
-                        if (targetState == Destination.SETTINGS || initialState == Destination.SETTINGS) {
+                        if (targetState == Destination.PROJECT_TASKS || initialState == Destination.PROJECT_TASKS) {
+                            val openingProject = targetState == Destination.PROJECT_TASKS
+                            (
+                                fadeIn(tween(240)) +
+                                    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                                        if (openingProject) it / 4 else -it / 4
+                                    } +
+                                    scaleIn(
+                                        initialScale = if (openingProject) 0.97f else 0.99f,
+                                        animationSpec = tween(320, easing = FastOutSlowInEasing),
+                                    )
+                                ).togetherWith(
+                                fadeOut(tween(190)) +
+                                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                                        if (openingProject) -it / 6 else it / 4
+                                    } +
+                                    scaleOut(
+                                        targetScale = if (openingProject) 0.99f else 0.97f,
+                                        animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                    ),
+                            )
+                        } else if (targetState == Destination.SETTINGS || initialState == Destination.SETTINGS) {
                             val enteringSettings = targetState == Destination.SETTINGS
                             (
                                 fadeIn(tween(240)) +
@@ -324,12 +359,23 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
                             tasks = matching.filterNot { it.isCompleted },
                             onOpenProject = { category ->
-                                destination = Destination.TODAY
-                                query = category
+                                selectedProject = category
+                                destination = Destination.PROJECT_TASKS
                             },
                             onAddProject = viewModel::addProject,
                             onDeleteProject = viewModel::removeProject,
                             onAddTask = addTaskToProject,
+                        )
+                        Destination.PROJECT_TASKS -> TaskListScreen(
+                            title = selectedProject ?: "Project",
+                            subtitle = "Tasks in this project, ordered by due date.",
+                            tasks = tasks.filter { it.category == selectedProject }
+                                .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
+                            onComplete = viewModel::toggle,
+                            onEdit = { editingTask = it; showComposer = true },
+                            onDelete = viewModel::delete,
+                            emptyTitle = "No tasks yet",
+                            emptyMessage = "Tasks you add to this project will appear here.",
                         )
                         Destination.COMPLETED -> TaskListScreen(
                             title = "All caught up",
@@ -359,7 +405,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         scaleOut(targetScale = 0.98f, animationSpec = tween(210, easing = FastOutSlowInEasing)),
                 ) {
                     TaskflowNavigation(
-                        selected = destination,
+                        selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
                         floating = true,
                         onSelect = { destination = it },
                     )
@@ -391,6 +437,7 @@ private fun TopBar(
     darkTheme: Boolean,
     canToggleTheme: Boolean,
     settingsPage: Boolean,
+    projectPageTitle: String?,
     onThemeClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onBackClick: () -> Unit,
@@ -403,19 +450,19 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedContent(
-            targetState = settingsPage,
+            targetState = if (settingsPage) "Settings" else projectPageTitle,
             transitionSpec = {
-                (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { if (targetState) 8 else -8 })
-                    .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(180)) { if (targetState) -5 else 5 })
+                (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { if (targetState != null) 8 else -8 })
+                    .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(180)) { if (targetState != null) -5 else 5 })
             },
             label = "topBarTitle",
-        ) { showingSettings ->
+        ) { pageTitle ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (showingSettings) {
+                if (pageTitle != null) {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
                     }
-                    Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
+                    Text(pageTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
                 } else {
                     Box(
                         modifier = Modifier
@@ -733,6 +780,12 @@ private fun TaskListScreen(
     onComplete: (Task) -> Unit,
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
+    emptyTitle: String = if (title == "Coming up") "A clear horizon" else "Nothing completed just yet",
+    emptyMessage: String = if (title == "Coming up") {
+        "Tasks with a future date will appear here."
+    } else {
+        "Finished tasks will find their way here."
+    },
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
@@ -763,12 +816,8 @@ private fun TaskListScreen(
                         .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    Text(if (title == "Coming up") "A clear horizon" else "Nothing completed just yet", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (title == "Coming up") "Tasks with a future date will appear here." else "Finished tasks will find their way here.",
-                        color = colors.onSurfaceVariant,
-                        fontSize = 13.sp,
-                    )
+                    Text(emptyTitle, fontWeight = FontWeight.SemiBold)
+                    Text(emptyMessage, color = colors.onSurfaceVariant, fontSize = 13.sp)
                 }
             }
         } else {
@@ -1147,12 +1196,16 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Destination.values().filter { it != Destination.SETTINGS }.forEach { destination ->
+        Destination.values().filter {
+            it == Destination.TODAY || it == Destination.UPCOMING ||
+                it == Destination.PROJECTS || it == Destination.COMPLETED
+        }.forEach { destination ->
                 val active = selected == destination
                 val icon = when (destination) {
                     Destination.TODAY -> Icons.Outlined.WbSunny
                     Destination.UPCOMING -> Icons.Outlined.CalendarMonth
                     Destination.PROJECTS -> Icons.Outlined.FolderOpen
+                    Destination.PROJECT_TASKS -> Icons.Outlined.FolderOpen
                     Destination.COMPLETED -> Icons.Outlined.CheckCircle
                     Destination.SETTINGS -> Icons.Outlined.Settings
                 }
