@@ -1,0 +1,84 @@
+{
+    "logs": [
+        {
+            "outputFile": "C:\\Users\\muham\\.gradle\\daemon\\8.13\\com.taskflow.app-mergeDebugResources-53:\\values-night-v8\\values-night-v8.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\muham\\Documents\\TaskFlow - Native\\TaskFlow\\app\\src\\main\\res\\values-night\\colors.xml",
+                    "from": {
+                        "startLines": "1",
+                        "startColumns": "4",
+                        "startOffsets": "17",
+                        "endColumns": "52",
+                        "endOffsets": "65"
+                    },
+                    "to": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "52",
+                        "endOffsets": "103"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\muham\\Documents\\TaskFlow - Native\\TaskFlow\\app\\src\\main\\res\\values-night\\styles.xml",
+                    "from": {
+                        "startLines": "1",
+                        "startColumns": "4",
+                        "startOffsets": "17",
+                        "endLines": "4",
+                        "endColumns": "12",
+                        "endOffsets": "192"
+                    },
+                    "to": {
+                        "startLines": "3",
+                        "startColumns": "4",
+                        "startOffsets": "108",
+                        "endLines": "6",
+                        "endColumns": "12",
+                        "endOffsets": "280"
+                    }
+                }
+            ]
+        },
+        {
+            "outputFile": "com.taskflow.app-mergeDebugResources-53:/values-night-v8/values-night-v8.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\muham\\Documents\\TaskFlow - Native\\TaskFlow\\app\\src\\main\\res\\values-night\\colors.xml",
+                    "from": {
+                        "startLines": "-1",
+                        "startColumns": "-1",
+                        "startOffsets": "-1"
+                    },
+                    "to": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "52",
+                        "endOffsets": "103"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\muham\\Documents\\TaskFlow - Native\\TaskFlow\\app\\src\\main\\res\\values-night\\styles.xml",
+                    "from": {
+                        "startLines": "1",
+                        "startColumns": "4",
+                        "startOffsets": "17",
+                        "endLines": "9",
+                        "endColumns": "12",
+                        "endOffsets": "598"
+                    },
+                    "to": {
+                        "startLines": "3",
+                        "startColumns": "4",
+                        "startOffsets": "108",
+                        "endLines": "11",
+                        "endColumns": "12",
+                        "endOffsets": "681"
+                    }
+                }
+            ]
+        }
+    ]
+}

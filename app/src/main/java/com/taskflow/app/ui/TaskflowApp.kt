@@ -113,6 +113,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -157,11 +158,21 @@ private enum class Destination(val label: String) {
 fun TaskflowApp(viewModel: TaskViewModel) {
     val context = LocalContext.current
     val tasks by viewModel.tasks.collectAsState()
-    val darkThemePreference by viewModel.darkTheme.collectAsState()
-    val colorTheme by viewModel.colorTheme.collectAsState()
+    val appearance by viewModel.appearance.collectAsState()
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
     val savedProjects by viewModel.projects.collectAsState()
-    val darkTheme = colorTheme == ColorTheme.AMOLED_BLACK || (darkThemePreference ?: isSystemInDarkTheme())
+    val loadedAppearance = appearance
+    if (loadedAppearance == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (isSystemInDarkTheme()) Color(0xFF171D19) else Color(0xFFF7F6F2)),
+        )
+        return
+    }
+    val colorTheme = loadedAppearance.colorTheme
+    val darkTheme = colorTheme == ColorTheme.AMOLED_BLACK ||
+        (loadedAppearance.darkTheme ?: isSystemInDarkTheme())
     var destination by remember { mutableStateOf(Destination.TODAY) }
     var previousDestination by remember { mutableStateOf(Destination.TODAY) }
     var query by remember { mutableStateOf("") }

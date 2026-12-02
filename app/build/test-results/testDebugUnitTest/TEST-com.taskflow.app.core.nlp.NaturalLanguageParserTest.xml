@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.taskflow.app.core.nlp.NaturalLanguageParserTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-01T09:39:56.968Z" hostname="DESKTOP-JAPH02S" time="0.383">
+<testsuite name="com.taskflow.app.core.nlp.NaturalLanguageParserTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-02T00:42:35.641Z" hostname="DESKTOP-JAPH02S" time="0.095">
   <properties/>
-  <testcase name="dateOnlyInputDoesNotInventATime" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.377"/>
+  <testcase name="dateOnlyInputDoesNotInventATime" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.08"/>
   <testcase name="mapsTimeOfDayPhrasesToExplicitTimes" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.001"/>
-  <testcase name="parsesAbbreviatedWeekdayAndMeridiemTime" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.001"/>
-  <testcase name="parsesTwentyFourHourAndExplicitMonthDate" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.001"/>
+  <testcase name="parsesAbbreviatedWeekdayAndMeridiemTime" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.004"/>
+  <testcase name="parsesTwentyFourHourAndExplicitMonthDate" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.002"/>
   <testcase name="parsesWeekdayVariantsAndNextWeekdayStrictlyAhead" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.001"/>
   <testcase name="doesNotInventDateForAmbiguousOrInvalidExpressions" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.0"/>
   <testcase name="parsesRelativeDatesAndTomorrowAliases" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.001"/>

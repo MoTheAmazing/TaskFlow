@@ -23,9 +23,16 @@ import com.taskflow.app.core.preferences.ThemePreferences
 import com.taskflow.app.notifications.TaskReminderScheduler
 import com.taskflow.app.ui.TaskflowApp
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+data class ThemeAppearance(
+    val darkTheme: Boolean?,
+    val colorTheme: ColorTheme,
+)
 
 class MainActivity : ComponentActivity() {
     private val viewModel: TaskViewModel by viewModels()
@@ -58,8 +65,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val themePreferences = ThemePreferences(application)
 
     val tasks = repository.tasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val darkTheme = themePreferences.darkTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val colorTheme = themePreferences.colorTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ColorTheme.GREEN)
+    val appearance: StateFlow<ThemeAppearance?> =
+        combine(themePreferences.darkTheme, themePreferences.colorTheme) { darkTheme, colorTheme ->
+        ThemeAppearance(darkTheme, colorTheme)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val floatingNavigation = themePreferences.floatingNavigation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
