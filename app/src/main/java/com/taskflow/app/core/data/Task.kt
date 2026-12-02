@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 enum class Priority {
+    NONE,
     LOW,
     MEDIUM,
     HIGH,
@@ -15,7 +16,7 @@ data class Task(
     val title: String,
     val description: String = "",
     val category: String = "Personal",
-    val priority: Priority = Priority.MEDIUM,
+    val priority: Priority = Priority.NONE,
     val dueAt: Long? = null,
     val hasDueTime: Boolean = false,
     val isCompleted: Boolean = false,

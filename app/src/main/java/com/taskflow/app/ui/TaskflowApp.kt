@@ -787,7 +787,11 @@ private fun TodayScreen(
                         Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(19.dp))
                     }
                     upcoming.forEach { task ->
-                        UpcomingPreview(task, onClick = { onEdit(task) })
+                        UpcomingPreview(
+                            task,
+                            onComplete = { onComplete(task) },
+                            onClick = { onEdit(task) },
+                        )
                     }
                 }
             }
@@ -1038,40 +1042,59 @@ private fun TaskCard(
         colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
         Column(modifier = Modifier.padding(start = 15.dp, top = 14.dp, end = 14.dp, bottom = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CompletionButton(checked = task.isCompleted, onClick = onComplete)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        task.title,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
-                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(
-                            task.category,
-                            fontSize = 11.sp,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(colors.primaryContainer.copy(alpha = 0.62f))
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
-                        )
-                        task.dueAt?.let { due ->
-                            Text("·", color = colors.onSurfaceVariant)
-                            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(13.dp))
-                            Text(formatDue(due, task.hasDueTime), fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
+            Row(verticalAlignment = Alignment.Top) {
+                Box(modifier = Modifier.padding(top = 3.dp)) {
+                    CompletionButton(checked = task.isCompleted, onClick = onComplete)
                 }
-                PriorityMark(task.priority)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    task.title,
+                    modifier = Modifier.weight(1f).padding(top = 5.dp),
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 IconButton(onClick = onClick, modifier = Modifier.size(35.dp)) {
                     Icon(Icons.Outlined.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 37.dp, top = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Text(
+                    task.category,
+                    fontSize = 11.sp,
+                    color = colors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 96.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(colors.primaryContainer.copy(alpha = 0.62f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+                task.dueAt?.let { due ->
+                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                    Text(
+                        formatDue(due, task.hasDueTime),
+                        fontSize = 11.sp,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 76.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (task.priority != Priority.NONE) {
+                    PriorityMark(task.priority)
                 }
             }
             AnimatedVisibility(
@@ -1079,7 +1102,7 @@ private fun TaskCard(
                 enter = fadeIn(tween(130)) + expandVertically(tween(200)),
                 exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
             ) {
-                Column(modifier = Modifier.padding(start = 40.dp, top = 10.dp)) {
+                Column(modifier = Modifier.padding(start = 37.dp, top = 10.dp)) {
                     HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                     Text(
                         task.description,
@@ -1133,21 +1156,33 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun PriorityMark(priority: Priority) {
-    val color = when (priority) {
-        Priority.HIGH -> MaterialTheme.colorScheme.error
-        Priority.MEDIUM -> MaterialTheme.colorScheme.secondary
-        Priority.LOW -> MaterialTheme.colorScheme.outline
+    val colors = MaterialTheme.colorScheme
+    val (label, color) = when (priority) {
+        Priority.NONE -> return
+        Priority.HIGH -> "High" to colors.error
+        Priority.MEDIUM -> "Medium" to colors.secondary
+        Priority.LOW -> "Low" to colors.onSurfaceVariant
     }
-    Box(
+    Row(
         modifier = Modifier
-            .size(7.dp)
-            .clip(CircleShape)
-            .background(color),
-    )
+            .clip(RoundedCornerShape(7.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+    }
 }
 
 @Composable
-private fun UpcomingPreview(task: Task, onClick: () -> Unit) {
+private fun UpcomingPreview(task: Task, onComplete: () -> Unit, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
@@ -1160,8 +1195,8 @@ private fun UpcomingPreview(task: Task, onClick: () -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(12.dp))
+            CompletionButton(checked = task.isCompleted, onClick = onComplete)
+            Spacer(Modifier.width(10.dp))
             Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "", fontSize = 11.sp, color = colors.onSurfaceVariant)
         }
@@ -1280,7 +1315,7 @@ private fun TaskComposer(
     var text by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
     var category by remember(task?.id, initialCategory) { mutableStateOf(task?.category ?: initialCategory) }
-    var priority by remember(task?.id) { mutableStateOf(task?.priority ?: Priority.MEDIUM) }
+    var priority by remember(task?.id) { mutableStateOf(task?.priority ?: Priority.NONE) }
     var selectedDueAt by remember(task?.id) { mutableStateOf(task?.dueAt) }
     var selectedHasDueTime by remember(task?.id) { mutableStateOf(task?.hasDueTime ?: false) }
     var manualDueOverride by remember(task?.id) { mutableStateOf(false) }
@@ -1620,6 +1655,7 @@ private fun TaskComposer(
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     val priorityTint = when (priority) {
+                        Priority.NONE -> colors.onSurfaceVariant
                         Priority.HIGH -> colors.error
                         Priority.MEDIUM -> colors.secondary
                         Priority.LOW -> colors.primary
