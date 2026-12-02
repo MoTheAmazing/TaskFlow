@@ -38,6 +38,12 @@ class NaturalLanguageParserTest {
     fun parsesRelativeDatesAndTomorrowAliases() {
         assertEquals(LocalDateTime.of(2026, 12, 1, 0, 0), parser.parse("Call teacher tmr").dueAt)
         assertEquals(LocalDateTime.of(2026, 12, 2, 14, 30), parser.parse("Finish in 2 days 14:30").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 7, 0, 0), parser.parse("Submit report in a week").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 14, 0, 0), parser.parse("Review in 2 weeks").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 30, 0, 0), parser.parse("Plan in a month").dueAt)
+        assertEquals(LocalDateTime.of(2027, 1, 30, 0, 0), parser.parse("Plan in 2 months").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 30, 0, 0), parser.parse("Plan next month").dueAt)
+        assertEquals(LocalDateTime.of(2026, 12, 2, 0, 0), parser.parse("Call the day after tomorrow").dueAt)
     }
 
     @Test

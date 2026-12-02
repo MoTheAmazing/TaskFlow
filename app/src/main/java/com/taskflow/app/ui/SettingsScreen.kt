@@ -24,6 +24,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,6 +41,8 @@ fun SettingsScreen(
     onColorThemeChange: (ColorTheme) -> Unit,
     floatingNavigation: Boolean,
     onFloatingNavigationChange: (Boolean) -> Unit,
+    dailyBriefEnabled: Boolean,
+    onDailyBriefEnabledChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
@@ -90,6 +93,48 @@ fun SettingsScreen(
                 onClick = { onColorThemeChange(ColorTheme.AMOLED_BLACK) },
                 outlined = true,
             )
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "DAILY BRIEFS",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    "Get a summary of what’s left at 7 am and 4 pm.",
+                    fontSize = 13.sp,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            Card(
+                onClick = { onDailyBriefEnabledChange(!dailyBriefEnabled) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 15.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text("Daily task briefs", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Two reminders each day", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = dailyBriefEnabled,
+                        onCheckedChange = onDailyBriefEnabledChange,
+                    )
+                }
+            }
         }
         item {
             HorizontalDivider(

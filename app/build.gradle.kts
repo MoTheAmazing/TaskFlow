@@ -5,9 +5,34 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val ciSigningVariableNames = listOf(
+    "ANDROID_KEYSTORE_PATH",
+    "ANDROID_SIGNING_STORE_PASSWORD",
+    "ANDROID_SIGNING_KEY_ALIAS",
+    "ANDROID_SIGNING_KEY_PASSWORD",
+)
+val ciSigningValues = ciSigningVariableNames.associateWith {
+    providers.environmentVariable(it).orNull
+}
+val hasCiSigningValues = ciSigningValues.values.any { !it.isNullOrBlank() }
+check(!hasCiSigningValues || ciSigningValues.values.all { !it.isNullOrBlank() }) {
+    "CI signing requires ANDROID_KEYSTORE_PATH and all Android signing credentials."
+}
+
 android {
     namespace = "com.taskflow.app"
     compileSdk = 36
+
+    signingConfigs {
+        if (hasCiSigningValues) {
+            create("ci") {
+                storeFile = file(requireNotNull(ciSigningValues["ANDROID_KEYSTORE_PATH"]))
+                storePassword = requireNotNull(ciSigningValues["ANDROID_SIGNING_STORE_PASSWORD"])
+                keyAlias = requireNotNull(ciSigningValues["ANDROID_SIGNING_KEY_ALIAS"])
+                keyPassword = requireNotNull(ciSigningValues["ANDROID_SIGNING_KEY_PASSWORD"])
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "com.taskflow.app"
@@ -19,9 +44,18 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (hasCiSigningValues) {
+                signingConfig = signingConfigs.getByName("ci")
+            }
+        }
         release {
             // Use the local debug key so the release APK can be installed for device testing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasCiSigningValues) {
+                signingConfigs.getByName("ci")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

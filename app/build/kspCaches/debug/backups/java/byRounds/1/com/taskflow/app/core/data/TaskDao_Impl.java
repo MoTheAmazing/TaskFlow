@@ -1,6 +1,7 @@
 package com.taskflow.app.core.data;
 
 import android.database.Cursor;
+import android.os.CancellationSignal;
 import androidx.annotation.NonNull;
 import androidx.room.CoroutinesRoom;
 import androidx.room.EntityInsertionAdapter;
@@ -34,6 +35,8 @@ public final class TaskDao_Impl implements TaskDao {
   private final EntityInsertionAdapter<Task> __insertionAdapterOfTask;
 
   private final TaskConverters __taskConverters = new TaskConverters();
+
+  private final SharedSQLiteStatement __preparedStmtOfComplete;
 
   private final SharedSQLiteStatement __preparedStmtOfDelete;
 
@@ -69,6 +72,14 @@ public final class TaskDao_Impl implements TaskDao {
         statement.bindLong(9, entity.getCreatedAt());
       }
     };
+    this.__preparedStmtOfComplete = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "UPDATE tasks SET isCompleted = 1 WHERE id = ?";
+        return _query;
+      }
+    };
     this.__preparedStmtOfDelete = new SharedSQLiteStatement(__db) {
       @Override
       @NonNull
@@ -100,6 +111,31 @@ public final class TaskDao_Impl implements TaskDao {
           return Unit.INSTANCE;
         } finally {
           __db.endTransaction();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object complete(final String id, final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfComplete.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, id);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfComplete.release(_stmt);
         }
       }
     }, $completion);
@@ -222,6 +258,69 @@ public final class TaskDao_Impl implements TaskDao {
         _statement.release();
       }
     });
+  }
+
+  @Override
+  public Object getAll(final Continuation<? super List<Task>> $completion) {
+    final String _sql = "SELECT * FROM tasks";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 0);
+    final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
+    return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<List<Task>>() {
+      @Override
+      @NonNull
+      public List<Task> call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfTitle = CursorUtil.getColumnIndexOrThrow(_cursor, "title");
+          final int _cursorIndexOfDescription = CursorUtil.getColumnIndexOrThrow(_cursor, "description");
+          final int _cursorIndexOfCategory = CursorUtil.getColumnIndexOrThrow(_cursor, "category");
+          final int _cursorIndexOfPriority = CursorUtil.getColumnIndexOrThrow(_cursor, "priority");
+          final int _cursorIndexOfDueAt = CursorUtil.getColumnIndexOrThrow(_cursor, "dueAt");
+          final int _cursorIndexOfHasDueTime = CursorUtil.getColumnIndexOrThrow(_cursor, "hasDueTime");
+          final int _cursorIndexOfIsCompleted = CursorUtil.getColumnIndexOrThrow(_cursor, "isCompleted");
+          final int _cursorIndexOfCreatedAt = CursorUtil.getColumnIndexOrThrow(_cursor, "createdAt");
+          final List<Task> _result = new ArrayList<Task>(_cursor.getCount());
+          while (_cursor.moveToNext()) {
+            final Task _item;
+            final String _tmpId;
+            _tmpId = _cursor.getString(_cursorIndexOfId);
+            final String _tmpTitle;
+            _tmpTitle = _cursor.getString(_cursorIndexOfTitle);
+            final String _tmpDescription;
+            _tmpDescription = _cursor.getString(_cursorIndexOfDescription);
+            final String _tmpCategory;
+            _tmpCategory = _cursor.getString(_cursorIndexOfCategory);
+            final Priority _tmpPriority;
+            final String _tmp;
+            _tmp = _cursor.getString(_cursorIndexOfPriority);
+            _tmpPriority = __taskConverters.priorityFromStorage(_tmp);
+            final Long _tmpDueAt;
+            if (_cursor.isNull(_cursorIndexOfDueAt)) {
+              _tmpDueAt = null;
+            } else {
+              _tmpDueAt = _cursor.getLong(_cursorIndexOfDueAt);
+            }
+            final boolean _tmpHasDueTime;
+            final int _tmp_1;
+            _tmp_1 = _cursor.getInt(_cursorIndexOfHasDueTime);
+            _tmpHasDueTime = _tmp_1 != 0;
+            final boolean _tmpIsCompleted;
+            final int _tmp_2;
+            _tmp_2 = _cursor.getInt(_cursorIndexOfIsCompleted);
+            _tmpIsCompleted = _tmp_2 != 0;
+            final long _tmpCreatedAt;
+            _tmpCreatedAt = _cursor.getLong(_cursorIndexOfCreatedAt);
+            _item = new Task(_tmpId,_tmpTitle,_tmpDescription,_tmpCategory,_tmpPriority,_tmpDueAt,_tmpHasDueTime,_tmpIsCompleted,_tmpCreatedAt);
+            _result.add(_item);
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+          _statement.release();
+        }
+      }
+    }, $completion);
   }
 
   @NonNull

@@ -11,8 +11,14 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, dueAt IS NULL, dueAt ASC, createdAt DESC")
     fun observeAll(): Flow<List<Task>>
 
+    @Query("SELECT * FROM tasks")
+    suspend fun getAll(): List<Task>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(task: Task)
+
+    @Query("UPDATE tasks SET isCompleted = 1 WHERE id = :id")
+    suspend fun complete(id: String)
 
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: String)

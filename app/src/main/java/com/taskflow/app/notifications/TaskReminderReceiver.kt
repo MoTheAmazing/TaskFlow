@@ -7,15 +7,29 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.room.Room
 import com.taskflow.app.MainActivity
 import com.taskflow.app.R
 import com.taskflow.app.core.data.Task
+import com.taskflow.app.core.data.TaskDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.Calendar
 
 class TaskReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val taskId = intent.getStringExtra(EXTRA_ID) ?: return
+        if (intent.action == ACTION_COMPLETE) {
+            completeTask(context, taskId)
+            return
+        }
+
         val title = intent.getStringExtra(EXTRA_TITLE) ?: return
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -30,18 +44,46 @@ class TaskReminderReceiver : BroadcastReceiver() {
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val completeTask = PendingIntent.getBroadcast(
+            context,
+            taskId.hashCode(),
+            Intent(context, TaskReminderReceiver::class.java)
+                .setAction(ACTION_COMPLETE)
+                .setData(Uri.parse("taskflow://task/$taskId/complete"))
+                .putExtra(EXTRA_ID, taskId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Coming up")
             .setContentText(title)
             .setContentIntent(openApp)
+            .addAction(R.drawable.ic_notification, "Complete", completeTask)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(intent.getStringExtra(EXTRA_ID).hashCode(), notification)
+            NotificationManagerCompat.from(context).notify(taskId.hashCode(), notification)
         } catch (_: SecurityException) {
             // The user can revoke notification access after an alarm is scheduled.
+        }
+    }
+
+    private fun completeTask(context: Context, taskId: String) {
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").build()
+                try {
+                    database.taskDao().complete(taskId)
+                } finally {
+                    database.close()
+                }
+                TaskReminderScheduler(context).cancel(taskId)
+                NotificationManagerCompat.from(context).cancel(taskId.hashCode())
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
@@ -49,6 +91,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
         private const val CHANNEL_ID = "task_reminders"
         private const val EXTRA_ID = "task_id"
         private const val EXTRA_TITLE = "task_title"
+        const val ACTION_COMPLETE = "com.taskflow.app.notifications.COMPLETE_TASK"
     }
 }
 
@@ -60,35 +103,78 @@ class TaskReminderScheduler(context: Context) {
         cancel(task.id)
         val dueAt = task.dueAt ?: return
         val reminderAt = if (task.hasDueTime) dueAt else dueAt + DATE_ONLY_REMINDER_HOUR_MILLIS
-        val triggerAt = reminderAt - REMINDER_LEAD_MILLIS
-        if (triggerAt <= System.currentTimeMillis()) return
+        val now = System.currentTimeMillis()
+        val twoDayReminderAt = reminderAt.calendarDaysBefore(TWO_DAY_LEAD_DAYS)
+        if (twoDayReminderAt > now) schedule(task, twoDayReminderAt, REMINDER_TWO_DAYS)
 
-        val intent = Intent(appContext, TaskReminderReceiver::class.java)
-            .putExtra("task_id", task.id)
-            .putExtra("task_title", task.title)
-        val pendingIntent = PendingIntent.getBroadcast(
-            appContext,
-            task.id.hashCode(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        val finalReminderAt = reminderAt - REMINDER_LEAD_MILLIS
+        if (finalReminderAt > now) schedule(task, finalReminderAt, REMINDER_BEFORE_DUE)
     }
 
     fun cancel(id: String) {
-        val intent = Intent(appContext, TaskReminderReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
+        cancel(id, REMINDER_TWO_DAYS)
+        cancel(id, REMINDER_BEFORE_DUE)
+
+        val oldPendingIntent = PendingIntent.getBroadcast(
             appContext,
             id.hashCode(),
-            intent,
+            Intent(appContext, TaskReminderReceiver::class.java),
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-        ) ?: return
+        )
+        oldPendingIntent?.let {
+            alarmManager.cancel(it)
+            it.cancel()
+        }
+    }
+
+    private fun schedule(task: Task, triggerAt: Long, reminderType: String) {
+        val intent = Intent(appContext, TaskReminderReceiver::class.java)
+            .setAction(ACTION_SHOW_REMINDER)
+            .setData(Uri.parse("taskflow://task/${task.id}/$reminderType"))
+            .putExtra("task_id", task.id)
+            .putExtra("task_title", task.title)
+        val alarmIntent = PendingIntent.getBroadcast(
+            appContext,
+            reminderRequestCode(task.id, reminderType),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, alarmIntent)
+    }
+
+    private fun cancel(id: String, reminderType: String) {
+        val pendingIntent = reminderPendingIntent(id, reminderType, PendingIntent.FLAG_NO_CREATE) ?: return
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
     }
 
+    private fun reminderPendingIntent(id: String, reminderType: String, flag: Int): PendingIntent? {
+        val intent = Intent(appContext, TaskReminderReceiver::class.java)
+            .setAction(ACTION_SHOW_REMINDER)
+            .setData(Uri.parse("taskflow://task/$id/$reminderType"))
+        return PendingIntent.getBroadcast(
+            appContext,
+            reminderRequestCode(id, reminderType),
+            intent,
+            flag or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun reminderRequestCode(id: String, reminderType: String): Int =
+        31 * id.hashCode() + reminderType.hashCode()
+
     private companion object {
+        const val ACTION_SHOW_REMINDER = "com.taskflow.app.notifications.SHOW_TASK_REMINDER"
+        const val REMINDER_TWO_DAYS = "two-days"
+        const val REMINDER_BEFORE_DUE = "before-due"
+        const val TWO_DAY_LEAD_DAYS = 2
         const val REMINDER_LEAD_MILLIS = 30 * 60 * 1000L
         const val DATE_ONLY_REMINDER_HOUR_MILLIS = 9 * 60 * 60 * 1000L
     }
 }
+
+private fun Long.calendarDaysBefore(days: Int): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = this@calendarDaysBefore
+        add(Calendar.DAY_OF_YEAR, -days)
+    }.timeInMillis

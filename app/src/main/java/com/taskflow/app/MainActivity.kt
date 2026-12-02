@@ -20,11 +20,13 @@ import com.taskflow.app.core.data.TaskDatabase
 import com.taskflow.app.core.data.TaskRepository
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ThemePreferences
+import com.taskflow.app.notifications.DailyBriefScheduler
 import com.taskflow.app.notifications.TaskReminderScheduler
 import com.taskflow.app.ui.TaskflowApp
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -62,6 +64,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val database = Room.databaseBuilder(application, TaskDatabase::class.java, "taskflow.db").build()
     private val repository = TaskRepository(database.taskDao())
     private val reminderScheduler = TaskReminderScheduler(application)
+    private val dailyBriefScheduler = DailyBriefScheduler(application)
     private val themePreferences = ThemePreferences(application)
 
     val tasks = repository.tasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -70,11 +73,22 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         ThemeAppearance(darkTheme, colorTheme)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val floatingNavigation = themePreferences.floatingNavigation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val dailyBriefEnabled = themePreferences.dailyBriefEnabled.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        false,
+    )
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         listOf("Personal", "Work", "Study", "Home"),
     )
+
+    init {
+        viewModelScope.launch {
+            if (themePreferences.dailyBriefEnabled.first()) dailyBriefScheduler.schedule()
+        }
+    }
 
     fun save(
         taskId: String?,
@@ -127,6 +141,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFloatingNavigation(enabled: Boolean) {
         viewModelScope.launch { themePreferences.setFloatingNavigation(enabled) }
+    }
+
+    fun setDailyBriefEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setDailyBriefEnabled(enabled)
+            if (enabled) dailyBriefScheduler.schedule() else dailyBriefScheduler.cancel()
+        }
     }
 
     fun addProject(name: String) {

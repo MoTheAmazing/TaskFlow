@@ -9,6 +9,7 @@
         android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <permission
         android:name="com.taskflow.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -39,6 +40,18 @@
         <receiver
             android:name="com.taskflow.app.notifications.TaskReminderReceiver"
             android:exported="false" />
+        <receiver
+            android:name="com.taskflow.app.notifications.DailyBriefReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="com.taskflow.app.notifications.NotificationRescheduleReceiver"
+            android:enabled="true"
+            android:exported="true" >
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <activity
             android:name="androidx.compose.ui.tooling.PreviewActivity"

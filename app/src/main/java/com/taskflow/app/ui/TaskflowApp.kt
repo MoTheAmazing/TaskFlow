@@ -40,7 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -111,16 +112,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalContext
@@ -170,6 +166,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val tasks by viewModel.tasks.collectAsState()
     val appearance by viewModel.appearance.collectAsState()
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
+    val dailyBriefEnabled by viewModel.dailyBriefEnabled.collectAsState()
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
     if (loadedAppearance == null) {
@@ -190,8 +187,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
     var showComposer by remember { mutableStateOf(false) }
-    var composerAnchorCenter by remember { mutableStateOf(Offset.Zero) }
-    var composerAnchorSize by remember { mutableStateOf(IntSize.Zero) }
     val addTask = {
         editingTask = null
         composerProject = "Personal"
@@ -244,15 +239,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier
-                                .padding(bottom = if (floatingNavigation) 100.dp else 6.dp)
-                                .onGloballyPositioned { coordinates ->
-                                    composerAnchorCenter = coordinates.positionInRoot() + Offset(
-                                        coordinates.size.width / 2f,
-                                        coordinates.size.height / 2f,
-                                    )
-                                    composerAnchorSize = coordinates.size
-                                },
+                            modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 6.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
@@ -374,6 +361,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onComplete = viewModel::toggle,
                             onEdit = { editingTask = it; showComposer = true },
                             onDelete = viewModel::delete,
+                            compactTasks = true,
                         )
                         Destination.PROJECTS -> ProjectsScreen(
                             projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
@@ -410,6 +398,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onColorThemeChange = viewModel::setColorTheme,
                             floatingNavigation = floatingNavigation,
                             onFloatingNavigationChange = viewModel::setFloatingNavigation,
+                            dailyBriefEnabled = dailyBriefEnabled,
+                            onDailyBriefEnabledChange = { enabled ->
+                                viewModel.setDailyBriefEnabled(enabled)
+                                if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                            },
                         )
                     }
                 }
@@ -437,8 +430,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     task = editingTask,
                     initialCategory = composerProject,
                     projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                    anchorCenter = composerAnchorCenter,
-                    anchorSize = composerAnchorSize,
                     onDismiss = { showComposer = false },
                     onDelete = {
                         editingTask?.let(viewModel::delete)
@@ -813,12 +804,13 @@ private fun TaskListScreen(
     } else {
         "Finished tasks will find their way here."
     },
+    compactTasks: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 27.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 13.dp),
     ) {
         item {
             Column(modifier = Modifier.padding(bottom = 7.dp)) {
@@ -854,6 +846,7 @@ private fun TaskListScreen(
                     { onComplete(task) },
                     { onEdit(task) },
                     { onDelete(task) },
+                    compact = compactTasks,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -1022,6 +1015,7 @@ private fun TaskCard(
     onComplete: () -> Unit,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1038,10 +1032,17 @@ private fun TaskCard(
             .clickable {
                 if (task.description.isNotBlank()) expanded = !expanded else onClick()
             },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(if (compact) 16.dp else 20.dp),
         colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
-        Column(modifier = Modifier.padding(start = 15.dp, top = 14.dp, end = 14.dp, bottom = 12.dp)) {
+        Column(
+            modifier = Modifier.padding(
+                start = if (compact) 13.dp else 15.dp,
+                top = if (compact) 9.dp else 14.dp,
+                end = if (compact) 12.dp else 14.dp,
+                bottom = if (compact) 8.dp else 12.dp,
+            ),
+        ) {
             Row(verticalAlignment = Alignment.Top) {
                 Box(modifier = Modifier.padding(top = 3.dp)) {
                     CompletionButton(checked = task.isCompleted, onClick = onComplete)
@@ -1049,7 +1050,7 @@ private fun TaskCard(
                 Spacer(Modifier.width(12.dp))
                 Text(
                     task.title,
-                    modifier = Modifier.weight(1f).padding(top = 5.dp),
+                    modifier = Modifier.weight(1f).padding(top = if (compact) 3.dp else 5.dp),
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
@@ -1058,14 +1059,14 @@ private fun TaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onClick, modifier = Modifier.size(35.dp)) {
+                IconButton(onClick = onClick, modifier = Modifier.size(if (compact) 32.dp else 35.dp)) {
                     Icon(Icons.Outlined.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 37.dp, top = 7.dp),
+                    .padding(start = 37.dp, top = if (compact) 3.dp else 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
@@ -1079,7 +1080,7 @@ private fun TaskCard(
                         .widthIn(max = 96.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .background(colors.primaryContainer.copy(alpha = 0.62f))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                        .padding(horizontal = 7.dp, vertical = if (compact) 2.dp else 3.dp),
                 )
                 task.dueAt?.let { due ->
                     Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(13.dp))
@@ -1296,8 +1297,6 @@ private fun TaskComposer(
     task: Task?,
     initialCategory: String,
     projectOptions: List<String>,
-    anchorCenter: Offset,
-    anchorSize: IntSize,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
     onSave: (String, String, String, Priority, Long?, Boolean) -> Unit,
@@ -1310,7 +1309,6 @@ private fun TaskComposer(
     val titleFocusRequester = remember { FocusRequester() }
     val openProgress = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
-    var popupPosition by remember { mutableStateOf(Offset.Zero) }
     var isClosing by remember { mutableStateOf(false) }
     var text by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
@@ -1342,7 +1340,7 @@ private fun TaskComposer(
     val displayTitle = parsed.title.ifBlank { text.trim() }
 
     LaunchedEffect(task?.id) {
-        delay(300)
+        delay(180)
         titleFocusRequester.requestFocus()
         keyboardController?.show()
     }
@@ -1350,7 +1348,7 @@ private fun TaskComposer(
     LaunchedEffect(Unit) {
         openProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(460, easing = FastOutSlowInEasing),
+            animationSpec = tween(340, easing = FastOutSlowInEasing),
         )
     }
 
@@ -1379,8 +1377,7 @@ private fun TaskComposer(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .imePadding(),
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
     ) {
         val maxCardHeight = (maxHeight - 20.dp).coerceAtLeast(0.dp)
         Box(
@@ -1404,31 +1401,13 @@ private fun TaskComposer(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .heightIn(max = maxCardHeight)
-                .onGloballyPositioned { coordinates ->
-                    val position = coordinates.positionInRoot()
-                    if (popupPosition != position) popupPosition = position
-                }
                 .graphicsLayer {
-                    val width = size.width.coerceAtLeast(1f)
-                    val height = size.height.coerceAtLeast(1f)
                     val progress = openProgress.value
-                    val startScaleX = if (anchorSize.width > 0) {
-                        (anchorSize.width / width).coerceIn(0.01f, 1f)
-                    } else {
-                        0.12f
-                    }
-                    val startScaleY = if (anchorSize.height > 0) {
-                        (anchorSize.height / height).coerceIn(0.01f, 1f)
-                    } else {
-                        0.12f
-                    }
-                    scaleX = startScaleX + (1f - startScaleX) * progress
-                    scaleY = startScaleY + (1f - startScaleY) * progress
-                    alpha = (progress / 0.22f).coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin(
-                        ((anchorCenter.x - popupPosition.x) / width).coerceIn(-1f, 2f),
-                        ((anchorCenter.y - popupPosition.y) / height).coerceIn(-1f, 2f),
-                    )
+                    val slideDistance = 20.dp.toPx()
+                    translationY = slideDistance * (1f - progress)
+                    scaleX = 0.985f + (0.015f * progress)
+                    scaleY = 0.985f + (0.015f * progress)
+                    alpha = progress
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1491,7 +1470,7 @@ private fun TaskComposer(
                     .heightIn(min = 54.dp, max = 72.dp),
                 minLines = 1,
                 maxLines = 2,
-                placeholder = { Text("e.g. Revise mechanics tue 5pm", fontSize = 14.sp) },
+                placeholder = { Text("e.g. Submit report in a week 5pm", fontSize = 14.sp) },
                 textStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp),
                 shape = RoundedCornerShape(15.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -1575,6 +1554,24 @@ private fun TaskComposer(
                         onDismissRequest = { scheduleMenuExpanded = false },
                         properties = PopupProperties(focusable = false),
                     ) {
+                        listOf(
+                            "Today" to LocalDate.now(),
+                            "Tomorrow" to LocalDate.now().plusDays(1),
+                            "In a week" to LocalDate.now().plusWeeks(1),
+                            "In a month" to LocalDate.now().plusMonths(1),
+                        ).forEach { (label, date) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
+                                onClick = {
+                                    selectedDueAt = LocalDateTime.of(date, LocalTime.MIDNIGHT)
+                                        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                    selectedHasDueTime = false
+                                    manualDueOverride = true
+                                    scheduleMenuExpanded = false
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Choose date") },
                             leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },

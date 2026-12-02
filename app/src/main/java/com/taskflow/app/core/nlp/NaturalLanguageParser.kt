@@ -145,8 +145,10 @@ class NaturalLanguageParser(
         when (normalized) {
             "today" -> return today
             "tomorrow", "tmr", "tmw" -> return today.plusDays(1)
+            "day after tomorrow" -> return today.plusDays(2)
             "tonight", "this evening", "this afternoon" -> return today
             "next week" -> return today.plusWeeks(1)
+            "next month" -> return today.plusMonths(1)
         }
 
         val nextWeekday = nextWeekdayPattern.matchEntire(normalized)
@@ -166,9 +168,18 @@ class NaturalLanguageParser(
 
     private fun resolveRelativeDate(phrase: String, today: LocalDate): LocalDate? {
         val inDays = relativeDatePattern.matchEntire(phrase) ?: return null
-        val count = inDays.groupValues[1].toLongOrNull() ?: return null
+        val rawCount = inDays.groupValues[1].lowercase(Locale.ROOT)
+        val count = when (rawCount) {
+            "a", "one" -> 1L
+            else -> rawCount.toLongOrNull()
+        } ?: return null
         if (count !in 1..3650) return null
-        return today.plusDays(count)
+        return when (inDays.groupValues[2].lowercase(Locale.ROOT)) {
+            "day", "days" -> today.plusDays(count)
+            "week", "weeks" -> today.plusWeeks(count)
+            "month", "months" -> today.plusMonths(count)
+            else -> null
+        }
     }
 
     private fun parseExplicitDate(value: String, today: LocalDate): LocalDate? {
@@ -210,9 +221,9 @@ class NaturalLanguageParser(
         private val meridiemPattern = Regex("^(\\d{1,2})(?::(\\d{2}))?\\s*([ap]m)$")
         private val twentyFourHourPattern = Regex("^(\\d{1,2}):(\\d{2})$")
         private val datePhrasePattern = Regex(
-            "(?i)\\b(?:next\\s+(?:week|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)|this\\s+(?:afternoon|evening)|today|tomorrow|tmr|tmw|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b"
+            "(?i)\\b(?:next\\s+(?:week|month|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)|day\\s+after\\s+tomorrow|this\\s+(?:afternoon|evening)|today|tomorrow|tmr|tmw|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b"
         )
-        private val relativeDatePattern = Regex("(?i)\\bin\\s+(\\d{1,4})\\s+days?\\b")
+        private val relativeDatePattern = Regex("(?i)\\bin\\s+(a|one|\\d{1,4})\\s+(days?|weeks?|months?)\\b")
         private val weekdayPattern = Regex("(?i)\\b(monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)\\b")
         private val nextWeekdayPattern = Regex("(?i)\\bnext\\s+(monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)\\b")
         private val explicitDatePattern = Regex(

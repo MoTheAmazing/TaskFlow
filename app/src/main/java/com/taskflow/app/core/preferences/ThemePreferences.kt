@@ -22,6 +22,7 @@ class ThemePreferences(context: Context) {
     private val darkThemeKey = booleanPreferencesKey("dark_theme")
     private val colorThemeKey = stringPreferencesKey("color_theme")
     private val floatingNavigationKey = booleanPreferencesKey("floating_navigation")
+    private val dailyBriefEnabledKey = booleanPreferencesKey("daily_brief_enabled")
     private val projectsKey = stringSetPreferencesKey("projects")
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
 
@@ -35,6 +36,9 @@ class ThemePreferences(context: Context) {
     }
     val floatingNavigation: Flow<Boolean> = store.data.map { preferences ->
         preferences[floatingNavigationKey] ?: false
+    }
+    val dailyBriefEnabled: Flow<Boolean> = store.data.map { preferences ->
+        preferences[dailyBriefEnabledKey] ?: false
     }
     val projects: Flow<List<String>> = store.data.map { preferences ->
         (DEFAULT_PROJECTS + preferences[projectsKey].orEmpty())
@@ -53,6 +57,10 @@ class ThemePreferences(context: Context) {
 
     suspend fun setFloatingNavigation(enabled: Boolean) {
         store.edit { it[floatingNavigationKey] = enabled }
+    }
+
+    suspend fun setDailyBriefEnabled(enabled: Boolean) {
+        store.edit { it[dailyBriefEnabledKey] = enabled }
     }
 
     suspend fun addProject(name: String) {
