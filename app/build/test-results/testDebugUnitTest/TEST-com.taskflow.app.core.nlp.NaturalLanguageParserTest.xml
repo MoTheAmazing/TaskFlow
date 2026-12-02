@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.taskflow.app.core.nlp.NaturalLanguageParserTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-02T02:02:52.262Z" hostname="DESKTOP-JAPH02S" time="0.114">
+<testsuite name="com.taskflow.app.core.nlp.NaturalLanguageParserTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-02T02:12:17.648Z" hostname="DESKTOP-JAPH02S" time="0.107">
   <properties/>
-  <testcase name="dateOnlyInputDoesNotInventATime" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.106"/>
+  <testcase name="dateOnlyInputDoesNotInventATime" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.098"/>
   <testcase name="mapsTimeOfDayPhrasesToExplicitTimes" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.001"/>
   <testcase name="parsesAbbreviatedWeekdayAndMeridiemTime" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.001"/>
   <testcase name="parsesTwentyFourHourAndExplicitMonthDate" classname="com.taskflow.app.core.nlp.NaturalLanguageParserTest" time="0.002"/>

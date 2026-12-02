@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
@@ -97,6 +98,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -254,7 +256,22 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             Scaffold(
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .widthIn(max = 300.dp)
+                                .wrapContentWidth(Alignment.CenterHorizontally),
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = if (darkTheme) Color(0xFF252525) else colors.inverseSurface,
+                            contentColor = if (darkTheme) Color.White else colors.inverseOnSurface,
+                            actionColor = if (darkTheme) colors.primary else colors.inversePrimary,
+                            dismissActionContentColor = if (darkTheme) colors.onSurfaceVariant else colors.inverseOnSurface,
+                        )
+                    }
+                },
                 floatingActionButton = {
                     if (destination != Destination.SETTINGS) {
                         FloatingActionButton(
