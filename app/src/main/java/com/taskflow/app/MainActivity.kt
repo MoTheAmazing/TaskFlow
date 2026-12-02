@@ -116,9 +116,9 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggle(task: Task) {
+    fun setCompleted(task: Task, isCompleted: Boolean) {
         viewModelScope.launch {
-            val updated = task.copy(isCompleted = !task.isCompleted)
+            val updated = task.copy(isCompleted = isCompleted)
             repository.save(updated)
             if (updated.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(updated)
         }

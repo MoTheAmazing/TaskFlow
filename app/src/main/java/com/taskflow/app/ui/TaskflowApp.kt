@@ -93,6 +93,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -127,6 +131,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -187,6 +192,26 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
     var showComposer by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val completeTask: (Task) -> Unit = { task ->
+        if (task.isCompleted) {
+            viewModel.setCompleted(task, false)
+        } else {
+            viewModel.setCompleted(task, true)
+            coroutineScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "Task completed",
+                    actionLabel = "Undo",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewModel.setCompleted(task, false)
+                }
+            }
+        }
+    }
     val addTask = {
         editingTask = null
         composerProject = "Personal"
@@ -229,6 +254,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             Scaffold(
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 floatingActionButton = {
                     if (destination != Destination.SETTINGS) {
                         FloatingActionButton(
@@ -347,7 +373,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                     (it.dueAt == null || isToday(it.dueAt) || it.dueAt < System.currentTimeMillis())
                             },
                             allTasks = matching,
-                            onComplete = viewModel::toggle,
+                            onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer = true },
                             onDelete = viewModel::delete,
                             onAdd = addTask,
@@ -358,7 +384,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             tasks = matching.filter {
                                 !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
                             },
-                            onComplete = viewModel::toggle,
+                            onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer = true },
                             onDelete = viewModel::delete,
                             compactTasks = true,
@@ -379,7 +405,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             subtitle = "Tasks in this project, ordered by due date.",
                             tasks = tasks.filter { it.category == selectedProject }
                                 .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
-                            onComplete = viewModel::toggle,
+                            onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer = true },
                             onDelete = viewModel::delete,
                             emptyTitle = "No tasks yet",
@@ -389,7 +415,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             title = "All caught up",
                             subtitle = "Look at everything you’ve moved forward.",
                             tasks = matching.filter { it.isCompleted },
-                            onComplete = viewModel::toggle,
+                            onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer = true },
                             onDelete = viewModel::delete,
                         )
@@ -598,7 +624,7 @@ private fun TodayScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             Column {
@@ -622,6 +648,7 @@ private fun TodayScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = colors.primary,
+                        maxLines = 1,
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(colors.primaryContainer.copy(alpha = 0.7f))
@@ -751,7 +778,10 @@ private fun TodayScreen(
                     onComplete = { onComplete(task) },
                     onClick = { onEdit(task) },
                     onDelete = { onDelete(task) },
-                    modifier = Modifier.animateItem(),
+                    compact = true,
+                    modifier = Modifier.animateItem(
+                        fadeOutSpec = tween(240, easing = FastOutSlowInEasing),
+                    ),
                 )
             }
         } else if (upcoming.isEmpty()) {
@@ -777,14 +807,17 @@ private fun TodayScreen(
                         Text("On the horizon", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(19.dp))
                     }
-                    upcoming.forEach { task ->
-                        UpcomingPreview(
-                            task,
-                            onComplete = { onComplete(task) },
-                            onClick = { onEdit(task) },
-                        )
-                    }
                 }
+            }
+            items(upcoming, key = { "horizon-${it.id}" }) { task ->
+                UpcomingPreview(
+                    task,
+                    onComplete = { onComplete(task) },
+                    onClick = { onEdit(task) },
+                    modifier = Modifier.animateItem(
+                        fadeOutSpec = tween(240, easing = FastOutSlowInEasing),
+                    ),
+                )
             }
         }
     }
@@ -847,7 +880,9 @@ private fun TaskListScreen(
                     { onEdit(task) },
                     { onDelete(task) },
                     compact = compactTasks,
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(
+                        fadeOutSpec = tween(240, easing = FastOutSlowInEasing),
+                    ),
                 )
             }
         }
@@ -1090,7 +1125,7 @@ private fun TaskCard(
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 76.dp),
+                        modifier = Modifier.widthIn(max = 130.dp),
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -1183,7 +1218,12 @@ private fun PriorityMark(priority: Priority) {
 }
 
 @Composable
-private fun UpcomingPreview(task: Task, onComplete: () -> Unit, onClick: () -> Unit) {
+private fun UpcomingPreview(
+    task: Task,
+    onComplete: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
@@ -1191,7 +1231,7 @@ private fun UpcomingPreview(task: Task, onComplete: () -> Unit, onClick: () -> U
         shape = RoundedCornerShape(16.dp),
     ) {
         Row(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1379,12 +1419,11 @@ private fun TaskComposer(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
     ) {
-        val maxCardHeight = (maxHeight - 20.dp).coerceAtLeast(0.dp)
+        val maxCardHeight = (maxHeight - 10.dp).coerceAtLeast(0.dp)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = openProgress.value * 0.42f }
-                .background(colors.scrim)
+                .graphicsLayer { alpha = openProgress.value }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1399,7 +1438,7 @@ private fun TaskComposer(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(start = 12.dp, top = 10.dp, end = 12.dp)
                 .heightIn(max = maxCardHeight)
                 .graphicsLayer {
                     val progress = openProgress.value
@@ -1479,7 +1518,10 @@ private fun TaskComposer(
                     unfocusedContainerColor = colors.background,
                     focusedContainerColor = colors.background,
                 ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done,
+                ),
                 keyboardActions = KeyboardActions(onDone = { keyboardController?.hide() }),
             )
             if (parsedDueAt != null) {
