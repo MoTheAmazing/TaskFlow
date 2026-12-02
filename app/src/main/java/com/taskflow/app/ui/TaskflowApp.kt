@@ -89,7 +89,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -98,7 +97,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -107,6 +105,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -118,6 +117,12 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -148,6 +153,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class Destination(val label: String) {
     TODAY("Today"),
@@ -184,6 +190,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
     var showComposer by remember { mutableStateOf(false) }
+    var composerAnchorCenter by remember { mutableStateOf(Offset.Zero) }
+    var composerAnchorSize by remember { mutableStateOf(IntSize.Zero) }
     val addTask = {
         editingTask = null
         composerProject = "Personal"
@@ -222,35 +230,44 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
             }
         }
-        Scaffold(
-            containerColor = colors.background,
-            contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
-            floatingActionButton = {
-                if (destination != Destination.SETTINGS) {
-                    FloatingActionButton(
-                        onClick = {
-                            selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
-                                ?.let(addTaskToProject) ?: addTask()
-                        },
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 6.dp),
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = colors.background,
+                contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
+                floatingActionButton = {
+                    if (destination != Destination.SETTINGS) {
+                        FloatingActionButton(
+                            onClick = {
+                                selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
+                                    ?.let(addTaskToProject) ?: addTask()
+                            },
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier
+                                .padding(bottom = if (floatingNavigation) 100.dp else 6.dp)
+                                .onGloballyPositioned { coordinates ->
+                                    composerAnchorCenter = coordinates.positionInRoot() + Offset(
+                                        coordinates.size.width / 2f,
+                                        coordinates.size.height / 2f,
+                                    )
+                                    composerAnchorSize = coordinates.size
+                                },
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
+                        }
                     }
-                }
-            },
-            bottomBar = {
-                if (destination != Destination.SETTINGS && !floatingNavigation) {
-                    TaskflowNavigation(
-                        selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
-                        floating = false,
-                        onSelect = { destination = it },
-                    )
-                }
-            },
-        ) { innerPadding ->
+                },
+                bottomBar = {
+                    if (destination != Destination.SETTINGS && !floatingNavigation) {
+                        TaskflowNavigation(
+                            selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
+                            floating = false,
+                            onSelect = { destination = it },
+                        )
+                    }
+                },
+            ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
@@ -414,23 +431,26 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     )
                 }
             }
-        }
-        if (showComposer) {
-            TaskComposer(
-                task = editingTask,
-                initialCategory = composerProject,
-                projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                onDismiss = { showComposer = false },
-                onDelete = {
-                    editingTask?.let(viewModel::delete)
-                    showComposer = false
-                },
-                onSave = { title, description, category, priority, dueAt, hasDueTime ->
-                    viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
-                    if (dueAt != null) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
-                    showComposer = false
-                },
-            )
+            }
+            if (showComposer) {
+                TaskComposer(
+                    task = editingTask,
+                    initialCategory = composerProject,
+                    projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
+                    anchorCenter = composerAnchorCenter,
+                    anchorSize = composerAnchorSize,
+                    onDismiss = { showComposer = false },
+                    onDelete = {
+                        editingTask?.let(viewModel::delete)
+                        showComposer = false
+                    },
+                    onSave = { title, description, category, priority, dueAt, hasDueTime ->
+                        viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
+                        if (dueAt != null) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                        showComposer = false
+                    },
+                )
+            }
         }
     }
 }
@@ -1241,6 +1261,8 @@ private fun TaskComposer(
     task: Task?,
     initialCategory: String,
     projectOptions: List<String>,
+    anchorCenter: Offset,
+    anchorSize: IntSize,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
     onSave: (String, String, String, Priority, Long?, Boolean) -> Unit,
@@ -1251,8 +1273,10 @@ private fun TaskComposer(
     val keyboardController = LocalSoftwareKeyboardController.current
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val openProgress = remember { Animatable(0f) }
+    val coroutineScope = rememberCoroutineScope()
+    var popupPosition by remember { mutableStateOf(Offset.Zero) }
+    var isClosing by remember { mutableStateOf(false) }
     var text by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
     var category by remember(task?.id, initialCategory) { mutableStateOf(task?.category ?: initialCategory) }
@@ -1291,42 +1315,99 @@ private fun TaskComposer(
     LaunchedEffect(Unit) {
         openProgress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+            animationSpec = tween(460, easing = FastOutSlowInEasing),
         )
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    val closeComposer: () -> Unit = {
+        if (!isClosing) {
+            isClosing = true
+            coroutineScope.launch {
+                keyboardController?.hide()
+                openProgress.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                onDismiss()
+            }
+        }
+    }
+    val closeAfterAction: (() -> Unit) -> Unit = { action ->
+        if (!isClosing) {
+            isClosing = true
+            coroutineScope.launch {
+                keyboardController?.hide()
+                openProgress.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                action()
+            }
+        }
+    }
+    BackHandler(onBack = closeComposer)
+
+    BoxWithConstraints(
         modifier = Modifier
-            .imePadding()
-            .graphicsLayer {
-                val progress = openProgress.value
-                scaleX = 0.92f + progress * 0.08f
-                scaleY = 0.92f + progress * 0.08f
-                alpha = progress
-                transformOrigin = TransformOrigin(1f, 1f)
-            },
-        sheetState = sheetState,
-        containerColor = colors.surface,
-        tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 7.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(colors.outline),
-            )
-        },
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .imePadding(),
     ) {
-        Column(
+        val maxCardHeight = (maxHeight - 20.dp).coerceAtLeast(0.dp)
+        Box(
             modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = openProgress.value * 0.42f }
+                .background(colors.scrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = closeComposer,
+                ),
+        )
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = colors.surface,
+            tonalElevation = 3.dp,
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .heightIn(max = maxCardHeight)
+                .onGloballyPositioned { coordinates ->
+                    val position = coordinates.positionInRoot()
+                    if (popupPosition != position) popupPosition = position
+                }
+                .graphicsLayer {
+                    val width = size.width.coerceAtLeast(1f)
+                    val height = size.height.coerceAtLeast(1f)
+                    val progress = openProgress.value
+                    val startScaleX = if (anchorSize.width > 0) {
+                        (anchorSize.width / width).coerceIn(0.01f, 1f)
+                    } else {
+                        0.12f
+                    }
+                    val startScaleY = if (anchorSize.height > 0) {
+                        (anchorSize.height / height).coerceIn(0.01f, 1f)
+                    } else {
+                        0.12f
+                    }
+                    scaleX = startScaleX + (1f - startScaleX) * progress
+                    scaleY = startScaleY + (1f - startScaleY) * progress
+                    alpha = (progress / 0.22f).coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(
+                        ((anchorCenter.x - popupPosition.x) / width).coerceIn(-1f, 2f),
+                        ((anchorCenter.y - popupPosition.y) / height).coerceIn(-1f, 2f),
+                    )
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1351,7 +1432,7 @@ private fun TaskComposer(
                     )
                 }
                 Surface(
-                    onClick = onDismiss,
+                    onClick = closeComposer,
                     shape = CircleShape,
                     color = colors.surfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.size(38.dp),
@@ -1634,8 +1715,9 @@ private fun TaskComposer(
                     onClick = {
                         val finalTitle = parsed.title.ifBlank { text.trim() }
                         if (finalTitle.isNotBlank()) {
-                            keyboardController?.hide()
-                            onSave(finalTitle, description, category, priority, parsedDueAt, parsedHasDueTime)
+                            closeAfterAction {
+                                onSave(finalTitle, description, category, priority, parsedDueAt, parsedHasDueTime)
+                            }
                         }
                     },
                     enabled = text.isNotBlank(),
@@ -1649,7 +1731,7 @@ private fun TaskComposer(
                 }
                 if (task != null) {
                     TextButton(
-                        onClick = onDelete,
+                        onClick = { closeAfterAction(onDelete) },
                         modifier = Modifier.height(48.dp),
                     ) {
                         Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -1657,6 +1739,7 @@ private fun TaskComposer(
                 }
             }
         }
+    }
     }
 
     if (showDatePicker) {
