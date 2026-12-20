@@ -1950,53 +1950,63 @@ private fun ComposerChip(
                 CircleShape,
             ),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(3.dp)
-                .clip(CircleShape)
-                .background(containerColor)
-                .padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (dotColor != null) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
-                )
-            } else if (icon != null) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Fill is its own layer, inset exactly 3dp on every side, so the
+            // gap between fill and border is uniform top/bottom/sides and
+            // cannot be influenced by the content row's measurement.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(containerColor),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (dotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                } else if (icon != null) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (selected) colors.onPrimaryContainer else colors.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                AnimatedContent(
+                    modifier = Modifier.weight(1f).height(20.dp),
+                    contentAlignment = Alignment.CenterStart,
+                    targetState = label,
+                    transitionSpec = {
+                        (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
+                            .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
+                    },
+                    label = "composerChipLabel",
+                ) { visibleLabel ->
+                    Text(
+                        visibleLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Icon(
-                    icon,
+                    Icons.Outlined.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = if (selected) colors.onPrimaryContainer else colors.primary,
+                    tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
             }
-            AnimatedContent(
-                modifier = Modifier.weight(1f).height(20.dp),
-                targetState = label,
-                transitionSpec = {
-                    (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
-                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
-                },
-                label = "composerChipLabel",
-            ) { visibleLabel ->
-                Text(
-                    visibleLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                Icons.Outlined.KeyboardArrowDown,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
         }
     }
 }
