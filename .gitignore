@@ -1,2 +1,19 @@
+# Keystores (already in TaskFlow's .gitignore)
 *.jks
 *.keystore
+
+# Gradle / Kotlin / Android build output
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local config
+local.properties
+
+# IDE
+.idea/
+*.iml
