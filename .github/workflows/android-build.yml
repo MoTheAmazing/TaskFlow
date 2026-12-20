@@ -4,15 +4,25 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Full release version to publish (e.g. v1.6). Leave blank for a normal build."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a full-release run (tag push or manual release dispatch);
+  # other runs on the same ref supersede each other as before.
+  cancel-in-progress: ${{ github.ref_type != 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.release_version != '') }}
 
 jobs:
   build:
@@ -79,9 +89,10 @@ jobs:
 
       # Publish the APK as a direct download on a rolling pre-release so it
       # can be installed from a phone without unzipping an artifact. This is
-      # always a pre-release; full releases are created manually.
+      # always a pre-release. Skipped on full-release builds (tag pushes and
+      # manual release dispatches) so the preview only tracks main/PR builds.
       - name: Publish preview pre-release
-        if: success()
+        if: success() && github.ref_type != 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.release_version != '')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -91,3 +102,46 @@ jobs:
           fi
           gh release upload preview TaskFlow-preview.apk --clobber
           gh release edit preview --prerelease --title "TaskFlow preview" --notes "Latest preview build from ${{ github.ref_name }} (${{ github.sha }}), event: ${{ github.event_name }}. Pull-request builds are debug-signed and may not install over a CI-signed build. This is a pre-release, not a full release."
+
+      # Publish a full (non-prerelease) GitHub release with the CI-signed
+      # release APK attached. Runs only on v* tag pushes, or when the
+      # workflow is dispatched manually with a release_version input
+      # (in which case gh creates the tag at the dispatched commit).
+      - name: Publish full release
+        if: success() && (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_version != ''))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="$GITHUB_REF_NAME"
+          else
+            VERSION="$RELEASE_VERSION_INPUT"
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^v[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Release version '$VERSION' must look like v1.6"
+            exit 1
+          fi
+          apk_files=(app/build/outputs/apk/release/*.apk)
+          if [ "${#apk_files[@]}" -ne 1 ] || [ ! -f "${apk_files[0]}" ]; then
+            echo "::error::Expected exactly one release APK, found: ${apk_files[*]}"
+            exit 1
+          fi
+          asset="TaskFlow-${VERSION}.apk"
+          cp "${apk_files[0]}" "$asset"
+          notes_file="$(mktemp)"
+          {
+            echo "TaskFlow ${VERSION}"
+            echo ""
+            echo "CI-signed release build from commit ${GITHUB_SHA}."
+            echo ""
+            echo "Download ${asset} below and install it directly; it installs over previous CI-signed builds."
+          } > "$notes_file"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release edit "$VERSION" --title "TaskFlow ${VERSION}" --notes-file "$notes_file"
+          else
+            gh release create "$VERSION" --target "$GITHUB_SHA" --title "TaskFlow ${VERSION}" --notes-file "$notes_file"
+          fi
+          gh release upload "$VERSION" "$asset" --clobber
+          echo "Published full release ${VERSION} with asset ${asset}."
