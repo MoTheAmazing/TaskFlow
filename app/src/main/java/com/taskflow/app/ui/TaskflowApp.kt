@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -1444,7 +1443,6 @@ private fun TaskComposer(
     val saveTask: () -> Unit = {
         val finalTitle = parsed.title.ifBlank { text.trim() }
         if (finalTitle.isNotBlank()) {
-            keyboardController?.hide()
             onSave(finalTitle, description, category, priority, parsedDueAt, parsedHasDueTime)
         }
     }
@@ -1474,7 +1472,6 @@ private fun TaskComposer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.ime)
                 .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
