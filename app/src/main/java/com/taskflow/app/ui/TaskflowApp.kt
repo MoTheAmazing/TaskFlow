@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -26,6 +27,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,11 +39,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -49,6 +56,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -87,7 +95,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -101,7 +108,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -124,11 +130,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
@@ -151,6 +163,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private enum class Destination(val label: String) {
     TODAY("Today"),
@@ -255,7 +268,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         Snackbar(
                             snackbarData = data,
                             modifier = Modifier
-                                .padding(horizontal = 20.dp, vertical = if (floatingNavigation) 104.dp else 8.dp)
+                                .padding(horizontal = 20.dp, vertical = if (floatingNavigation) 96.dp else 8.dp)
                                 .widthIn(max = 320.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally),
                             shape = MaterialTheme.shapes.medium,
@@ -276,7 +289,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.padding(bottom = if (floatingNavigation) 112.dp else 8.dp),
+                            modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 8.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
@@ -634,7 +647,7 @@ private fun TodayScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -855,7 +868,7 @@ private fun TaskListScreen(
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 12.dp),
     ) {
         item {
@@ -919,7 +932,7 @@ private fun ProjectsScreen(
     var projectPendingDelete by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -1284,23 +1297,22 @@ private fun TaskflowNavigation(
         contentAlignment = Alignment.TopCenter,
     ) {
         if (floating) {
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
+                    .height(68.dp),
+                color = colors.surface,
+                shape = RoundedCornerShape(34.dp),
+                shadowElevation = 12.dp,
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.surface,
-                    shape = RoundedCornerShape(28.dp),
-                    shadowElevation = 12.dp,
-                ) {
-                    NavigationItems(selected, onSelect)
-                }
+                NavigationItems(selected, onSelect)
             }
         } else {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
                 color = colors.surface,
                 shape = RoundedCornerShape(0.dp),
                 shadowElevation = 0.dp,
@@ -1315,42 +1327,48 @@ private fun TaskflowNavigation(
 private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Destination.values().filter {
             it == Destination.TODAY || it == Destination.UPCOMING ||
                 it == Destination.PROJECTS || it == Destination.COMPLETED
         }.forEach { destination ->
-                val active = selected == destination
-                val icon = when (destination) {
-                    Destination.TODAY -> Icons.Outlined.WbSunny
-                    Destination.UPCOMING -> Icons.Outlined.CalendarMonth
-                    Destination.PROJECTS -> Icons.Outlined.FolderOpen
-                    Destination.PROJECT_TASKS -> Icons.Outlined.FolderOpen
-                    Destination.COMPLETED -> Icons.Outlined.CheckCircle
-                    Destination.SETTINGS -> Icons.Outlined.Settings
-                }
-                Column(
+            val active = selected == destination
+            val icon = when (destination) {
+                Destination.TODAY -> Icons.Outlined.WbSunny
+                Destination.UPCOMING -> Icons.Outlined.CalendarMonth
+                Destination.PROJECTS -> Icons.Outlined.FolderOpen
+                Destination.PROJECT_TASKS -> Icons.Outlined.FolderOpen
+                Destination.COMPLETED -> Icons.Outlined.CheckCircle
+                Destination.SETTINGS -> Icons.Outlined.Settings
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onSelect(destination) }
+                    .offset(y = (-1).dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable { onSelect(destination) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.small)
-                            .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                    ) {
-                        Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                    }
-                    Text(destination.label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
+                    Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 }
+                Spacer(Modifier.height(2.dp))
+                Text(destination.label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
+            }
         }
     }
 }
@@ -1370,7 +1388,6 @@ private fun TaskComposer(
     val keyboardController = LocalSoftwareKeyboardController.current
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var text by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
     var category by remember(task?.id, initialCategory) { mutableStateOf(task?.category ?: initialCategory) }
@@ -1398,44 +1415,176 @@ private fun TaskComposer(
         task?.hasDueTime ?: selectedHasDueTime
     }
     val displayTitle = parsed.title.ifBlank { text.trim() }
-
-    val saveTask: () -> Unit = {
-        val finalTitle = parsed.title.ifBlank { text.trim() }
-        if (finalTitle.isNotBlank()) {
-            keyboardController?.hide()
-            onSave(finalTitle, description, category, priority, parsedDueAt, parsedHasDueTime)
+    // Highlight the date/time phrase the parser consumed, in place, so it
+    // doesn't read as part of the title. Only while the parsed date is the
+    // one in effect (not manually overridden, not the untouched edit title).
+    val highlightRanges = if (!manualDueOverride && parsed.dueAt != null && text != task?.title) {
+        parsed.matchedRanges
+    } else {
+        emptyList()
+    }
+    val dateHighlight = remember(highlightRanges, colors.primary, colors.primaryContainer) {
+        VisualTransformation { input ->
+            val annotated = buildAnnotatedString {
+                append(input.text)
+                highlightRanges.forEach { range ->
+                    val start = range.first.coerceIn(0, input.text.length)
+                    val end = (range.last + 1).coerceIn(start, input.text.length)
+                    if (end > start) {
+                        addStyle(
+                            SpanStyle(
+                                color = colors.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                background = colors.primaryContainer.copy(alpha = 0.65f),
+                            ),
+                            start,
+                            end,
+                        )
+                    }
+                }
+            }
+            TransformedText(annotated, OffsetMapping.Identity)
         }
     }
 
-    LaunchedEffect(task?.id) {
+    // In-window sheet (not ModalBottomSheet): the composer lives in the
+    // activity window, so the keyboard inset animates in the same window
+    // as the sheet instead of resizing a separate dialog window, which
+    // made the keyboard twitch on dismiss.
+    var sheetVisible by remember(task?.id, initialCategory) { mutableStateOf(false) }
+    var closing by remember(task?.id, initialCategory) { mutableStateOf(false) }
+    var pendingAction by remember(task?.id, initialCategory) { mutableStateOf<(() -> Unit)?>(null) }
+    val dragOffset = remember(task?.id, initialCategory) { Animatable(0f) }
+    val composerScope = rememberCoroutineScope()
+
+    // Animate out first, then run the captured action exactly once.
+    // `closing` guards against double-taps / re-entrant dismissals.
+    val closeSheet: (() -> Unit) -> Unit = { action ->
+        if (!closing) {
+            closing = true
+            pendingAction = action
+            sheetVisible = false
+        }
+    }
+    val dismissSheet: () -> Unit = { closeSheet(onDismiss) }
+    val saveTask: () -> Unit = {
+        val finalTitle = parsed.title.ifBlank { text.trim() }
+        if (finalTitle.isNotBlank() && !closing) {
+            val capturedDescription = description
+            val capturedCategory = category
+            val capturedPriority = priority
+            val capturedDueAt = parsedDueAt
+            val capturedHasDueTime = parsedHasDueTime
+            closeSheet {
+                onSave(
+                    finalTitle,
+                    capturedDescription,
+                    capturedCategory,
+                    capturedPriority,
+                    capturedDueAt,
+                    capturedHasDueTime,
+                )
+            }
+        }
+    }
+    val deleteTask: () -> Unit = { closeSheet(onDelete) }
+
+    LaunchedEffect(task?.id, initialCategory) {
+        sheetVisible = true
         delay(180)
         titleFocusRequester.requestFocus()
         keyboardController?.show()
     }
+    // Fire the pending action once the exit animation has finished.
+    // The parent keeps this composable mounted until then because
+    // showComposer only flips inside the action itself.
+    LaunchedEffect(closing) {
+        if (closing) {
+            delay(300)
+            val action = pendingAction
+            pendingAction = null
+            if (action != null) action() else onDismiss()
+        }
+    }
+    BackHandler(enabled = !closing) { dismissSheet() }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        containerColor = colors.surface,
-        contentColor = colors.onSurface,
-        dragHandle = {
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = sheetVisible,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(220)),
+        ) {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .size(width = 40.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(colors.outline.copy(alpha = 0.6f)),
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = dismissSheet,
+                    ),
             )
-        },
-    ) {
-        Column(
+        }
+        AnimatedVisibility(
+            visible = sheetVisible,
             modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.ime)
-                .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .align(Alignment.BottomCenter)
+                .imePadding(),
+            enter = slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(tween(220)),
+            exit = slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it } +
+                fadeOut(tween(200)),
         ) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                shadowElevation = 18.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 640.dp)
+                    .offset { IntOffset(0, dragOffset.value.roundToInt()) },
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Drag handle: swipe down past the threshold to dismiss.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    composerScope.launch {
+                                        dragOffset.snapTo(
+                                            (dragOffset.value + delta).coerceAtLeast(0f),
+                                        )
+                                    }
+                                },
+                                onDragStopped = { velocity ->
+                                    if (dragOffset.value > 120f || velocity > 900f) {
+                                        dismissSheet()
+                                    } else {
+                                        dragOffset.animateTo(0f, tween(220))
+                                    }
+                                },
+                            )
+                            .padding(top = 10.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(colors.outline.copy(alpha = 0.6f)),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -1447,6 +1596,7 @@ private fun TaskComposer(
                     color = colors.onSurface,
                 ),
                 cursorBrush = SolidColor(colors.primary),
+                visualTransformation = dateHighlight,
                 minLines = 1,
                 maxLines = 2,
                 keyboardOptions = KeyboardOptions(
@@ -1497,55 +1647,6 @@ private fun TaskComposer(
                     }
                 },
             )
-            AnimatedVisibility(
-                visible = parsedDueAt != null,
-                enter = fadeIn(tween(150)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(110)) + shrinkVertically(tween(170)),
-            ) {
-                if (parsedDueAt != null) {
-                    val date = Instant.ofEpochMilli(parsedDueAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(colors.primary),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Due " + date.format(
-                                DateTimeFormatter.ofPattern(
-                                    if (parsedHasDueTime) "EEE, d MMM · h:mm a" else "EEE, d MMM",
-                                    Locale.getDefault(),
-                                ),
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.primary,
-                            maxLines = 1,
-                        )
-                        IconButton(
-                            onClick = {
-                                text = displayTitle
-                                selectedDueAt = null
-                                selectedHasDueTime = false
-                                manualDueOverride = true
-                            },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = "Remove due date",
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1559,18 +1660,24 @@ private fun TaskComposer(
                         val local = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
                         val dateLabel = when (local.toLocalDate()) {
                             LocalDate.now() -> "Today"
-                            LocalDate.now().plusDays(1) -> "Tomorrow"
+                            LocalDate.now().plusDays(1) -> "Tmrw"
                             else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
                         }
                         if (parsedHasDueTime) {
-                            "$dateLabel ${local.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))}"
+                            val timeLabel = local.format(
+                                DateTimeFormatter.ofPattern(
+                                    if (local.minute == 0) "ha" else "h:mma",
+                                    Locale.getDefault(),
+                                ),
+                            ).lowercase(Locale.getDefault())
+                            "$dateLabel $timeLabel"
                         } else {
                             dateLabel
                         }
                     } ?: "Schedule"
                     ComposerChip(
                         label = scheduleLabel,
-                        minWidth = 136.dp,
+                        width = 148.dp,
                         icon = Icons.Outlined.CalendarMonth,
                         selected = parsedDueAt != null,
                         onClick = {
@@ -1662,7 +1769,7 @@ private fun TaskComposer(
                 Box {
                     ComposerChip(
                         label = category,
-                        minWidth = 116.dp,
+                        width = 148.dp,
                         icon = Icons.Outlined.FolderOpen,
                         selected = category != initialCategory,
                         onClick = {
@@ -1696,7 +1803,7 @@ private fun TaskComposer(
                         Priority.LOW -> colors.primary
                     }
                     ComposerChip(
-                        minWidth = 116.dp,
+                        width = 148.dp,
                         label = if (priority == Priority.NONE) {
                             "Priority"
                         } else {
@@ -1735,7 +1842,7 @@ private fun TaskComposer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (task != null) {
-                    IconButton(onClick = onDelete) {
+                    IconButton(onClick = deleteTask) {
                         Icon(
                             Icons.Outlined.Delete,
                             contentDescription = "Delete task",
@@ -1766,8 +1873,11 @@ private fun TaskComposer(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                    }
+                }
             }
         }
+    }
     }
 
     if (showDatePicker) {
@@ -1810,7 +1920,7 @@ private fun ComposerChip(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    minWidth: androidx.compose.ui.unit.Dp = 0.dp,
+    width: androidx.compose.ui.unit.Dp,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     dotColor: Color? = null,
     selected: Boolean = false,
@@ -1828,62 +1938,75 @@ private fun ComposerChip(
     )
     Surface(
         onClick = onClick,
-        color = containerColor,
+        color = Color.Transparent,
         contentColor = contentColor,
         shape = CircleShape,
         modifier = modifier
-            .widthIn(min = minWidth)
-            .heightIn(min = 40.dp)
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f))
-            .then(
-            if (selected) {
-                Modifier
-            } else {
-                Modifier.border(1.dp, colors.outline.copy(alpha = 0.7f), CircleShape)
-            },
-        ),
+            .width(width)
+            .height(44.dp)
+            .border(
+                1.dp,
+                if (selected) colors.primary else colors.outline.copy(alpha = 0.7f),
+                CircleShape,
+            ),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (dotColor != null) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
-                )
-            } else if (icon != null) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Fill is its own layer, inset exactly 3dp on every side, so the
+            // gap between fill and border is uniform top/bottom/sides and
+            // cannot be influenced by the content row's measurement.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(containerColor),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (dotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                } else if (icon != null) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (selected) colors.onPrimaryContainer else colors.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                AnimatedContent(
+                    modifier = Modifier.weight(1f).height(20.dp),
+                    contentAlignment = Alignment.CenterStart,
+                    targetState = label,
+                    transitionSpec = {
+                        (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
+                            .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
+                    },
+                    label = "composerChipLabel",
+                ) { visibleLabel ->
+                    Text(
+                        visibleLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Icon(
-                    icon,
+                    Icons.Outlined.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = if (selected) colors.onPrimaryContainer else colors.primary,
+                    tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
             }
-            AnimatedContent(
-                targetState = label,
-                transitionSpec = {
-                    (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
-                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
-                },
-                label = "composerChipLabel",
-            ) { visibleLabel ->
-                Text(
-                    visibleLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                Icons.Outlined.KeyboardArrowDown,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
         }
     }
 }
