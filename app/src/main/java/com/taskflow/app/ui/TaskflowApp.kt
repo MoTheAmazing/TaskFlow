@@ -22,7 +22,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.using
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1867,9 +1866,8 @@ private fun ComposerChip(
             AnimatedContent(
                 targetState = label,
                 transitionSpec = {
-                    ((fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
-                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 }))
-                        .using(null)
+                    (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
+                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
                 },
                 label = "composerChipLabel",
             ) { visibleLabel ->
