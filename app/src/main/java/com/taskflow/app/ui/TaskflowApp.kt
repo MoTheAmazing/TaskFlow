@@ -22,9 +22,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +37,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -50,14 +47,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
@@ -66,8 +63,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LightMode
@@ -91,6 +86,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -104,6 +100,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -118,15 +115,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.text.font.FontWeight
@@ -1360,13 +1354,10 @@ private fun TaskComposer(
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
-    val openProgress = remember { Animatable(0f) }
-    val coroutineScope = rememberCoroutineScope()
-    var isClosing by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var text by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
     var category by remember(task?.id, initialCategory) { mutableStateOf(task?.category ?: initialCategory) }
@@ -1374,7 +1365,6 @@ private fun TaskComposer(
     var selectedDueAt by remember(task?.id) { mutableStateOf(task?.dueAt) }
     var selectedHasDueTime by remember(task?.id) { mutableStateOf(task?.hasDueTime ?: false) }
     var manualDueOverride by remember(task?.id) { mutableStateOf(false) }
-    var notesExpanded by remember(task?.id) { mutableStateOf(!task?.description.isNullOrBlank()) }
     var showDatePicker by remember { mutableStateOf(false) }
     var scheduleMenuExpanded by remember { mutableStateOf(false) }
     var projectMenuExpanded by remember(task?.id) { mutableStateOf(false) }
@@ -1396,165 +1386,124 @@ private fun TaskComposer(
     }
     val displayTitle = parsed.title.ifBlank { text.trim() }
 
+    val saveTask: () -> Unit = {
+        val finalTitle = parsed.title.ifBlank { text.trim() }
+        if (finalTitle.isNotBlank()) {
+            keyboardController?.hide()
+            onSave(finalTitle, description, category, priority, parsedDueAt, parsedHasDueTime)
+        }
+    }
+
     LaunchedEffect(task?.id) {
         delay(180)
         titleFocusRequester.requestFocus()
         keyboardController?.show()
     }
 
-    LaunchedEffect(Unit) {
-        openProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(340, easing = FastOutSlowInEasing),
-        )
-    }
-
-    val closeComposer: () -> Unit = {
-        if (!isClosing) {
-            isClosing = true
-            coroutineScope.launch {
-                keyboardController?.hide()
-                openProgress.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
-                onDismiss()
-            }
-        }
-    }
-    val closeAfterAction: (() -> Unit) -> Unit = { action ->
-        if (!isClosing) {
-            isClosing = true
-            coroutineScope.launch {
-                keyboardController?.hide()
-                openProgress.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
-                action()
-            }
-        }
-    }
-    BackHandler(onBack = closeComposer)
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = colors.surface,
+        contentColor = colors.onSurface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 40.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(colors.outline.copy(alpha = 0.6f)),
+            )
+        },
     ) {
-        val maxCardHeight = (maxHeight - 10.dp).coerceAtLeast(0.dp)
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = openProgress.value }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = closeComposer,
-                ),
-        )
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = colors.surface,
-            tonalElevation = 3.dp,
-            shadowElevation = 18.dp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 12.dp, top = 10.dp, end = 12.dp)
-                .heightIn(max = maxCardHeight)
-                .graphicsLayer {
-                    val progress = openProgress.value
-                    val slideDistance = 20.dp.toPx()
-                    translationY = slideDistance * (1f - progress)
-                    scaleX = 0.985f + (0.015f * progress)
-                    scaleY = 0.985f + (0.015f * progress)
-                    alpha = progress
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
+                .windowInsetsPadding(WindowInsets.ime)
+                .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 54.dp)
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (task == null) "NEW TASK" else "EDIT TASK",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.1.sp,
-                        color = colors.primary,
-                    )
-                    Text(
-                        if (task == null) "What needs doing?" else "Update your task",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.onSurface,
-                    )
-                }
-                Surface(
-                    onClick = closeComposer,
-                    shape = CircleShape,
-                    color = colors.surfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Outlined.Close,
-                            contentDescription = "Close",
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-            OutlinedTextField(
+            BasicTextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(titleFocusRequester)
-                    .heightIn(min = 54.dp, max = 72.dp),
+                    .focusRequester(titleFocusRequester),
+                textStyle = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.sp,
+                    color = colors.onSurface,
+                ),
+                cursorBrush = SolidColor(colors.primary),
                 minLines = 1,
                 maxLines = 2,
-                placeholder = { Text("e.g. Submit report in a week 5pm", style = MaterialTheme.typography.bodyMedium) },
-                textStyle = MaterialTheme.typography.bodyLarge,
-                shape = RoundedCornerShape(15.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedContainerColor = colors.background,
-                    focusedContainerColor = colors.background,
-                ),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { keyboardController?.hide() }),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (text.isNotBlank()) saveTask() else keyboardController?.hide()
+                    },
+                ),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (text.isEmpty()) {
+                            Text(
+                                "What needs doing?",
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                                color = colors.onSurfaceVariant.copy(alpha = 0.65f),
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
             )
-            if (parsedDueAt != null) {
-                val date = Instant.ofEpochMilli(parsedDueAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
-                Surface(
-                    color = colors.primaryContainer.copy(alpha = 0.56f),
-                    shape = RoundedCornerShape(13.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+            BasicTextField(
+                value = description,
+                onValueChange = { description = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                minLines = 1,
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                ),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (description.isEmpty()) {
+                            Text(
+                                "Add a note…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant.copy(alpha = 0.65f),
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+            AnimatedVisibility(
+                visible = parsedDueAt != null,
+                enter = fadeIn(tween(150)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(110)) + shrinkVertically(tween(170)),
+            ) {
+                if (parsedDueAt != null) {
+                    val date = Instant.ofEpochMilli(parsedDueAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
                     Row(
-                        modifier = Modifier.padding(start = 11.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+                        modifier = Modifier.padding(top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = colors.primary, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(colors.primary),
+                        )
+                        Spacer(Modifier.width(7.dp))
                         Text(
-                            date.format(
+                            "Due " + date.format(
                                 DateTimeFormatter.ofPattern(
                                     if (parsedHasDueTime) "EEE, d MMM · h:mm a" else "EEE, d MMM",
                                     Locale.getDefault(),
@@ -1562,8 +1511,7 @@ private fun TaskComposer(
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.onPrimaryContainer,
-                            modifier = Modifier.weight(1f),
+                            color = colors.primary,
                             maxLines = 1,
                         )
                         IconButton(
@@ -1573,19 +1521,27 @@ private fun TaskComposer(
                                 selectedHasDueTime = false
                                 manualDueOverride = true
                             },
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(28.dp),
                         ) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Remove due date", modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = "Remove due date",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp),
+                            )
                         }
                     }
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(modifier = Modifier.weight(1f)) {
+                Box {
                     val scheduleLabel = parsedDueAt?.let {
                         val local = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
                         val dateLabel = when (local.toLocalDate()) {
@@ -1602,10 +1558,10 @@ private fun TaskComposer(
                     ComposerChip(
                         label = scheduleLabel,
                         icon = Icons.Outlined.CalendarMonth,
+                        selected = parsedDueAt != null,
                         onClick = {
                             scheduleMenuExpanded = true
                         },
-                        modifier = Modifier.fillMaxWidth(),
                     )
                     DropdownMenu(
                         expanded = scheduleMenuExpanded,
@@ -1683,14 +1639,14 @@ private fun TaskComposer(
                         }
                     }
                 }
-                Box(modifier = Modifier.weight(1f)) {
+                Box {
                     ComposerChip(
                         label = category,
                         icon = Icons.Outlined.FolderOpen,
+                        selected = category != initialCategory,
                         onClick = {
                             projectMenuExpanded = true
                         },
-                        modifier = Modifier.fillMaxWidth(),
                     )
                     DropdownMenu(
                         expanded = projectMenuExpanded,
@@ -1708,21 +1664,24 @@ private fun TaskComposer(
                         }
                     }
                 }
-                Box(modifier = Modifier.weight(1f)) {
-                    val priorityTint = when (priority) {
-                        Priority.NONE -> colors.onSurfaceVariant
+                Box {
+                    val priorityDot = when (priority) {
+                        Priority.NONE -> colors.outline
                         Priority.HIGH -> colors.error
                         Priority.MEDIUM -> colors.secondary
                         Priority.LOW -> colors.primary
                     }
                     ComposerChip(
-                        label = priority.name.lowercase().replaceFirstChar { it.uppercase() },
-                        icon = Icons.Outlined.Flag,
-                        iconTint = priorityTint,
+                        label = if (priority == Priority.NONE) {
+                            "Priority"
+                        } else {
+                            priority.name.lowercase().replaceFirstChar { it.uppercase() }
+                        },
+                        dotColor = priorityDot,
+                        selected = priority != Priority.NONE,
                         onClick = {
                             priorityMenuExpanded = true
                         },
-                        modifier = Modifier.fillMaxWidth(),
                     )
                     DropdownMenu(
                         expanded = priorityMenuExpanded,
@@ -1741,96 +1700,46 @@ private fun TaskComposer(
                     }
                 }
             }
-            Surface(
-                onClick = {
-                    notesExpanded = !notesExpanded
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                },
-                color = colors.primaryContainer.copy(alpha = 0.32f),
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.38f)),
-                modifier = Modifier.fillMaxWidth(),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        if (notesExpanded) Icons.Outlined.Edit else Icons.Outlined.Add,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (notesExpanded) "Hide note" else "Add a note",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        if (notesExpanded) Icons.Outlined.Close else Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = if (notesExpanded) "Hide note" else "Show note field",
-                        tint = colors.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                if (task != null) {
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = "Delete task",
+                            tint = colors.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
-            }
-            AnimatedVisibility(
-                visible = notesExpanded,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
-            ) {
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 54.dp, max = 78.dp),
-                    minLines = 1,
-                    maxLines = 2,
-                    placeholder = { Text("Add a little context", style = MaterialTheme.typography.bodySmall) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = colors.background,
-                        focusedContainerColor = colors.background,
-                    ),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        val finalTitle = parsed.title.ifBlank { text.trim() }
-                        if (finalTitle.isNotBlank()) {
-                            closeAfterAction {
-                                onSave(finalTitle, description, category, priority, parsedDueAt, parsedHasDueTime)
-                            }
-                        }
-                    },
-                    enabled = text.isNotBlank(),
+                Text(
+                    "Enter saves",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Normal,
+                    color = colors.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(15.dp),
+                        .padding(start = if (task != null) 2.dp else 0.dp),
+                )
+                Button(
+                    onClick = saveTask,
+                    enabled = text.isNotBlank(),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp),
                 ) {
-                    Text(if (task == null) "Add task" else "Save changes", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                }
-                if (task != null) {
-                    TextButton(
-                        onClick = { closeAfterAction(onDelete) },
-                        modifier = Modifier.height(48.dp),
-                    ) {
-                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
-                    }
+                    Text(
+                        if (task == null) "Add task" else "Save changes",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
-    }
     }
 
     if (showDatePicker) {
@@ -1871,31 +1780,56 @@ private fun TaskComposer(
 @Composable
 private fun ComposerChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    iconTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    dotColor: Color? = null,
+    selected: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val animatedIconTint by animateColorAsState(
-        targetValue = iconTint,
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "composerChipTint",
+        label = "composerChipContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "composerChipContent",
     )
     Surface(
         onClick = onClick,
-        color = colors.background,
-        shape = MaterialTheme.shapes.small,
-        modifier = modifier.border(1.dp, colors.outline.copy(alpha = 0.55f), MaterialTheme.shapes.small),
+        color = containerColor,
+        contentColor = contentColor,
+        shape = CircleShape,
+        modifier = modifier.then(
+            if (selected) {
+                Modifier
+            } else {
+                Modifier.border(1.dp, colors.outline.copy(alpha = 0.7f), CircleShape)
+            },
+        ),
     ) {
         Row(
-            modifier = Modifier
-                .heightIn(min = 40.dp)
-                .padding(horizontal = 6.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = animatedIconTint, modifier = Modifier.size(15.dp))
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+            } else if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (selected) colors.onPrimaryContainer else colors.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             AnimatedContent(
                 targetState = label,
                 transitionSpec = {
@@ -1903,13 +1837,10 @@ private fun ComposerChip(
                         .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
                 },
                 label = "composerChipLabel",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
             ) { visibleLabel ->
                 Text(
                     visibleLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1918,7 +1849,7 @@ private fun ComposerChip(
                 Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(15.dp),
             )
         }
     }
