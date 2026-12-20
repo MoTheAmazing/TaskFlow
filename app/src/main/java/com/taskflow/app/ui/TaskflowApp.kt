@@ -34,10 +34,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -260,7 +260,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         Snackbar(
                             snackbarData = data,
                             modifier = Modifier
-                                .padding(horizontal = 20.dp, vertical = if (floatingNavigation) 104.dp else 8.dp)
+                                .padding(horizontal = 20.dp, vertical = if (floatingNavigation) 96.dp else 8.dp)
                                 .widthIn(max = 320.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally),
                             shape = MaterialTheme.shapes.medium,
@@ -281,7 +281,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.padding(bottom = if (floatingNavigation) 112.dp else 8.dp),
+                            modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 8.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
@@ -639,7 +639,7 @@ private fun TodayScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -860,7 +860,7 @@ private fun TaskListScreen(
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 12.dp),
     ) {
         item {
@@ -924,7 +924,7 @@ private fun ProjectsScreen(
     var projectPendingDelete by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -1289,23 +1289,22 @@ private fun TaskflowNavigation(
         contentAlignment = Alignment.TopCenter,
     ) {
         if (floating) {
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
+                    .height(68.dp),
+                color = colors.surface,
+                shape = RoundedCornerShape(34.dp),
+                shadowElevation = 12.dp,
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.surface,
-                    shape = RoundedCornerShape(28.dp),
-                    shadowElevation = 12.dp,
-                ) {
-                    NavigationItems(selected, onSelect)
-                }
+                NavigationItems(selected, onSelect)
             }
         } else {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
                 color = colors.surface,
                 shape = RoundedCornerShape(0.dp),
                 shadowElevation = 0.dp,
@@ -1320,42 +1319,45 @@ private fun TaskflowNavigation(
 private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Destination.values().filter {
             it == Destination.TODAY || it == Destination.UPCOMING ||
                 it == Destination.PROJECTS || it == Destination.COMPLETED
         }.forEach { destination ->
-                val active = selected == destination
-                val icon = when (destination) {
-                    Destination.TODAY -> Icons.Outlined.WbSunny
-                    Destination.UPCOMING -> Icons.Outlined.CalendarMonth
-                    Destination.PROJECTS -> Icons.Outlined.FolderOpen
-                    Destination.PROJECT_TASKS -> Icons.Outlined.FolderOpen
-                    Destination.COMPLETED -> Icons.Outlined.CheckCircle
-                    Destination.SETTINGS -> Icons.Outlined.Settings
-                }
-                Column(
+            val active = selected == destination
+            val icon = when (destination) {
+                Destination.TODAY -> Icons.Outlined.WbSunny
+                Destination.UPCOMING -> Icons.Outlined.CalendarMonth
+                Destination.PROJECTS -> Icons.Outlined.FolderOpen
+                Destination.PROJECT_TASKS -> Icons.Outlined.FolderOpen
+                Destination.COMPLETED -> Icons.Outlined.CheckCircle
+                Destination.SETTINGS -> Icons.Outlined.Settings
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { onSelect(destination) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable { onSelect(destination) }
-                        .padding(top = 6.dp, bottom = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.small)
-                            .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .padding(horizontal = 20.dp, vertical = 5.dp),
-                    ) {
-                        Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                    }
-                    Text(destination.label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
+                    Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 }
+                Spacer(Modifier.height(2.dp))
+                Text(destination.label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
+            }
         }
     }
 }
@@ -1547,18 +1549,24 @@ private fun TaskComposer(
                         val local = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
                         val dateLabel = when (local.toLocalDate()) {
                             LocalDate.now() -> "Today"
-                            LocalDate.now().plusDays(1) -> "Tomorrow"
+                            LocalDate.now().plusDays(1) -> "Tmrw"
                             else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
                         }
                         if (parsedHasDueTime) {
-                            "$dateLabel ${local.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))}"
+                            val timeLabel = local.format(
+                                DateTimeFormatter.ofPattern(
+                                    if (local.minute == 0) "ha" else "h:mma",
+                                    Locale.getDefault(),
+                                ),
+                            ).lowercase(Locale.getDefault())
+                            "$dateLabel $timeLabel"
                         } else {
                             dateLabel
                         }
                     } ?: "Schedule"
                     ComposerChip(
                         label = scheduleLabel,
-                        width = 176.dp,
+                        width = 148.dp,
                         icon = Icons.Outlined.CalendarMonth,
                         selected = parsedDueAt != null,
                         onClick = {
@@ -1650,7 +1658,7 @@ private fun TaskComposer(
                 Box {
                     ComposerChip(
                         label = category,
-                        width = 128.dp,
+                        width = 148.dp,
                         icon = Icons.Outlined.FolderOpen,
                         selected = category != initialCategory,
                         onClick = {
@@ -1684,7 +1692,7 @@ private fun TaskComposer(
                         Priority.LOW -> colors.primary
                     }
                     ComposerChip(
-                        width = 128.dp,
+                        width = 148.dp,
                         label = if (priority == Priority.NONE) {
                             "Priority"
                         } else {
@@ -1821,17 +1829,15 @@ private fun ComposerChip(
         shape = CircleShape,
         modifier = modifier
             .width(width)
-            .heightIn(min = 40.dp)
-            .then(
-            if (selected) {
-                Modifier
-            } else {
-                Modifier.border(1.dp, colors.outline.copy(alpha = 0.7f), CircleShape)
-            },
-        ),
+            .height(44.dp)
+            .border(
+                1.dp,
+                if (selected) containerColor else colors.outline.copy(alpha = 0.7f),
+                CircleShape,
+            ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1851,7 +1857,7 @@ private fun ComposerChip(
                 )
             }
             AnimatedContent(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(20.dp),
                 targetState = label,
                 transitionSpec = {
                     (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
