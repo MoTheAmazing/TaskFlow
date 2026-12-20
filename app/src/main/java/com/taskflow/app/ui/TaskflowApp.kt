@@ -124,7 +124,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -1287,7 +1292,7 @@ private fun TaskflowNavigation(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -1315,7 +1320,7 @@ private fun TaskflowNavigation(
 private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1337,7 +1342,7 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                         .weight(1f)
                         .clip(MaterialTheme.shapes.medium)
                         .clickable { onSelect(destination) }
-                        .padding(vertical = 6.dp),
+                        .padding(top = 6.dp, bottom = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -1345,7 +1350,7 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
                             .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                            .padding(horizontal = 20.dp, vertical = 5.dp),
                     ) {
                         Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
                     }
@@ -1398,6 +1403,37 @@ private fun TaskComposer(
         task?.hasDueTime ?: selectedHasDueTime
     }
     val displayTitle = parsed.title.ifBlank { text.trim() }
+    // Highlight the date/time phrase the parser consumed, in place, so it
+    // doesn't read as part of the title. Only while the parsed date is the
+    // one in effect (not manually overridden, not the untouched edit title).
+    val highlightRanges = if (!manualDueOverride && parsed.dueAt != null && text != task?.title) {
+        parsed.matchedRanges
+    } else {
+        emptyList()
+    }
+    val dateHighlight = remember(highlightRanges, colors.primary, colors.primaryContainer) {
+        VisualTransformation { input ->
+            val annotated = buildAnnotatedString {
+                append(input.text)
+                highlightRanges.forEach { range ->
+                    val start = range.first.coerceIn(0, input.text.length)
+                    val end = (range.last + 1).coerceIn(start, input.text.length)
+                    if (end > start) {
+                        addStyle(
+                            SpanStyle(
+                                color = colors.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                background = colors.primaryContainer.copy(alpha = 0.65f),
+                            ),
+                            start,
+                            end,
+                        )
+                    }
+                }
+            }
+            TransformedText(annotated, OffsetMapping.Identity)
+        }
+    }
 
     val saveTask: () -> Unit = {
         val finalTitle = parsed.title.ifBlank { text.trim() }
@@ -1447,6 +1483,7 @@ private fun TaskComposer(
                     color = colors.onSurface,
                 ),
                 cursorBrush = SolidColor(colors.primary),
+                visualTransformation = dateHighlight,
                 minLines = 1,
                 maxLines = 2,
                 keyboardOptions = KeyboardOptions(
@@ -1497,55 +1534,6 @@ private fun TaskComposer(
                     }
                 },
             )
-            AnimatedVisibility(
-                visible = parsedDueAt != null,
-                enter = fadeIn(tween(150)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(110)) + shrinkVertically(tween(170)),
-            ) {
-                if (parsedDueAt != null) {
-                    val date = Instant.ofEpochMilli(parsedDueAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(colors.primary),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Due " + date.format(
-                                DateTimeFormatter.ofPattern(
-                                    if (parsedHasDueTime) "EEE, d MMM · h:mm a" else "EEE, d MMM",
-                                    Locale.getDefault(),
-                                ),
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.primary,
-                            maxLines = 1,
-                        )
-                        IconButton(
-                            onClick = {
-                                text = displayTitle
-                                selectedDueAt = null
-                                selectedHasDueTime = false
-                                manualDueOverride = true
-                            },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = "Remove due date",
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1570,7 +1558,7 @@ private fun TaskComposer(
                     } ?: "Schedule"
                     ComposerChip(
                         label = scheduleLabel,
-                        minWidth = 136.dp,
+                        width = 176.dp,
                         icon = Icons.Outlined.CalendarMonth,
                         selected = parsedDueAt != null,
                         onClick = {
@@ -1662,7 +1650,7 @@ private fun TaskComposer(
                 Box {
                     ComposerChip(
                         label = category,
-                        minWidth = 116.dp,
+                        width = 128.dp,
                         icon = Icons.Outlined.FolderOpen,
                         selected = category != initialCategory,
                         onClick = {
@@ -1696,7 +1684,7 @@ private fun TaskComposer(
                         Priority.LOW -> colors.primary
                     }
                     ComposerChip(
-                        minWidth = 116.dp,
+                        width = 128.dp,
                         label = if (priority == Priority.NONE) {
                             "Priority"
                         } else {
@@ -1810,7 +1798,7 @@ private fun ComposerChip(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    minWidth: androidx.compose.ui.unit.Dp = 0.dp,
+    width: androidx.compose.ui.unit.Dp,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     dotColor: Color? = null,
     selected: Boolean = false,
@@ -1832,9 +1820,8 @@ private fun ComposerChip(
         contentColor = contentColor,
         shape = CircleShape,
         modifier = modifier
-            .widthIn(min = minWidth)
+            .width(width)
             .heightIn(min = 40.dp)
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f))
             .then(
             if (selected) {
                 Modifier
@@ -1864,6 +1851,7 @@ private fun ComposerChip(
                 )
             }
             AnimatedContent(
+                modifier = Modifier.weight(1f),
                 targetState = label,
                 transitionSpec = {
                     (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
