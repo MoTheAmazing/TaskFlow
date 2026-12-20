@@ -53,13 +53,13 @@ fun SettingsScreen(
         item {
             Column(modifier = Modifier.padding(bottom = 5.dp)) {
                 Text("Make it yours", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
-                Text("A little more you, in every detail.", fontSize = 14.sp, color = colors.onSurfaceVariant)
+                Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
         item {
             Text(
                 "COLOUR THEME",
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
                 color = colors.onSurfaceVariant,
@@ -98,14 +98,14 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     "DAILY BRIEFS",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
                     color = colors.onSurfaceVariant,
                 )
                 Text(
                     "Get a summary of what’s left at 7 am and 4 pm.",
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
@@ -126,8 +126,8 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text("Daily task briefs", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Two reminders each day", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        Text("Daily task briefs", style = MaterialTheme.typography.titleSmall)
+                        Text("Two reminders each day", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
                     }
                     Switch(
                         checked = dailyBriefEnabled,
@@ -146,14 +146,14 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     "BOTTOM TOOLBAR",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
                     color = colors.onSurfaceVariant,
                 )
                 Text(
                     "Choose the navigation style that feels right.",
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
@@ -212,8 +212,8 @@ private fun ThemeChoice(
             )
             Spacer(Modifier.width(13.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, fontSize = 12.sp, color = colors.onSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
             }
             if (selected) {
                 Box(
@@ -275,8 +275,8 @@ private fun NavigationChoice(
             }
             Spacer(Modifier.width(13.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, fontSize = 12.sp, color = colors.onSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
             }
             if (selected) {
                 Box(
