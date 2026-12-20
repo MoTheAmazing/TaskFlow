@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -76,3 +76,18 @@ jobs:
         with:
           name: Android-Release-APK
           path: app/build/outputs/apk/release/*.apk
+
+      # Publish the APK as a direct download on a rolling pre-release so it
+      # can be installed from a phone without unzipping an artifact. This is
+      # always a pre-release; full releases are created manually.
+      - name: Publish preview pre-release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/*.apk TaskFlow-preview.apk
+          if ! gh release view preview >/dev/null 2>&1; then
+            gh release create preview --prerelease --title "TaskFlow preview" --notes "Rolling preview build."
+          fi
+          gh release upload preview TaskFlow-preview.apk --clobber
+          gh release edit preview --prerelease --title "TaskFlow preview" --notes "Latest preview build from ${{ github.ref_name }} (${{ github.sha }}), event: ${{ github.event_name }}. Pull-request builds are debug-signed and may not install over a CI-signed build. This is a pre-release, not a full release."
