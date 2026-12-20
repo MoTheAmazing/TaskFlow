@@ -8,6 +8,7 @@ A local-first Android task planner in native Kotlin — type tasks the way you'd
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 ![Version](https://img.shields.io/badge/version-1.6-blue)
 ![Min SDK](https://img.shields.io/badge/minSdk-26-orange)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 TaskFlow pairs a restrained Material 3 interface with on-device storage and deterministic natural-language date recognition. No account, no sync, no tracking — your tasks stay on your phone.
 
@@ -127,3 +128,7 @@ Note that Android only installs an APK as an update when the application ID (`co
 ## Contributing
 
 Issues and pull requests are welcome. Changes are usually developed on a branch, tested via the preview APK that CI publishes for the PR, and merged once verified. Please keep the app local-first: no accounts, no network calls, no analytics.
+
+## License
+
+TaskFlow is released under the [MIT License](LICENSE).
