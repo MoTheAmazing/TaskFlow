@@ -2,19 +2,21 @@ name: Android Build
 
 on:
   push:
+    branches:
+      - main
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
-      ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
-      ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -28,19 +30,38 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # Export the CI signing variables only when every secret is present.
+      # app/build.gradle.kts fails configuration if some but not all of the
+      # ANDROID_* signing variables are set, and secrets can be withheld or
+      # partial on pull_request events. When any secret is missing, export
+      # none of them so the release build falls back to debug signing.
       - name: Set up CI signing keystore
         env:
           ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_SIGNING_KEYSTORE_BASE64" ]; then
+          if [ -n "$ANDROID_SIGNING_KEYSTORE_BASE64" ] \
+            && [ -n "$ANDROID_SIGNING_STORE_PASSWORD" ] \
+            && [ -n "$ANDROID_SIGNING_KEY_ALIAS" ] \
+            && [ -n "$ANDROID_SIGNING_KEY_PASSWORD" ]; then
             keystore_path="$RUNNER_TEMP/taskflow-ci-signing.jks"
             printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
             chmod 600 "$keystore_path"
-            echo "ANDROID_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$keystore_path"
+              echo "ANDROID_SIGNING_STORE_PASSWORD=$ANDROID_SIGNING_STORE_PASSWORD"
+              echo "ANDROID_SIGNING_KEY_ALIAS=$ANDROID_SIGNING_KEY_ALIAS"
+              echo "ANDROID_SIGNING_KEY_PASSWORD=$ANDROID_SIGNING_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "CI signing configured."
+          else
+            echo "::notice::CI signing secrets unavailable or incomplete; release APK will use debug signing."
           fi
 
       - name: Build debug and release APKs
-        run: bash ./gradlew :app:assembleDebug :app:assembleRelease
+        run: bash ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
 
       - name: Upload debug APK
         if: success()
