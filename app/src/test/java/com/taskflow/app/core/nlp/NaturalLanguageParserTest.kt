@@ -73,4 +73,20 @@ class NaturalLanguageParserTest {
         assertEquals(LocalDateTime.of(2026, 12, 2, 0, 0), result.dueAt)
         assertFalse(result.recognizedTime)
     }
+
+    @Test
+    fun reportsMatchedRangesInOriginalInput() {
+        val input = "Revise mechanics tue 5pm"
+        val result = parser.parse(input)
+        assertEquals(
+            listOf("tue", "5pm"),
+            result.matchedRanges.map { input.substring(it) },
+        )
+        val relative = "Finish in 2 days 14:30"
+        assertEquals(
+            listOf("in 2 days", "14:30"),
+            parser.parse(relative).matchedRanges.map { relative.substring(it) },
+        )
+        assertTrue(parser.parse("Do the work at 25").matchedRanges.isEmpty())
+    }
 }
