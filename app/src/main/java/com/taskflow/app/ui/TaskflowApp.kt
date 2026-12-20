@@ -1296,7 +1296,7 @@ private fun TaskflowNavigation(
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                     .height(68.dp),
                 color = colors.surface,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(34.dp),
                 shadowElevation = 12.dp,
             ) {
                 NavigationItems(selected, onSelect)
