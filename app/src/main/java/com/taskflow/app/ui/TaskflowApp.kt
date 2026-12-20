@@ -1349,7 +1349,7 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .clickable { onSelect(destination) }
                     .offset(y = (-1).dp),
@@ -1953,10 +1953,10 @@ private fun ComposerChip(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(1.dp)
+                .padding(3.dp)
                 .clip(CircleShape)
                 .background(containerColor)
-                .padding(horizontal = 11.dp),
+                .padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
