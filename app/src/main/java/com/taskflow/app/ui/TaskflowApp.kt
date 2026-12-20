@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -1295,7 +1296,7 @@ private fun TaskflowNavigation(
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                     .height(68.dp),
                 color = colors.surface,
-                shape = RoundedCornerShape(34.dp),
+                shape = RoundedCornerShape(24.dp),
                 shadowElevation = 12.dp,
             ) {
                 NavigationItems(selected, onSelect)
@@ -1341,16 +1342,19 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onSelect(destination) },
+                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onSelect(destination) }
+                    .offset(y = (-1).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
@@ -1824,7 +1828,7 @@ private fun ComposerChip(
     )
     Surface(
         onClick = onClick,
-        color = containerColor,
+        color = Color.Transparent,
         contentColor = contentColor,
         shape = CircleShape,
         modifier = modifier
@@ -1832,12 +1836,17 @@ private fun ComposerChip(
             .height(44.dp)
             .border(
                 1.dp,
-                if (selected) containerColor else colors.outline.copy(alpha = 0.7f),
+                if (selected) colors.primary else colors.outline.copy(alpha = 0.7f),
                 CircleShape,
             ),
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(1.dp)
+                .clip(CircleShape)
+                .background(containerColor)
+                .padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
