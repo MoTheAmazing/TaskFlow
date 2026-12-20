@@ -47,11 +47,11 @@ fun SettingsScreen(
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 23.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(bottom = 5.dp)) {
+            Column(modifier = Modifier.padding(bottom = 4.dp)) {
                 Text("Make it yours", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
@@ -63,7 +63,7 @@ fun SettingsScreen(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
                 color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         item {
@@ -95,7 +95,7 @@ fun SettingsScreen(
             )
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "DAILY BRIEFS",
                     style = MaterialTheme.typography.labelSmall,
@@ -113,13 +113,13 @@ fun SettingsScreen(
         item {
             Card(
                 onClick = { onDailyBriefEnabledChange(!dailyBriefEnabled) },
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = colors.surface),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 15.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
@@ -143,7 +143,7 @@ fun SettingsScreen(
             )
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "BOTTOM TOOLBAR",
                     style = MaterialTheme.typography.labelSmall,
@@ -191,7 +191,7 @@ private fun ThemeChoice(
     val colors = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
         ),
@@ -199,18 +199,18 @@ private fun ThemeChoice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 13.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .background(color, CircleShape)
                     .then(
                         if (outlined) Modifier.border(1.dp, colors.outline, CircleShape) else Modifier,
                     ),
             )
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
@@ -218,7 +218,7 @@ private fun ThemeChoice(
             if (selected) {
                 Box(
                     modifier = Modifier
-                        .size(25.dp)
+                        .size(24.dp)
                         .background(colors.primary, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -245,7 +245,7 @@ private fun NavigationChoice(
     val colors = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
         ),
@@ -253,27 +253,27 @@ private fun NavigationChoice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(width = 58.dp, height = 42.dp)
-                    .background(colors.surfaceVariant, RoundedCornerShape(11.dp)),
+                    .background(colors.surfaceVariant, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(if (floating) 0.72f else 1f)
-                        .padding(bottom = 5.dp)
-                        .height(9.dp)
+                        .padding(bottom = 4.dp)
+                        .height(8.dp)
                         .background(
                             colors.primary.copy(alpha = 0.85f),
                             RoundedCornerShape(if (floating) 8.dp else 0.dp),
                         ),
                 )
             }
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
