@@ -14,6 +14,8 @@ data class ParsedTask(
     val dueAt: LocalDateTime?,
     val recognizedDate: Boolean,
     val recognizedTime: Boolean,
+    /** Ranges in the original input that were consumed as date/time phrases. */
+    val matchedRanges: List<IntRange> = emptyList(),
 )
 
 class NaturalLanguageParser(
@@ -25,6 +27,17 @@ class NaturalLanguageParser(
         if (source.isEmpty()) return ParsedTask("", null, false, false)
 
         var remainder = source
+        // Maps each index in [remainder] back to its index in the original
+        // input, so consumed phrases can be reported as original ranges
+        // even after earlier phrases have been removed from [remainder].
+        val leadingTrim = input.length - input.trimStart().length
+        val indexMap = source.indices.map { it + leadingTrim }.toMutableList()
+        val matchedRanges = mutableListOf<IntRange>()
+        fun consume(range: IntRange) {
+            matchedRanges += indexMap[range.first]..indexMap[range.last]
+            repeat(range.count()) { indexMap.removeAt(range.first) }
+            remainder = remainder.removeRange(range)
+        }
         var date: LocalDate? = null
         var time: LocalTime? = null
         var dateRecognized = false
@@ -36,7 +49,7 @@ class NaturalLanguageParser(
             if (parsedTime != null) {
                 time = parsedTime
                 timeRecognized = true
-                remainder = remainder.removeRange(timeMatch.range)
+                consume(timeMatch.range)
             }
         }
         val informalTimeMatch = informalTimePattern.find(remainder)
@@ -49,7 +62,7 @@ class NaturalLanguageParser(
             }
             if (time != null) {
                 timeRecognized = true
-                remainder = remainder.removeRange(informalTimeMatch.range)
+                consume(informalTimeMatch.range)
             }
         }
 
@@ -58,7 +71,7 @@ class NaturalLanguageParser(
             date = resolveDatePhrase(phraseMatch.value.lowercase(Locale.ROOT), now.toLocalDate())
             if (date != null) {
                 dateRecognized = true
-                remainder = remainder.removeRange(phraseMatch.range)
+                consume(phraseMatch.range)
             }
         }
 
@@ -68,7 +81,7 @@ class NaturalLanguageParser(
                 date = resolveDatePhrase(weekdayMatch.value.lowercase(Locale.ROOT), now.toLocalDate())
                 if (date != null) {
                     dateRecognized = true
-                    remainder = remainder.removeRange(weekdayMatch.range)
+                    consume(weekdayMatch.range)
                 }
             }
         }
@@ -79,7 +92,7 @@ class NaturalLanguageParser(
                 date = parseExplicitDate(explicitMatch.value, now.toLocalDate())
                 if (date != null) {
                     dateRecognized = true
-                    remainder = remainder.removeRange(explicitMatch.range)
+                    consume(explicitMatch.range)
                 }
             }
         }
@@ -90,7 +103,7 @@ class NaturalLanguageParser(
                 date = resolveRelativeDate(relativeMatch.value.lowercase(Locale.ROOT), now.toLocalDate())
                 if (date != null) {
                     dateRecognized = true
-                    remainder = remainder.removeRange(relativeMatch.range)
+                    consume(relativeMatch.range)
                 }
             }
         }
@@ -119,6 +132,7 @@ class NaturalLanguageParser(
             dueAt = dueAt,
             recognizedDate = dateRecognized || (timeRecognized && dueAt != null),
             recognizedTime = timeRecognized && dueAt != null,
+            matchedRanges = if (dueAt != null) matchedRanges.sortedBy { it.first } else emptyList(),
         )
     }
 
