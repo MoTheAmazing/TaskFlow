@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -254,8 +255,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         Snackbar(
                             snackbarData = data,
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .widthIn(max = 300.dp)
+                                .padding(horizontal = 20.dp, vertical = if (floatingNavigation) 104.dp else 8.dp)
+                                .widthIn(max = 320.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally),
                             shape = MaterialTheme.shapes.medium,
                             containerColor = if (darkTheme) Color(0xFF252525) else colors.inverseSurface,
@@ -275,7 +276,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 6.dp),
+                            modifier = Modifier.padding(bottom = if (floatingNavigation) 112.dp else 8.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
@@ -319,7 +320,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         onValueChange = { query = it },
                         modifier = Modifier
                             .padding(horizontal = 22.dp)
-                            .padding(bottom = 6.dp),
+                            .padding(bottom = 8.dp),
                     )
                 }
                 AnimatedContent(
@@ -496,7 +497,7 @@ private fun TopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            .padding(start = 22.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedContent(
@@ -516,14 +517,14 @@ private fun TopBar(
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(13.dp))
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.small)
                             .background(colors.primary),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         "taskflow",
                         fontSize = 21.sp,
@@ -575,7 +576,7 @@ private fun SearchBar(value: String, onValueChange: (String) -> Unit, modifier: 
         trailingIcon = if (value.isNotEmpty()) {
             { IconButton(onClick = { onValueChange("") }) { Icon(Icons.Outlined.Close, "Clear search") } }
         } else null,
-        shape = RoundedCornerShape(17.dp),
+        shape = MaterialTheme.shapes.medium,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = colors.surface,
@@ -633,8 +634,8 @@ private fun TodayScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Column {
@@ -661,14 +662,14 @@ private fun TodayScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(colors.primaryContainer.copy(alpha = 0.7f))
-                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
         }
         item {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = colors.primary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -677,7 +678,7 @@ private fun TodayScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -724,7 +725,7 @@ private fun TodayScreen(
                         }
                     }
                     if (totalToday > 0) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(66.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val stroke = 5.dp.toPx()
                                 drawArc(
@@ -747,7 +748,7 @@ private fun TodayScreen(
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(66.dp)
+                                .size(64.dp)
                                 .border(1.dp, colors.onPrimary.copy(alpha = 0.28f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -755,7 +756,7 @@ private fun TodayScreen(
                                 if (nextTask == null) Icons.Outlined.CheckCircle else Icons.Outlined.CalendarMonth,
                                 contentDescription = null,
                                 tint = colors.onPrimary,
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
@@ -778,6 +779,7 @@ private fun TodayScreen(
                     }
                     TextButton(onClick = onAdd) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text("Add task", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -803,6 +805,7 @@ private fun TodayScreen(
                         .animateItem(),
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text("Plan a task", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -815,7 +818,7 @@ private fun TodayScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("On the horizon", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -852,11 +855,11 @@ private fun TaskListScreen(
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 27.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 13.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 12.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(bottom = 7.dp)) {
+            Column(modifier = Modifier.padding(bottom = 8.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -865,7 +868,7 @@ private fun TaskListScreen(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Normal,
                     color = colors.primary,
-                    modifier = Modifier.padding(top = 14.dp),
+                    modifier = Modifier.padding(top = 12.dp),
                 )
             }
         }
@@ -874,10 +877,10 @@ private fun TaskListScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(MaterialTheme.shapes.large)
                         .background(colors.surface)
-                        .padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(emptyTitle, fontWeight = FontWeight.SemiBold)
                     Text(emptyMessage, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -916,8 +919,8 @@ private fun ProjectsScreen(
     var projectPendingDelete by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 27.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -933,18 +936,19 @@ private fun ProjectsScreen(
         if (projects.isEmpty()) {
             item {
                 Card(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
+                        modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary)
                         Text("Your projects will live here", fontWeight = FontWeight.SemiBold)
                         Text("Create a project to give related tasks a home.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { showAddProject = true }) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text("Create project")
                         }
                     }
@@ -955,45 +959,45 @@ private fun ProjectsScreen(
                 val projectTasks = taskCounts[name].orEmpty()
                 Card(
                     onClick = { onOpenProject(name) },
-                    shape = RoundedCornerShape(21.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 17.dp, vertical = 18.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(43.dp)
-                                .clip(RoundedCornerShape(15.dp))
+                                .size(44.dp)
+                                .clip(MaterialTheme.shapes.small)
                                 .background(colors.primaryContainer.copy(alpha = 0.7f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary)
                         }
-                        Spacer(Modifier.width(13.dp))
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
                             Text("${projectTasks.size} active ${if (projectTasks.size == 1) "task" else "tasks"}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
                         }
                         IconButton(
                             onClick = { onAddTask(name) },
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(44.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = "Add task to $name", tint = colors.primary)
                         }
                         if (!name.equals("Personal", ignoreCase = true)) {
                             IconButton(
                                 onClick = { projectPendingDelete = name },
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(44.dp),
                             ) {
                                 Icon(
                                     Icons.Outlined.Delete,
                                     contentDescription = "Delete project $name",
                                     tint = colors.onSurfaceVariant,
-                                    modifier = Modifier.size(19.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
@@ -1012,7 +1016,7 @@ private fun ProjectsScreen(
                     onValueChange = { projectName = it },
                     singleLine = true,
                     label = { Text("Project name") },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.small,
                 )
             },
             confirmButton = {
@@ -1083,20 +1087,20 @@ private fun TaskCard(
     ) {
         Column(
             modifier = Modifier.padding(
-                start = if (compact) 13.dp else 15.dp,
-                top = if (compact) 9.dp else 14.dp,
-                end = if (compact) 12.dp else 14.dp,
-                bottom = if (compact) 8.dp else 12.dp,
+                start = if (compact) 12.dp else 16.dp,
+                top = if (compact) 10.dp else 14.dp,
+                end = if (compact) 8.dp else 12.dp,
+                bottom = if (compact) 10.dp else 12.dp,
             ),
         ) {
             Row(verticalAlignment = Alignment.Top) {
-                Box(modifier = Modifier.padding(top = 3.dp)) {
+                Box(modifier = Modifier.padding(top = 2.dp)) {
                     CompletionButton(checked = task.isCompleted, onClick = onComplete)
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     task.title,
-                    modifier = Modifier.weight(1f).padding(top = if (compact) 3.dp else 5.dp),
+                    modifier = Modifier.weight(1f).padding(top = if (compact) 8.dp else 10.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
@@ -1104,16 +1108,16 @@ private fun TaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onClick, modifier = Modifier.size(if (compact) 32.dp else 35.dp)) {
+                IconButton(onClick = onClick, modifier = Modifier.size(if (compact) 36.dp else 40.dp)) {
                     Icon(Icons.Outlined.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 37.dp, top = if (compact) 3.dp else 7.dp),
+                    .padding(start = 48.dp, top = if (compact) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     task.category,
@@ -1126,10 +1130,10 @@ private fun TaskCard(
                         .widthIn(max = 96.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(colors.primaryContainer.copy(alpha = 0.62f))
-                        .padding(horizontal = 7.dp, vertical = if (compact) 2.dp else 3.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 task.dueAt?.let { due ->
-                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     Text(
                         formatDue(due, task.hasDueTime),
                         style = MaterialTheme.typography.labelSmall,
@@ -1150,21 +1154,22 @@ private fun TaskCard(
                 enter = fadeIn(tween(130)) + expandVertically(tween(200)),
                 exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
             ) {
-                Column(modifier = Modifier.padding(start = 37.dp, top = 10.dp)) {
+                Column(modifier = Modifier.padding(start = 48.dp, top = 12.dp)) {
                     HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                     Text(
                         task.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 7.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                     )
                     Row {
                         TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
                             Text("Edit task", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
-                        Spacer(Modifier.width(15.dp))
+                        Spacer(Modifier.width(16.dp))
                         TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                            Icon(Icons.Outlined.Delete, null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Outlined.Delete, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text("Delete", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
                     }
@@ -1189,15 +1194,22 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
     )
     Box(
         modifier = Modifier
-            .size(25.dp)
-            .scale(scale)
+            .size(40.dp)
             .clip(CircleShape)
-            .background(if (checked) animatedColor else androidx.compose.ui.graphics.Color.Transparent)
-            .border(1.7.dp, animatedColor, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(Icons.Outlined.Check, contentDescription = "Mark incomplete", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+        Box(
+            modifier = Modifier
+                .size(25.dp)
+                .scale(scale)
+                .clip(CircleShape)
+                .background(if (checked) animatedColor else androidx.compose.ui.graphics.Color.Transparent)
+                .border(1.7.dp, animatedColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(Icons.Outlined.Check, contentDescription = "Mark incomplete", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
@@ -1214,9 +1226,9 @@ private fun PriorityMark(priority: Priority) {
         modifier = Modifier
             .clip(MaterialTheme.shapes.extraSmall)
             .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 7.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             modifier = Modifier
@@ -1244,12 +1256,13 @@ private fun UpcomingPreview(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CompletionButton(checked = task.isCompleted, onClick = onComplete)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(task.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(8.dp))
             Text(task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
         }
     }
@@ -1274,12 +1287,12 @@ private fun TaskflowNavigation(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = colors.surface,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(28.dp),
                     shadowElevation = 12.dp,
                 ) {
                     NavigationItems(selected, onSelect)
@@ -1302,7 +1315,7 @@ private fun TaskflowNavigation(
 private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1322,19 +1335,19 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(17.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable { onSelect(destination) }
-                        .padding(vertical = 5.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .padding(horizontal = 18.dp, vertical = 5.dp),
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
                     ) {
-                        Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
                     }
                     Text(destination.label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
                 }
@@ -1420,7 +1433,7 @@ private fun TaskComposer(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.ime)
-                .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp),
+                .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             BasicTextField(
@@ -1463,7 +1476,7 @@ private fun TaskComposer(
                 onValueChange = { description = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    .padding(top = 4.dp),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(colors.primary),
                 minLines = 1,
@@ -1497,11 +1510,11 @@ private fun TaskComposer(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(colors.primary),
                         )
-                        Spacer(Modifier.width(7.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             "Due " + date.format(
                                 DateTimeFormatter.ofPattern(
@@ -1521,13 +1534,13 @@ private fun TaskComposer(
                                 selectedHasDueTime = false
                                 manualDueOverride = true
                             },
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(32.dp),
                         ) {
                             Icon(
                                 Icons.Outlined.Close,
                                 contentDescription = "Remove due date",
                                 tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -1536,7 +1549,7 @@ private fun TaskComposer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
+                    .padding(top = 16.dp)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1557,6 +1570,7 @@ private fun TaskComposer(
                     } ?: "Schedule"
                     ComposerChip(
                         label = scheduleLabel,
+                        minWidth = 136.dp,
                         icon = Icons.Outlined.CalendarMonth,
                         selected = parsedDueAt != null,
                         onClick = {
@@ -1566,6 +1580,8 @@ private fun TaskComposer(
                     DropdownMenu(
                         expanded = scheduleMenuExpanded,
                         onDismissRequest = { scheduleMenuExpanded = false },
+                        modifier = Modifier.widthIn(min = 208.dp),
+                        shape = MaterialTheme.shapes.large,
                         properties = PopupProperties(focusable = false),
                     ) {
                         listOf(
@@ -1575,6 +1591,7 @@ private fun TaskComposer(
                             "In a month" to LocalDate.now().plusMonths(1),
                         ).forEach { (label, date) ->
                             DropdownMenuItem(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text(label) },
                                 leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
                                 onClick = {
@@ -1587,6 +1604,7 @@ private fun TaskComposer(
                             )
                         }
                         DropdownMenuItem(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             text = { Text("Choose date") },
                             leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
                             onClick = {
@@ -1595,6 +1613,7 @@ private fun TaskComposer(
                             },
                         )
                         DropdownMenuItem(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             text = { Text(if (parsedHasDueTime) "Change time" else "Add time") },
                             leadingIcon = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
                             onClick = {
@@ -1626,6 +1645,7 @@ private fun TaskComposer(
                         )
                         if (parsedDueAt != null) {
                             DropdownMenuItem(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text("Remove schedule") },
                                 leadingIcon = { Icon(Icons.Outlined.Close, contentDescription = null) },
                                 onClick = {
@@ -1642,6 +1662,7 @@ private fun TaskComposer(
                 Box {
                     ComposerChip(
                         label = category,
+                        minWidth = 116.dp,
                         icon = Icons.Outlined.FolderOpen,
                         selected = category != initialCategory,
                         onClick = {
@@ -1651,10 +1672,13 @@ private fun TaskComposer(
                     DropdownMenu(
                         expanded = projectMenuExpanded,
                         onDismissRequest = { projectMenuExpanded = false },
+                        modifier = Modifier.widthIn(min = 192.dp),
+                        shape = MaterialTheme.shapes.large,
                         properties = PopupProperties(focusable = false),
                     ) {
                         projectOptions.forEach { project ->
                             DropdownMenuItem(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text(project) },
                                 onClick = {
                                     category = project
@@ -1672,6 +1696,7 @@ private fun TaskComposer(
                         Priority.LOW -> colors.primary
                     }
                     ComposerChip(
+                        minWidth = 116.dp,
                         label = if (priority == Priority.NONE) {
                             "Priority"
                         } else {
@@ -1686,10 +1711,13 @@ private fun TaskComposer(
                     DropdownMenu(
                         expanded = priorityMenuExpanded,
                         onDismissRequest = { priorityMenuExpanded = false },
+                        modifier = Modifier.widthIn(min = 176.dp),
+                        shape = MaterialTheme.shapes.large,
                         properties = PopupProperties(focusable = false),
                     ) {
                         Priority.values().forEach { option ->
                             DropdownMenuItem(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text(option.name.lowercase().replaceFirstChar { it.uppercase() }) },
                                 onClick = {
                                     priority = option
@@ -1703,7 +1731,7 @@ private fun TaskComposer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 14.dp),
+                    .padding(top = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (task != null) {
@@ -1730,7 +1758,7 @@ private fun TaskComposer(
                     enabled = text.isNotBlank(),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
-                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                 ) {
                     Text(
                         if (task == null) "Add task" else "Save changes",
@@ -1782,6 +1810,7 @@ private fun ComposerChip(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    minWidth: androidx.compose.ui.unit.Dp = 0.dp,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     dotColor: Color? = null,
     selected: Boolean = false,
@@ -1802,7 +1831,11 @@ private fun ComposerChip(
         color = containerColor,
         contentColor = contentColor,
         shape = CircleShape,
-        modifier = modifier.then(
+        modifier = modifier
+            .widthIn(min = minWidth)
+            .heightIn(min = 40.dp)
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f))
+            .then(
             if (selected) {
                 Modifier
             } else {
@@ -1811,7 +1844,7 @@ private fun ComposerChip(
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1849,7 +1882,7 @@ private fun ComposerChip(
                 Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
