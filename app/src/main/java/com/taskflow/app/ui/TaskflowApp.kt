@@ -129,7 +129,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -264,7 +263,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 .padding(horizontal = 16.dp)
                                 .widthIn(max = 300.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = MaterialTheme.shapes.medium,
                             containerColor = if (darkTheme) Color(0xFF252525) else colors.inverseSurface,
                             contentColor = if (darkTheme) Color.White else colors.inverseOnSurface,
                             actionColor = if (darkTheme) colors.primary else colors.inversePrimary,
@@ -281,7 +280,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             },
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = MaterialTheme.shapes.large,
                             modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 6.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
@@ -519,7 +518,7 @@ private fun TopBar(
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
                     }
-                    Text(pageTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
+                    Text(pageTitle, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
                 } else {
                     Box(
                         modifier = Modifier
@@ -577,13 +576,13 @@ private fun SearchBar(value: String, onValueChange: (String) -> Unit, modifier: 
             .fillMaxWidth()
             .height(52.dp),
         singleLine = true,
-        placeholder = { Text("Find a task or project", fontSize = 14.sp) },
+        placeholder = { Text("Find a task or project", style = MaterialTheme.typography.bodyMedium) },
         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
         trailingIcon = if (value.isNotEmpty()) {
             { IconButton(onClick = { onValueChange("") }) { Icon(Icons.Outlined.Close, "Clear search") } }
         } else null,
         shape = RoundedCornerShape(17.dp),
-        textStyle = TextStyle(fontSize = 14.sp),
+        textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = colors.surface,
             focusedContainerColor = colors.surface,
@@ -656,14 +655,13 @@ private fun TodayScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Make room for what matters.",
-                        fontSize = 15.sp,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelMedium,
                         color = colors.primary,
                         maxLines = 1,
                         modifier = Modifier
@@ -691,6 +689,7 @@ private fun TodayScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "TODAY’S MOMENTUM",
+                            style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
@@ -722,7 +721,7 @@ private fun TodayScreen(
                         ) { detail ->
                             Text(
                                 detail,
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 lineHeight = 17.sp,
                                 color = colors.onPrimary.copy(alpha = 0.78f),
                                 maxLines = 2,
@@ -749,7 +748,7 @@ private fun TodayScreen(
                                     style = Stroke(stroke, cap = StrokeCap.Round),
                                 )
                             }
-                            Text("${(animatedProgress * 100).toInt()}%", color = colors.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${(animatedProgress * 100).toInt()}%", color = colors.onPrimary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Box(
@@ -776,16 +775,16 @@ private fun TodayScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Your focus", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp)
+                        Text("Your focus", style = MaterialTheme.typography.titleLarge)
                         Text(
                             "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} on your list",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
                     }
                     TextButton(onClick = onAdd) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Add task", fontSize = 13.sp)
+                        Text("Add task", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -810,7 +809,7 @@ private fun TodayScreen(
                         .animateItem(),
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Plan a task", fontSize = 13.sp)
+                    Text("Plan a task", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -864,12 +863,13 @@ private fun TaskListScreen(
     ) {
         item {
             Column(modifier = Modifier.padding(bottom = 7.dp)) {
-                Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
+                Text(title, style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(4.dp))
-                Text(subtitle, fontSize = 14.sp, color = colors.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 Text(
                     "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"}",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Normal,
                     color = colors.primary,
                     modifier = Modifier.padding(top = 14.dp),
                 )
@@ -886,7 +886,7 @@ private fun TaskListScreen(
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Text(emptyTitle, fontWeight = FontWeight.SemiBold)
-                    Text(emptyMessage, color = colors.onSurfaceVariant, fontSize = 13.sp)
+                    Text(emptyMessage, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else {
@@ -928,8 +928,8 @@ private fun ProjectsScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Your spaces", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
-                    Text("Keep different parts of life in view.", fontSize = 14.sp, color = colors.onSurfaceVariant)
+                    Text("Your spaces", style = MaterialTheme.typography.headlineMedium)
+                    Text("Keep different parts of life in view.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
                 IconButton(onClick = { showAddProject = true }) {
                     Icon(Icons.Outlined.Add, contentDescription = "Create project", tint = colors.primary)
@@ -948,7 +948,7 @@ private fun ProjectsScreen(
                     ) {
                         Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary)
                         Text("Your projects will live here", fontWeight = FontWeight.SemiBold)
-                        Text("Create a project to give related tasks a home.", color = colors.onSurfaceVariant, fontSize = 13.sp)
+                        Text("Create a project to give related tasks a home.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { showAddProject = true }) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                             Text("Create project")
@@ -981,8 +981,8 @@ private fun ProjectsScreen(
                         }
                         Spacer(Modifier.width(13.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${projectTasks.size} active ${if (projectTasks.size == 1) "task" else "tasks"}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                            Text(name, style = MaterialTheme.typography.titleMedium)
+                            Text("${projectTasks.size} active ${if (projectTasks.size == 1) "task" else "tasks"}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
                         }
                         IconButton(
                             onClick = { onAddTask(name) },
@@ -1084,7 +1084,7 @@ private fun TaskCard(
             .clickable {
                 if (task.description.isNotBlank()) expanded = !expanded else onClick()
             },
-        shape = RoundedCornerShape(if (compact) 16.dp else 20.dp),
+        shape = if (compact) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
         Column(
@@ -1103,8 +1103,7 @@ private fun TaskCard(
                 Text(
                     task.title,
                     modifier = Modifier.weight(1f).padding(top = if (compact) 3.dp else 5.dp),
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
                     textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
@@ -1124,13 +1123,14 @@ private fun TaskCard(
             ) {
                 Text(
                     task.category,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Normal,
                     color = colors.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .widthIn(max = 96.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(MaterialTheme.shapes.extraSmall)
                         .background(colors.primaryContainer.copy(alpha = 0.62f))
                         .padding(horizontal = 7.dp, vertical = if (compact) 2.dp else 3.dp),
                 )
@@ -1138,7 +1138,8 @@ private fun TaskCard(
                     Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(13.dp))
                     Text(
                         formatDue(due, task.hasDueTime),
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Normal,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1159,19 +1160,18 @@ private fun TaskCard(
                     HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                     Text(
                         task.description,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(top = 10.dp, bottom = 7.dp),
                     )
                     Row {
                         TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                            Text("Edit task", fontSize = 12.sp)
+                            Text("Edit task", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
                         Spacer(Modifier.width(15.dp))
                         TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 0.dp)) {
                             Icon(Icons.Outlined.Delete, null, modifier = Modifier.size(15.dp))
-                            Text("Delete", fontSize = 12.sp)
+                            Text("Delete", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -1218,7 +1218,7 @@ private fun PriorityMark(priority: Priority) {
     }
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
+            .clip(MaterialTheme.shapes.extraSmall)
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 7.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1230,7 +1230,7 @@ private fun PriorityMark(priority: Priority) {
                 .clip(CircleShape)
                 .background(color),
         )
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = color, maxLines = 1)
     }
 }
 
@@ -1245,7 +1245,7 @@ private fun UpcomingPreview(
     Surface(
         onClick = onClick,
         color = colors.surface,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier = modifier
@@ -1255,8 +1255,8 @@ private fun UpcomingPreview(
         ) {
             CompletionButton(checked = task.isCompleted, onClick = onComplete)
             Spacer(Modifier.width(10.dp))
-            Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "", fontSize = 11.sp, color = colors.onSurfaceVariant)
+            Text(task.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -1342,7 +1342,7 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                     ) {
                         Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
-                    Text(destination.label, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
+                    Text(destination.label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
                 }
         }
     }
@@ -1448,7 +1448,7 @@ private fun TaskComposer(
                 ),
         )
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = colors.surface,
             tonalElevation = 3.dp,
             shadowElevation = 18.dp,
@@ -1488,6 +1488,7 @@ private fun TaskComposer(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         if (task == null) "NEW TASK" else "EDIT TASK",
+                        style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.1.sp,
@@ -1495,9 +1496,7 @@ private fun TaskComposer(
                     )
                     Text(
                         if (task == null) "What needs doing?" else "Update your task",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.5).sp,
+                        style = MaterialTheme.typography.titleLarge,
                         color = colors.onSurface,
                     )
                 }
@@ -1526,8 +1525,8 @@ private fun TaskComposer(
                     .heightIn(min = 54.dp, max = 72.dp),
                 minLines = 1,
                 maxLines = 2,
-                placeholder = { Text("e.g. Submit report in a week 5pm", fontSize = 14.sp) },
-                textStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp),
+                placeholder = { Text("e.g. Submit report in a week 5pm", style = MaterialTheme.typography.bodyMedium) },
+                textStyle = MaterialTheme.typography.bodyLarge,
                 shape = RoundedCornerShape(15.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -1561,7 +1560,7 @@ private fun TaskComposer(
                                     Locale.getDefault(),
                                 ),
                             ),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onPrimaryContainer,
                             modifier = Modifier.weight(1f),
@@ -1749,7 +1748,7 @@ private fun TaskComposer(
                     focusManager.clearFocus()
                 },
                 color = colors.primaryContainer.copy(alpha = 0.32f),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.38f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1768,7 +1767,7 @@ private fun TaskComposer(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         if (notesExpanded) "Hide note" else "Add a note",
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = colors.primary,
                         modifier = Modifier.weight(1f),
@@ -1794,7 +1793,7 @@ private fun TaskComposer(
                         .heightIn(min = 54.dp, max = 78.dp),
                     minLines = 1,
                     maxLines = 2,
-                    placeholder = { Text("Add a little context", fontSize = 13.sp) },
+                    placeholder = { Text("Add a little context", style = MaterialTheme.typography.bodySmall) },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedContainerColor = colors.background,
@@ -1819,7 +1818,7 @@ private fun TaskComposer(
                     shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
                 ) {
-                    Text(if (task == null) "Add task" else "Save changes", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (task == null) "Add task" else "Save changes", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 }
                 if (task != null) {
                     TextButton(
@@ -1886,8 +1885,8 @@ private fun ComposerChip(
     Surface(
         onClick = onClick,
         color = colors.background,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.border(1.dp, colors.outline.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier.border(1.dp, colors.outline.copy(alpha = 0.55f), MaterialTheme.shapes.small),
     ) {
         Row(
             modifier = Modifier
@@ -1910,8 +1909,7 @@ private fun ComposerChip(
             ) { visibleLabel ->
                 Text(
                     visibleLabel,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
