@@ -1,8 +1,16 @@
 package com.taskflow.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +31,12 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -189,12 +199,21 @@ private fun ThemeChoice(
     outlined: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
+        animationSpec = tween(200),
+        label = "themeChoiceContainer",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.primary.copy(alpha = 0.45f) else Color.Transparent,
+        animationSpec = tween(200),
+        label = "themeChoiceBorder",
+    )
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
-        ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Row(
             modifier = Modifier
@@ -215,21 +234,7 @@ private fun ThemeChoice(
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
             }
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .background(colors.primary, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    androidx.compose.material3.Icon(
-                        Icons.Outlined.Check,
-                        contentDescription = "Selected",
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
+            AnimatedSelectionBadge(selected = selected)
         }
     }
 }
@@ -243,12 +248,21 @@ private fun NavigationChoice(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
+        animationSpec = tween(200),
+        label = "navChoiceContainer",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.primary.copy(alpha = 0.45f) else Color.Transparent,
+        animationSpec = tween(200),
+        label = "navChoiceBorder",
+    )
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
-        ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Row(
             modifier = Modifier
@@ -278,11 +292,40 @@ private fun NavigationChoice(
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
             }
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .background(colors.primary, CircleShape),
+            AnimatedSelectionBadge(selected = selected)
+        }
+    }
+}
+
+@Composable
+private fun AnimatedSelectionBadge(selected: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier.size(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedVisibility(
+            visible = selected,
+            enter = scaleIn(
+                initialScale = 0.6f,
+                animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
+            ) + fadeIn(tween(150)),
+            exit = scaleOut(
+                targetScale = 0.6f,
+                animationSpec = tween(120),
+            ) + fadeOut(tween(120)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(colors.primary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.Check,
+                    contentDescription = "Selected",
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
