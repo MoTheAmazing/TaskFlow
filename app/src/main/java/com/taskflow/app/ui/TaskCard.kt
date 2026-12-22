@@ -1,0 +1,302 @@
+package com.taskflow.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.Task
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+@Composable
+internal fun TaskCard(
+    task: Task,
+    onComplete: () -> Unit,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember(task.id) { mutableStateOf(false) }
+    val cardColor by animateColorAsState(
+        if (task.isCompleted) colors.surface.copy(alpha = 0.68f) else colors.surface,
+        animationSpec = tween(220),
+        label = "cardColor",
+    )
+    val titleColor by animateColorAsState(
+        if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
+        animationSpec = tween(200),
+        label = "taskTitleColor",
+    )
+    Card(
+        onClick = {
+            if (task.description.isNotBlank()) expanded = !expanded else onClick()
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)),
+        shape = if (compact) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = cardColor),
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                start = if (compact) 12.dp else 16.dp,
+                top = if (compact) 10.dp else 14.dp,
+                end = if (compact) 8.dp else 12.dp,
+                bottom = if (compact) 10.dp else 12.dp,
+            ),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Box(modifier = Modifier.padding(top = 2.dp)) {
+                    CompletionButton(checked = task.isCompleted, onClick = onComplete)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    task.title,
+                    modifier = Modifier.weight(1f).padding(top = if (compact) 8.dp else 10.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = titleColor,
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(onClick = onClick, modifier = Modifier.size(if (compact) 36.dp else 40.dp)) {
+                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 48.dp, top = if (compact) 4.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    task.category,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Normal,
+                    color = colors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 96.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(colors.primaryContainer.copy(alpha = 0.62f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                task.dueAt?.let { due ->
+                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                    Text(
+                        formatDue(due, task.hasDueTime),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Normal,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 130.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (task.priority != Priority.NONE) {
+                    PriorityMark(task.priority)
+                }
+            }
+            AnimatedVisibility(
+                visible = expanded && task.description.isNotBlank(),
+                enter = fadeIn(tween(130)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
+            ) {
+                Column(modifier = Modifier.padding(start = 48.dp, top = 12.dp)) {
+                    HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
+                    Text(
+                        task.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    )
+                    Row {
+                        TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Text("Edit task", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        TextButton(
+                            onClick = onDelete,
+                            contentPadding = PaddingValues(horizontal = 0.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                        ) {
+                            Icon(Icons.Outlined.Delete, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Delete", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val borderColor by animateColorAsState(
+        if (checked) colors.primary else colors.outline,
+        animationSpec = tween(190),
+        label = "completionBorder",
+    )
+    val fillColor by animateColorAsState(
+        if (checked) colors.primary else Color.Transparent,
+        animationSpec = tween(190),
+        label = "completionFill",
+    )
+    val scale by animateFloatAsState(
+        if (checked) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
+        label = "checkScale",
+    )
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(25.dp)
+                .scale(scale)
+                .clip(CircleShape)
+                .background(fillColor)
+                .border(1.7.dp, borderColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedVisibility(
+                visible = checked,
+                enter = scaleIn(
+                    initialScale = 0.4f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                ) + fadeIn(tween(150)),
+                exit = scaleOut(
+                    targetScale = 0.4f,
+                    animationSpec = tween(120),
+                ) + fadeOut(tween(120)),
+            ) {
+                Icon(
+                    Icons.Outlined.Check,
+                    contentDescription = "Mark incomplete",
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PriorityMark(priority: Priority) {
+    val colors = MaterialTheme.colorScheme
+    val (label, color) = when (priority) {
+        Priority.NONE -> return
+        Priority.HIGH -> "High" to colors.error
+        Priority.MEDIUM -> "Medium" to colors.secondary
+        Priority.LOW -> "Low" to colors.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = color, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun UpcomingPreview(
+    task: Task,
+    onComplete: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompletionButton(checked = task.isCompleted, onClick = onComplete)
+            Spacer(Modifier.width(8.dp))
+            Text(task.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(8.dp))
+            Text(task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
+        }
+    }
+}

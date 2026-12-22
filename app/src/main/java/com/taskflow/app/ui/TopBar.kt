@@ -1,0 +1,164 @@
+package com.taskflow.app.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+internal fun TopBar(
+    darkTheme: Boolean,
+    canToggleTheme: Boolean,
+    settingsPage: Boolean,
+    projectPageTitle: String?,
+    onThemeClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onBackClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 22.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedContent(
+            targetState = if (settingsPage) "Settings" else projectPageTitle,
+            transitionSpec = {
+                (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { if (targetState != null) 8 else -8 })
+                    .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(180)) { if (targetState != null) -5 else 5 })
+            },
+            label = "topBarTitle",
+        ) { pageTitle ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (pageTitle != null) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(pageTitle, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(colors.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "taskflow",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.8).sp,
+                        color = colors.onBackground,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        AnimatedVisibility(
+            visible = !settingsPage && canToggleTheme,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(130)),
+        ) {
+            IconButton(onClick = onThemeClick) {
+                AnimatedContent(
+                    targetState = darkTheme,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.72f, animationSpec = tween(200)))
+                            .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.72f, animationSpec = tween(150)))
+                    },
+                    label = "themeToggleIcon",
+                ) { isDark ->
+                    Icon(
+                        if (isDark) Icons.Outlined.LightMode else Icons.Outlined.NightsStay,
+                        contentDescription = if (isDark) "Switch to light theme" else "Switch to dark theme",
+                        tint = colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = !settingsPage,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(130)),
+        ) {
+            IconButton(onClick = onSettingsClick) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SearchBar(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        singleLine = true,
+        placeholder = { Text("Find a task or project", style = MaterialTheme.typography.bodyMedium) },
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = {
+            AnimatedVisibility(
+                visible = value.isNotEmpty(),
+                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.7f, animationSpec = tween(150)),
+                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.7f, animationSpec = tween(120)),
+            ) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(Icons.Outlined.Close, "Clear search", modifier = Modifier.size(18.dp))
+                }
+            }
+        },
+        shape = MaterialTheme.shapes.medium,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = colors.surface,
+            focusedContainerColor = colors.surface,
+            unfocusedBorderColor = colors.outline.copy(alpha = 0.55f),
+            focusedBorderColor = colors.primary,
+        ),
+    )
+}
