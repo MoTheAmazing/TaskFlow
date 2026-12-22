@@ -123,6 +123,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
@@ -281,7 +282,17 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     }
                 },
                 floatingActionButton = {
-                    if (destination != Destination.SETTINGS) {
+                    AnimatedVisibility(
+                        visible = destination != Destination.SETTINGS,
+                        enter = scaleIn(
+                            initialScale = 0.8f,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        ) + fadeIn(tween(180)),
+                        exit = scaleOut(
+                            targetScale = 0.8f,
+                            animationSpec = tween(150, easing = FastOutSlowInEasing),
+                        ) + fadeOut(tween(130)),
+                    ) {
                         FloatingActionButton(
                             onClick = {
                                 selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
@@ -556,11 +567,20 @@ private fun TopBar(
             exit = fadeOut(tween(130)),
         ) {
             IconButton(onClick = onThemeClick) {
-                Icon(
-                    if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.NightsStay,
-                    contentDescription = if (darkTheme) "Switch to light theme" else "Switch to dark theme",
-                    tint = colors.onSurfaceVariant,
-                )
+                AnimatedContent(
+                    targetState = darkTheme,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.72f, animationSpec = tween(200)))
+                            .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.72f, animationSpec = tween(150)))
+                    },
+                    label = "themeToggleIcon",
+                ) { isDark ->
+                    Icon(
+                        if (isDark) Icons.Outlined.LightMode else Icons.Outlined.NightsStay,
+                        contentDescription = if (isDark) "Switch to light theme" else "Switch to dark theme",
+                        tint = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
         AnimatedVisibility(
@@ -587,9 +607,17 @@ private fun SearchBar(value: String, onValueChange: (String) -> Unit, modifier: 
         singleLine = true,
         placeholder = { Text("Find a task or project", style = MaterialTheme.typography.bodyMedium) },
         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
-        trailingIcon = if (value.isNotEmpty()) {
-            { IconButton(onClick = { onValueChange("") }) { Icon(Icons.Outlined.Close, "Clear search") } }
-        } else null,
+        trailingIcon = {
+            AnimatedVisibility(
+                visible = value.isNotEmpty(),
+                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.7f, animationSpec = tween(150)),
+                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.7f, animationSpec = tween(120)),
+            ) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(Icons.Outlined.Close, "Clear search", modifier = Modifier.size(18.dp))
+                }
+            }
+        },
         shape = MaterialTheme.shapes.medium,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
@@ -668,6 +696,7 @@ private fun TodayScreen(
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
                         style = MaterialTheme.typography.labelMedium,
@@ -888,6 +917,11 @@ private fun TaskListScreen(
         }
         if (tasks.isEmpty()) {
             item {
+                val emptyIcon = when {
+                    title == "Coming up" -> Icons.Outlined.CalendarMonth
+                    title == "All caught up" -> Icons.Outlined.CheckCircle
+                    else -> Icons.Outlined.FolderOpen
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -896,6 +930,15 @@ private fun TaskListScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(emptyIcon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                    }
                     Text(emptyTitle, fontWeight = FontWeight.SemiBold)
                     Text(emptyMessage, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
@@ -973,6 +1016,9 @@ private fun ProjectsScreen(
                 val projectTasks = taskCounts[name].orEmpty()
                 Card(
                     onClick = { onOpenProject(name) },
+                    modifier = Modifier.animateItem(
+                        fadeOutSpec = tween(220, easing = FastOutSlowInEasing),
+                    ),
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                 ) {
@@ -1064,6 +1110,7 @@ private fun ProjectsScreen(
                         onDeleteProject(name)
                         projectPendingDelete = null
                     },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                 ) { Text("Delete") }
             },
             dismissButton = {
@@ -1086,16 +1133,21 @@ private fun TaskCard(
     var expanded by remember(task.id) { mutableStateOf(false) }
     val cardColor by animateColorAsState(
         if (task.isCompleted) colors.surface.copy(alpha = 0.68f) else colors.surface,
-        animationSpec = tween(230),
+        animationSpec = tween(220),
         label = "cardColor",
     )
+    val titleColor by animateColorAsState(
+        if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
+        animationSpec = tween(200),
+        label = "taskTitleColor",
+    )
     Card(
+        onClick = {
+            if (task.description.isNotBlank()) expanded = !expanded else onClick()
+        },
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f))
-            .clickable {
-                if (task.description.isNotBlank()) expanded = !expanded else onClick()
-            },
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)),
         shape = if (compact) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
@@ -1117,7 +1169,7 @@ private fun TaskCard(
                     modifier = Modifier.weight(1f).padding(top = if (compact) 8.dp else 10.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    color = if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
+                    color = titleColor,
                     textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1181,7 +1233,11 @@ private fun TaskCard(
                             Text("Edit task", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
                         Spacer(Modifier.width(16.dp))
-                        TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        TextButton(
+                            onClick = onDelete,
+                            contentPadding = PaddingValues(horizontal = 0.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                        ) {
                             Icon(Icons.Outlined.Delete, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Delete", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
@@ -1196,10 +1252,15 @@ private fun TaskCard(
 @Composable
 private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val animatedColor by animateColorAsState(
+    val borderColor by animateColorAsState(
         if (checked) colors.primary else colors.outline,
-        animationSpec = tween(200),
-        label = "completion",
+        animationSpec = tween(190),
+        label = "completionBorder",
+    )
+    val fillColor by animateColorAsState(
+        if (checked) colors.primary else Color.Transparent,
+        animationSpec = tween(190),
+        label = "completionFill",
     )
     val scale by animateFloatAsState(
         if (checked) 1.08f else 1f,
@@ -1218,11 +1279,28 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
                 .size(25.dp)
                 .scale(scale)
                 .clip(CircleShape)
-                .background(if (checked) animatedColor else androidx.compose.ui.graphics.Color.Transparent)
-                .border(1.7.dp, animatedColor, CircleShape),
+                .background(fillColor)
+                .border(1.7.dp, borderColor, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(Icons.Outlined.Check, contentDescription = "Mark incomplete", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+            AnimatedVisibility(
+                visible = checked,
+                enter = scaleIn(
+                    initialScale = 0.4f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                ) + fadeIn(tween(150)),
+                exit = scaleOut(
+                    targetScale = 0.4f,
+                    animationSpec = tween(120),
+                ) + fadeOut(tween(120)),
+            ) {
+                Icon(
+                    Icons.Outlined.Check,
+                    contentDescription = "Mark incomplete",
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -1264,11 +1342,12 @@ private fun UpcomingPreview(
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
         color = colors.surface,
         shape = MaterialTheme.shapes.medium,
     ) {
         Row(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1306,6 +1385,7 @@ private fun TaskflowNavigation(
                 color = colors.surface,
                 shape = RoundedCornerShape(34.dp),
                 shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.25f)),
             ) {
                 NavigationItems(selected, onSelect)
             }
@@ -1338,6 +1418,16 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                 it == Destination.PROJECTS || it == Destination.COMPLETED
         }.forEach { destination ->
             val active = selected == destination
+            val pillColor by animateColorAsState(
+                targetValue = if (active) colors.primaryContainer.copy(alpha = 0.72f) else Color.Transparent,
+                animationSpec = tween(200, easing = FastOutSlowInEasing),
+                label = "navPillColor",
+            )
+            val contentTint by animateColorAsState(
+                targetValue = if (active) colors.primary else colors.onSurfaceVariant,
+                animationSpec = tween(200, easing = FastOutSlowInEasing),
+                label = "navContentTint",
+            )
             val icon = when (destination) {
                 Destination.TODAY -> Icons.Outlined.WbSunny
                 Destination.UPCOMING -> Icons.Outlined.CalendarMonth
@@ -1361,14 +1451,25 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                     modifier = Modifier
                         .height(36.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (active) colors.primaryContainer.copy(alpha = 0.72f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(pillColor)
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, contentDescription = destination.label, tint = if (active) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                    Icon(
+                        icon,
+                        contentDescription = destination.label,
+                        tint = contentTint,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(destination.label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) colors.primary else colors.onSurfaceVariant)
+                Text(
+                    destination.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = contentTint,
+                )
             }
         }
     }
@@ -1681,6 +1782,7 @@ private fun TaskComposer(
                         width = 148.dp,
                         icon = Icons.Outlined.CalendarMonth,
                         selected = parsedDueAt != null,
+                        expanded = scheduleMenuExpanded,
                         onClick = {
                             scheduleMenuExpanded = true
                         },
@@ -1773,6 +1875,7 @@ private fun TaskComposer(
                         width = 148.dp,
                         icon = Icons.Outlined.FolderOpen,
                         selected = category != initialCategory,
+                        expanded = projectMenuExpanded,
                         onClick = {
                             projectMenuExpanded = true
                         },
@@ -1812,6 +1915,7 @@ private fun TaskComposer(
                         },
                         dotColor = priorityDot,
                         selected = priority != Priority.NONE,
+                        expanded = priorityMenuExpanded,
                         onClick = {
                             priorityMenuExpanded = true
                         },
@@ -1925,6 +2029,7 @@ private fun ComposerChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     dotColor: Color? = null,
     selected: Boolean = false,
+    expanded: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
@@ -1941,6 +2046,21 @@ private fun ComposerChip(
         targetValue = if (selected) colors.primary.copy(alpha = 0.5f) else colors.outline.copy(alpha = 0.5f),
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "composerChipBorder",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) colors.onPrimaryContainer else colors.primary,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "composerChipIconTint",
+    )
+    val animatedDotColor by animateColorAsState(
+        targetValue = dotColor ?: Color.Transparent,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "composerChipDotColor",
+    )
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "composerChipArrowRotation",
     )
     Surface(
         onClick = onClick,
@@ -1964,13 +2084,13 @@ private fun ComposerChip(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(dotColor),
+                        .background(animatedDotColor),
                 )
             } else if (icon != null) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = if (selected) colors.onPrimaryContainer else colors.primary,
+                    tint = iconTint,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -1995,7 +2115,9 @@ private fun ComposerChip(
                 Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(arrowRotation),
             )
         }
     }
