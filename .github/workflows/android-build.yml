@@ -98,3 +98,58 @@ jobs:
         if: success() && github.ref_type != 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.release_version != '')
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          short_sha="${GITHUB_SHA::7}"
+          preview_tag="preview-${GITHUB_RUN_NUMBER}-${short_sha}"
+          preview_asset="TaskFlow-${preview_tag}.apk"
+          cp app/build/outputs/apk/release/*.apk "$preview_asset"
+          notes="Preview build #${GITHUB_RUN_NUMBER} from ${GITHUB_REF_NAME} (${GITHUB_SHA}), event: ${GITHUB_EVENT_NAME}. Pull-request builds are debug-signed and may not install over a CI-signed build. This is a pre-release, not a full release."
+          # New pre-release post for this build. The exists-branch only
+          # triggers on a re-run of the same workflow run.
+          if gh release view "$preview_tag" >/dev/null 2>&1; then
+            gh release upload "$preview_tag" "$preview_asset" --clobber
+            gh release edit "$preview_tag" --prerelease --title "TaskFlow preview #${GITHUB_RUN_NUMBER} (${short_sha})" --notes "$notes"
+          else
+            gh release create "$preview_tag" "$preview_asset" --prerelease --target "$GITHUB_SHA" --title "TaskFlow preview #${GITHUB_RUN_NUMBER} (${short_sha})" --notes "$notes"
+          fi
+          echo "Published new preview pre-release ${preview_tag} with asset ${preview_asset}."
+          # Rolling latest-preview post, so the stable download link
+          # releases/download/preview/TaskFlow-preview.apk always works.
+          cp app/build/outputs/apk/release/*.apk TaskFlow-preview.apk
+          if ! gh release view preview >/dev/null 2>&1; then
+            gh release create preview --prerelease --title "TaskFlow preview (latest)" --notes "Rolling preview build."
+          fi
+          gh release upload preview TaskFlow-preview.apk --clobber
+          gh release edit preview --prerelease --title "TaskFlow preview (latest)" --notes "Latest preview build from ${GITHUB_REF_NAME} (${GITHUB_SHA}), event: ${GITHUB_EVENT_NAME}. Every build also gets its own pre-release post tagged preview-<run number>-<short sha>. Pull-request builds are debug-signed and may not install over a CI-signed build. This is a pre-release, not a full release."
+
+      # Publish a full (non-prerelease) GitHub release with the CI-signed
+      # release APK attached. Runs only on v* tag pushes, or when the
+      # workflow is dispatched manually with a release_version input
+      # (in which case gh creates the tag at the dispatched commit).
+      # Every full build gets its OWN new release post: if a release for
+      # that version already exists, fail instead of overwriting it, so a
+      # new post always means a new version number.
+      - name: Publish full release
+        if: success() && (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_version != ''))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="$GITHUB_REF_NAME"
+          else
+            VERSION="$RELEASE_VERSION_INPUT"
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^v[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Release version '$VERSION' must look like v1.6"
+            exit 1
+          fi
+          apk_files=(app/build/outputs/apk/release/*.apk)
+          if [ "${#apk_files[@]}" -ne 1 ] || [ ! -f "${apk_files[0]}" ]; then
+            echo "::error::Expected exactly one release APK, found: ${apk_files[*]}"
+            exit 1
+          fi
+          asset="TaskFlow-${VERSION}.apk"
+          cp "
