@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ internal fun ProjectsScreen(
     onAddTask: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
     val taskCounts = tasks.groupBy { it.category }
     var showAddProject by remember { mutableStateOf(false) }
     var projectName by remember { mutableStateOf("") }
@@ -189,6 +191,7 @@ internal fun ProjectsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        view.rejectHaptic()
                         onDeleteProject(name)
                         projectPendingDelete = null
                     },
