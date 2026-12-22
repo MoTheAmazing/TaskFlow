@@ -80,6 +80,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -124,6 +125,7 @@ internal fun TaskComposer(
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val view = LocalView.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
@@ -209,6 +211,7 @@ internal fun TaskComposer(
     val saveTask: () -> Unit = {
         val finalTitle = parsed.title.ifBlank { text.trim() }
         if (finalTitle.isNotBlank() && !closing) {
+            view.confirmHaptic()
             val capturedDescription = description
             val capturedCategory = category
             val capturedPriority = priority
@@ -226,7 +229,10 @@ internal fun TaskComposer(
             }
         }
     }
-    val deleteTask: () -> Unit = { closeSheet(onDelete) }
+    val deleteTask: () -> Unit = {
+        view.rejectHaptic()
+        closeSheet(onDelete)
+    }
 
     LaunchedEffect(task?.id, initialCategory) {
         sheetVisible = true
@@ -442,6 +448,7 @@ internal fun TaskComposer(
                                 text = { Text(label) },
                                 leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
                                 onClick = {
+                                    view.tickHaptic()
                                     selectedDueAt = LocalDateTime.of(date, LocalTime.MIDNIGHT)
                                         .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                                     selectedHasDueTime = false
@@ -496,6 +503,7 @@ internal fun TaskComposer(
                                 text = { Text("Remove schedule") },
                                 leadingIcon = { Icon(Icons.Outlined.Close, contentDescription = null) },
                                 onClick = {
+                                    view.tickHaptic()
                                     text = displayTitle
                                     selectedDueAt = null
                                     selectedHasDueTime = false
@@ -529,6 +537,7 @@ internal fun TaskComposer(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text(project) },
                                 onClick = {
+                                    view.tickHaptic()
                                     category = project
                                     projectMenuExpanded = false
                                 },
@@ -569,6 +578,7 @@ internal fun TaskComposer(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text(option.name.lowercase().replaceFirstChar { it.uppercase() }) },
                                 onClick = {
+                                    view.tickHaptic()
                                     priority = option
                                     priorityMenuExpanded = false
                                 },
