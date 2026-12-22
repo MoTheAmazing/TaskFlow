@@ -80,17 +80,36 @@ internal fun ProjectsScreen(
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary)
-                        Text("Your projects will live here", fontWeight = FontWeight.SemiBold)
-                        Text("Create a project to give related tasks a home.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { showAddProject = true }) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Create project")
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Your projects will live here", fontWeight = FontWeight.SemiBold)
+                            Text("Create a project to give related tasks a home.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            TextButton(
+                                onClick = { showAddProject = true },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Create project")
+                            }
                         }
                     }
                 }
