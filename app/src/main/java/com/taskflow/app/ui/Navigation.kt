@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +90,7 @@ internal fun TaskflowNavigation(
 
 @Composable
 private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Unit) {
+    val view = LocalView.current
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -125,7 +127,10 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                     .fillMaxHeight()
                     .padding(horizontal = 6.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable { onSelect(destination) }
+                    .clickable {
+                        if (destination != selected) view.tickHaptic()
+                        onSelect(destination)
+                    }
                     .offset(y = (-1).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,

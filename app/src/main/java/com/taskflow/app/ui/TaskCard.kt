@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -173,8 +174,12 @@ internal fun TaskCard(
                             Text("Edit task", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
                         Spacer(Modifier.width(16.dp))
+                        val view = LocalView.current
                         TextButton(
-                            onClick = onDelete,
+                            onClick = {
+                                view.rejectHaptic()
+                                onDelete()
+                            },
                             contentPadding = PaddingValues(horizontal = 0.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                         ) {
@@ -192,6 +197,7 @@ internal fun TaskCard(
 @Composable
 private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
     val borderColor by animateColorAsState(
         if (checked) colors.primary else colors.outline,
         animationSpec = tween(190),
@@ -211,7 +217,10 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable {
+                if (checked) view.tickHaptic() else view.confirmHaptic()
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
