@@ -1,50 +1,31 @@
 name: Android Build
-
 on:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
+    branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Full release version to publish (e.g. v1.6). Leave blank for a normal build."
+        description: "Full release version (e.g. v1.6). Blank = normal build."
         required: false
         type: string
         default: ""
-
 permissions:
   contents: write
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Never cancel a full-release run (tag push or manual release dispatch);
-  # other runs on the same ref supersede each other as before.
   cancel-in-progress: ${{ github.ref_type != 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.release_version != '') }}
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      # Export the CI signing variables only when every secret is present.
-      # app/build.gradle.kts fails configuration if some but not all of the
-      # ANDROID_* signing variables are set, and secrets can be withheld or
-      # partial on pull_request events. When any secret is missing, export
-      # none of them so the release build falls back to debug signing.
+      - uses: gradle/actions/setup-gradle@v6
       - name: Set up CI signing keystore
         env:
           ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
@@ -52,10 +33,7 @@ jobs:
           ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
           ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_SIGNING_KEYSTORE_BASE64" ] \
-            && [ -n "$ANDROID_SIGNING_STORE_PASSWORD" ] \
-            && [ -n "$ANDROID_SIGNING_KEY_ALIAS" ] \
-            && [ -n "$ANDROID_SIGNING_KEY_PASSWORD" ]; then
+          if [ -n "$ANDROID_SIGNING_KEYSTORE_BASE64" ] && [ -n "$ANDROID_SIGNING_STORE_PASSWORD" ] && [ -n "$ANDROID_SIGNING_KEY_ALIAS" ] && [ -n "$ANDROID_SIGNING_KEY_PASSWORD" ]; then
             keystore_path="$RUNNER_TEMP/taskflow-ci-signing.jks"
             printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
             chmod 600 "$keystore_path"
@@ -67,33 +45,20 @@ jobs:
             } >> "$GITHUB_ENV"
             echo "CI signing configured."
           else
-            echo "::notice::CI signing secrets unavailable or incomplete; release APK will use debug signing."
+            echo "::notice::CI signing secrets unavailable; release APK will use debug signing."
           fi
-
       - name: Build debug and release APKs
         run: bash ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
-
-      - name: Upload debug APK
+      - uses: actions/upload-artifact@v4
         if: success()
-        uses: actions/upload-artifact@v4
         with:
           name: Android-Debug-APK
           path: app/build/outputs/apk/debug/*.apk
-
-      - name: Upload release APK
+      - uses: actions/upload-artifact@v4
         if: success()
-        uses: actions/upload-artifact@v4
         with:
           name: Android-Release-APK
           path: app/build/outputs/apk/release/*.apk
-
-      # Publish the APK as a direct download so it can be installed from a
-      # phone without unzipping an artifact. Every build gets its OWN new
-      # pre-release post (tag preview-<run number>-<short sha>) so preview
-      # history is kept, and the rolling "preview" pre-release is also
-      # updated so there is always one stable latest-preview download link.
-      # Always pre-releases. Skipped on full-release builds (tag pushes and
-      # manual release dispatches) so previews only track main/PR builds.
       - name: Publish preview pre-release
         if: success() && github.ref_type != 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.release_version != '')
         env:
@@ -101,35 +66,22 @@ jobs:
         run: |
           set -euo pipefail
           short_sha="${GITHUB_SHA::7}"
-          preview_tag="preview-${GITHUB_RUN_NUMBER}-${short_sha}"
-          preview_asset="TaskFlow-${preview_tag}.apk"
-          cp app/build/outputs/apk/release/*.apk "$preview_asset"
-          notes="Preview build #${GITHUB_RUN_NUMBER} from ${GITHUB_REF_NAME} (${GITHUB_SHA}), event: ${GITHUB_EVENT_NAME}. Pull-request builds are debug-signed and may not install over a CI-signed build. This is a pre-release, not a full release."
-          # New pre-release post for this build. The exists-branch only
-          # triggers on a re-run of the same workflow run.
-          if gh release view "$preview_tag" >/dev/null 2>&1; then
-            gh release upload "$preview_tag" "$preview_asset" --clobber
-            gh release edit "$preview_tag" --prerelease --title "TaskFlow preview #${GITHUB_RUN_NUMBER} (${short_sha})" --notes "$notes"
+          tag="preview-${GITHUB_RUN_NUMBER}-${short_sha}"
+          asset="TaskFlow-${tag}.apk"
+          cp app/build/outputs/apk/release/*.apk "$asset"
+          notes="Preview #${GITHUB_RUN_NUMBER} from ${GITHUB_REF_NAME} (${GITHUB_SHA}), event: ${GITHUB_EVENT_NAME}. PR builds are debug-signed and may not install over a CI-signed build."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber
+            gh release edit "$tag" --prerelease --title "TaskFlow preview #${GITHUB_RUN_NUMBER} (${short_sha})" --notes "$notes"
           else
-            gh release create "$preview_tag" "$preview_asset" --prerelease --target "$GITHUB_SHA" --title "TaskFlow preview #${GITHUB_RUN_NUMBER} (${short_sha})" --notes "$notes"
+            gh release create "$tag" "$asset" --prerelease --target "$GITHUB_SHA" --title "TaskFlow preview #${GITHUB_RUN_NUMBER} (${short_sha})" --notes "$notes"
           fi
-          echo "Published new preview pre-release ${preview_tag} with asset ${preview_asset}."
-          # Rolling latest-preview post, so the stable download link
-          # releases/download/preview/TaskFlow-preview.apk always works.
           cp app/build/outputs/apk/release/*.apk TaskFlow-preview.apk
           if ! gh release view preview >/dev/null 2>&1; then
             gh release create preview --prerelease --title "TaskFlow preview (latest)" --notes "Rolling preview build."
           fi
           gh release upload preview TaskFlow-preview.apk --clobber
-          gh release edit preview --prerelease --title "TaskFlow preview (latest)" --notes "Latest preview build from ${GITHUB_REF_NAME} (${GITHUB_SHA}), event: ${GITHUB_EVENT_NAME}. Every build also gets its own pre-release post tagged preview-<run number>-<short sha>. Pull-request builds are debug-signed and may not install over a CI-signed build. This is a pre-release, not a full release."
-
-      # Publish a full (non-prerelease) GitHub release with the CI-signed
-      # release APK attached. Runs only on v* tag pushes, or when the
-      # workflow is dispatched manually with a release_version input
-      # (in which case gh creates the tag at the dispatched commit).
-      # Every full build gets its OWN new release post: if a release for
-      # that version already exists, fail instead of overwriting it, so a
-      # new post always means a new version number.
+          gh release edit preview --prerelease --title "TaskFlow preview (latest)" --notes "Latest preview from ${GITHUB_REF_NAME} (${GITHUB_SHA}). Each build also gets its own preview-<run>-<sha> post. PR builds are debug-signed."
       - name: Publish full release
         if: success() && (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_version != ''))
         env:
@@ -137,19 +89,21 @@ jobs:
           RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            VERSION="$GITHUB_REF_NAME"
-          else
-            VERSION="$RELEASE_VERSION_INPUT"
-          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then VERSION="$GITHUB_REF_NAME"; else VERSION="$RELEASE_VERSION_INPUT"; fi
           if ! printf '%s' "$VERSION" | grep -Eq '^v[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$'; then
             echo "::error::Release version '$VERSION' must look like v1.6"
             exit 1
           fi
           apk_files=(app/build/outputs/apk/release/*.apk)
-          if [ "${#apk_files[@]}" -ne 1 ] || [ ! -f "${apk_files[0]}" ]; then
+          if [ "${#apk_files[@]}" -ne 1 ]; then
             echo "::error::Expected exactly one release APK, found: ${apk_files[*]}"
             exit 1
           fi
           asset="TaskFlow-${VERSION}.apk"
-          cp "
+          cp "${apk_files[0]}" "$asset"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "::error::Release ${VERSION} already exists. Use a new version number so this build gets its own new release post."
+            exit 1
+          fi
+          gh release create "$VERSION" "$asset" --target "$GITHUB_SHA" --title "TaskFlow ${VERSION}" --notes "TaskFlow ${VERSION}. CI-signed release build from commit ${GITHUB_SHA}. Download ${asset} below; it installs over previous CI-signed builds."
+          echo "Published full release ${VERSION} with asset ${asset}."
