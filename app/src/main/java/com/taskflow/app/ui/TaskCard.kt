@@ -140,16 +140,36 @@ internal fun TaskCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 task.dueAt?.let { due ->
-                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    Text(
-                        formatDue(due, task.hasDueTime),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Normal,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 130.dp),
+                    val overdue = isOverdue(due, task.hasDueTime, task.isCompleted)
+                    val dueColor by animateColorAsState(
+                        if (overdue) colors.error else colors.onSurfaceVariant,
+                        animationSpec = tween(200),
+                        label = "dueColor",
                     )
+                    val dueBackground by animateColorAsState(
+                        if (overdue) colors.errorContainer.copy(alpha = 0.55f) else Color.Transparent,
+                        animationSpec = tween(200),
+                        label = "dueBackground",
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .background(dueBackground)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = dueColor, modifier = Modifier.size(14.dp))
+                        Text(
+                            formatDue(due, task.hasDueTime),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal,
+                            color = dueColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 130.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 if (task.priority != Priority.NONE) {
@@ -305,7 +325,13 @@ internal fun UpcomingPreview(
             Spacer(Modifier.width(8.dp))
             Text(task.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
-            Text(task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
+            val overdue = task.dueAt?.let { isOverdue(it, task.hasDueTime, task.isCompleted) } == true
+            Text(
+                task.dueAt?.let { formatDue(it, task.hasDueTime) } ?: "",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (overdue) colors.error else colors.onSurfaceVariant,
+            )
         }
     }
 }

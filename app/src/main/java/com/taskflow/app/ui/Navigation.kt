@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,7 +70,7 @@ internal fun TaskflowNavigation(
                 shadowElevation = 12.dp,
                 border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.25f)),
             ) {
-                NavigationItems(selected, onSelect)
+                NavigationItems(selected, floating, onSelect)
             }
         } else {
             Surface(
@@ -82,14 +81,14 @@ internal fun TaskflowNavigation(
                 shape = RoundedCornerShape(0.dp),
                 shadowElevation = 0.dp,
             ) {
-                NavigationItems(selected, onSelect)
+                NavigationItems(selected, floating, onSelect)
             }
         }
     }
 }
 
 @Composable
-private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Unit) {
+private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: (Destination) -> Unit) {
     val view = LocalView.current
     val colors = MaterialTheme.colorScheme
     Row(
@@ -121,26 +120,31 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                 Destination.COMPLETED -> Icons.Outlined.CheckCircle
                 Destination.SETTINGS -> Icons.Outlined.Settings
             }
+            // Optical alignment by measurement, not centring + nudges:
+            // pill 32dp (22dp icon, 5dp inset) + 3dp spacer + 12sp label line
+            // box = 47dp content. Top padding places it so the gap above the
+            // icon equals the gap under the label glyphs:
+            // floating (68dp): top 8 -> icon top 13dp, glyph bottom gap ~14dp
+            // standard (64dp): top 6 -> icon top 11dp, glyph bottom gap ~12dp
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .padding(start = 6.dp, end = 6.dp, top = if (floating) 8.dp else 6.dp, bottom = 6.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .clickable {
                         if (destination != selected) view.tickHaptic()
                         onSelect(destination)
-                    }
-                    .offset(y = (-1).dp),
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.Top,
             ) {
                 Box(
                     modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(pillColor)
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -150,11 +154,12 @@ private fun NavigationItems(selected: Destination, onSelect: (Destination) -> Un
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     destination.label,
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = contentTint,
                 )
