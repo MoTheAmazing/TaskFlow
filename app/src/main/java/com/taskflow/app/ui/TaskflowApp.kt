@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1927,7 +1928,7 @@ private fun ComposerChip(
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+        targetValue = if (selected) colors.primaryContainer else colors.surfaceVariant.copy(alpha = 0.55f),
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "composerChipContainer",
     )
@@ -1936,77 +1937,66 @@ private fun ComposerChip(
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "composerChipContent",
     )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.primary.copy(alpha = 0.5f) else colors.outline.copy(alpha = 0.5f),
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "composerChipBorder",
+    )
     Surface(
         onClick = onClick,
-        color = Color.Transparent,
+        color = containerColor,
         contentColor = contentColor,
         shape = CircleShape,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .width(width)
-            .height(44.dp)
-            .border(
-                1.dp,
-                if (selected) colors.primary else colors.outline.copy(alpha = 0.7f),
-                CircleShape,
-            ),
+            .height(44.dp),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Fill is its own layer, inset exactly 3dp on every side, so the
-            // gap between fill and border is uniform top/bottom/sides and
-            // cannot be influenced by the content row's measurement.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(3.dp)
-                    .clip(CircleShape)
-                    .background(containerColor),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (dotColor != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                } else if (icon != null) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = if (selected) colors.onPrimaryContainer else colors.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                AnimatedContent(
-                    modifier = Modifier.weight(1f).height(20.dp),
-                    contentAlignment = Alignment.CenterStart,
-                    targetState = label,
-                    transitionSpec = {
-                        (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
-                            .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
-                    },
-                    label = "composerChipLabel",
-                ) { visibleLabel ->
-                    Text(
-                        visibleLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+            } else if (icon != null) {
                 Icon(
-                    Icons.Outlined.KeyboardArrowDown,
+                    icon,
                     contentDescription = null,
-                    tint = colors.onSurfaceVariant,
+                    tint = if (selected) colors.onPrimaryContainer else colors.primary,
                     modifier = Modifier.size(16.dp),
                 )
             }
+            AnimatedContent(
+                modifier = Modifier.weight(1f).height(20.dp),
+                contentAlignment = Alignment.CenterStart,
+                targetState = label,
+                transitionSpec = {
+                    (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
+                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
+                },
+                label = "composerChipLabel",
+            ) { visibleLabel ->
+                Text(
+                    visibleLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
