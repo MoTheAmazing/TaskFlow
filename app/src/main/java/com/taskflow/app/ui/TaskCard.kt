@@ -95,19 +95,19 @@ internal fun TaskCard(
         Column(
             modifier = Modifier.padding(
                 start = if (compact) 12.dp else 16.dp,
-                top = if (compact) 10.dp else 14.dp,
+                top = if (compact) 8.dp else 10.dp,
                 end = if (compact) 8.dp else 12.dp,
-                bottom = if (compact) 10.dp else 12.dp,
+                bottom = if (compact) 8.dp else 10.dp,
             ),
         ) {
-            Row(verticalAlignment = Alignment.Top) {
-                Box(modifier = Modifier.padding(top = 2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
                     CompletionButton(checked = task.isCompleted, onClick = onComplete)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     task.title,
-                    modifier = Modifier.weight(1f).padding(top = if (compact) 8.dp else 10.dp),
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = titleColor,
@@ -115,14 +115,14 @@ internal fun TaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onClick, modifier = Modifier.size(if (compact) 36.dp else 40.dp)) {
+                IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Outlined.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 48.dp, top = if (compact) 4.dp else 8.dp),
+                    .padding(start = 44.dp, top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -181,7 +181,7 @@ internal fun TaskCard(
                 enter = fadeIn(tween(130)) + expandVertically(tween(200)),
                 exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
             ) {
-                Column(modifier = Modifier.padding(start = 48.dp, top = 12.dp)) {
+                Column(modifier = Modifier.padding(start = 44.dp, top = 12.dp)) {
                     HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                     Text(
                         task.description,
@@ -235,7 +235,7 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
     )
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .clickable {
                 if (checked) view.tickHaptic() else view.confirmHaptic()
