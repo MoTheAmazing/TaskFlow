@@ -675,19 +675,39 @@ private fun NavigationChoice(
             Box(
                 modifier = Modifier
                     .size(width = 58.dp, height = 42.dp)
-                    .background(colors.surfaceVariant, MaterialTheme.shapes.small),
+                    .clip(MaterialTheme.shapes.small)
+                    .background(colors.surfaceVariant),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(if (floating) 0.72f else 1f)
-                        .padding(bottom = 4.dp)
-                        .height(8.dp)
+                        .fillMaxWidth(if (floating) 0.78f else 1f)
+                        .padding(bottom = if (floating) 5.dp else 0.dp)
+                        .height(14.dp)
                         .background(
                             colors.primary.copy(alpha = 0.85f),
-                            RoundedCornerShape(if (floating) 8.dp else 0.dp),
+                            if (floating) {
+                                CircleShape
+                            } else {
+                                RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+                            },
                         ),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .background(colors.onPrimary.copy(alpha = 0.9f), CircleShape),
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
