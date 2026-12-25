@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_today_label">Today</string>
+    <string name="widget_today_description">View today\'s incomplete and overdue tasks at a glance.</string>
+</resources>
