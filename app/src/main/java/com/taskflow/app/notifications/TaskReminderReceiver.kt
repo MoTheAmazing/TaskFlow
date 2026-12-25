@@ -16,10 +16,12 @@ import com.taskflow.app.MainActivity
 import com.taskflow.app.R
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.data.TaskDatabase
+import com.taskflow.app.core.preferences.ThemePreferences
 import com.taskflow.app.widget.TodayWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -31,7 +33,19 @@ class TaskReminderReceiver : BroadcastReceiver() {
             return
         }
 
-        val title = intent.getStringExtra(EXTRA_TITLE) ?: return
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                if (!ThemePreferences(context).taskRemindersEnabled.first()) return@launch
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: return@launch
+                showReminder(context, taskId, title)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private fun showReminder(context: Context, taskId: String, title: String) {
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notificationManager.createNotificationChannel(
@@ -100,9 +114,11 @@ class TaskReminderReceiver : BroadcastReceiver() {
 class TaskReminderScheduler(context: Context) {
     private val appContext = context.applicationContext
     private val alarmManager = appContext.getSystemService(AlarmManager::class.java)
+    private val themePreferences = ThemePreferences(appContext)
 
-    fun schedule(task: Task) {
+    suspend fun schedule(task: Task) {
         cancel(task.id)
+        if (!themePreferences.taskRemindersEnabled.first()) return
         val dueAt = task.dueAt ?: return
         val reminderAt = if (task.hasDueTime) dueAt else dueAt + DATE_ONLY_REMINDER_HOUR_MILLIS
         val now = System.currentTimeMillis()

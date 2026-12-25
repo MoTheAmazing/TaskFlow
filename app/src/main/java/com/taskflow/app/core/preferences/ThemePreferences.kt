@@ -23,6 +23,7 @@ class ThemePreferences(context: Context) {
     private val colorThemeKey = stringPreferencesKey("color_theme")
     private val floatingNavigationKey = booleanPreferencesKey("floating_navigation")
     private val dailyBriefEnabledKey = booleanPreferencesKey("daily_brief_enabled")
+    private val taskRemindersEnabledKey = booleanPreferencesKey("task_reminders_enabled")
     private val projectsKey = stringSetPreferencesKey("projects")
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
 
@@ -39,6 +40,9 @@ class ThemePreferences(context: Context) {
     }
     val dailyBriefEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[dailyBriefEnabledKey] ?: false
+    }
+    val taskRemindersEnabled: Flow<Boolean> = store.data.map { preferences ->
+        preferences[taskRemindersEnabledKey] ?: true
     }
     val projects: Flow<List<String>> = store.data.map { preferences ->
         (DEFAULT_PROJECTS + preferences[projectsKey].orEmpty())
@@ -61,6 +65,10 @@ class ThemePreferences(context: Context) {
 
     suspend fun setDailyBriefEnabled(enabled: Boolean) {
         store.edit { it[dailyBriefEnabledKey] = enabled }
+    }
+
+    suspend fun setTaskRemindersEnabled(enabled: Boolean) {
+        store.edit { it[taskRemindersEnabledKey] = enabled }
     }
 
     suspend fun addProject(name: String) {

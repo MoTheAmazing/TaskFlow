@@ -79,6 +79,11 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         false,
     )
+    val taskRemindersEnabled = themePreferences.taskRemindersEnabled.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        true,
+    )
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -157,6 +162,25 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             themePreferences.setDailyBriefEnabled(enabled)
             if (enabled) dailyBriefScheduler.schedule() else dailyBriefScheduler.cancel()
+        }
+    }
+
+    fun setTaskRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setTaskRemindersEnabled(enabled)
+            val allTasks = database.taskDao().getAll()
+            if (enabled) {
+                val now = System.currentTimeMillis()
+                allTasks.forEach { task ->
+                    if (!task.isCompleted && (task.dueAt ?: 0L) > now) {
+                        reminderScheduler.schedule(task)
+                    } else {
+                        reminderScheduler.cancel(task.id)
+                    }
+                }
+            } else {
+                allTasks.forEach { reminderScheduler.cancel(it.id) }
+            }
         }
     }
 
