@@ -19,6 +19,7 @@ import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.data.TaskDatabase
 import com.taskflow.app.core.data.TaskRepository
 import com.taskflow.app.core.preferences.ColorTheme
+import com.taskflow.app.core.preferences.ReminderLead
 import com.taskflow.app.core.preferences.ThemePreferences
 import com.taskflow.app.notifications.DailyBriefScheduler
 import com.taskflow.app.notifications.TaskReminderScheduler
@@ -80,6 +81,26 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         false,
     )
     val taskRemindersEnabled = themePreferences.taskRemindersEnabled.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        true,
+    )
+    val reminderLead = themePreferences.reminderLead.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        ReminderLead.THIRTY_MINUTES,
+    )
+    val briefMorningMinutes = themePreferences.briefMorningMinutes.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        ThemePreferences.DEFAULT_BRIEF_MORNING_MINUTES,
+    )
+    val briefAfternoonMinutes = themePreferences.briefAfternoonMinutes.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        ThemePreferences.DEFAULT_BRIEF_AFTERNOON_MINUTES,
+    )
+    val hapticsEnabled = themePreferences.hapticsEnabled.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         true,
@@ -182,6 +203,37 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 allTasks.forEach { reminderScheduler.cancel(it.id) }
             }
         }
+    }
+
+    fun setReminderLead(lead: ReminderLead) {
+        viewModelScope.launch {
+            themePreferences.setReminderLead(lead)
+            // Reschedule so existing tasks pick up the new lead time.
+            val now = System.currentTimeMillis()
+            database.taskDao().getAll().forEach { task ->
+                if (!task.isCompleted && (task.dueAt ?: 0L) > now) {
+                    reminderScheduler.schedule(task)
+                }
+            }
+        }
+    }
+
+    fun setBriefMorningMinutes(minutes: Int) {
+        viewModelScope.launch {
+            themePreferences.setBriefMorningMinutes(minutes)
+            if (themePreferences.dailyBriefEnabled.first()) dailyBriefScheduler.schedule()
+        }
+    }
+
+    fun setBriefAfternoonMinutes(minutes: Int) {
+        viewModelScope.launch {
+            themePreferences.setBriefAfternoonMinutes(minutes)
+            if (themePreferences.dailyBriefEnabled.first()) dailyBriefScheduler.schedule()
+        }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setHapticsEnabled(enabled) }
     }
 
     fun addProject(name: String) {

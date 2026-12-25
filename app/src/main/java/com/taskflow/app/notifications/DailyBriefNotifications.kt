@@ -29,65 +29,85 @@ import java.util.Calendar
 class DailyBriefScheduler(context: Context) {
     private val appContext = context.applicationContext
     private val alarmManager = appContext.getSystemService(AlarmManager::class.java)
+    private val themePreferences = ThemePreferences(appContext)
 
-    fun schedule() {
-        BRIEF_HOURS.forEach { hour ->
-            cancel(hour)
-            scheduleNext(hour)
-        }
+    suspend fun schedule() {
+        cancel()
+        scheduleNext(SLOT_MORNING, themePreferences.briefMorningMinutes.first())
+        scheduleNext(SLOT_AFTERNOON, themePreferences.briefAfternoonMinutes.first())
     }
 
     fun cancel() {
-        BRIEF_HOURS.forEach(::cancel)
+        cancelSlot(SLOT_MORNING)
+        cancelSlot(SLOT_AFTERNOON)
+        // Alarms from before brief times were configurable used the hour as
+        // both request code and data URI; clear those too.
+        LEGACY_BRIEF_HOURS.forEach(::cancelLegacy)
     }
 
-    fun scheduleNext(hour: Int) {
+    fun scheduleNext(slot: Int, minutesAfterMidnight: Int) {
         val triggerAt = Calendar.getInstance().run {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.HOUR_OF_DAY, minutesAfterMidnight / 60)
+            set(Calendar.MINUTE, minutesAfterMidnight % 60)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
             timeInMillis
         }
-        val intent = briefIntent(hour)
         val pendingIntent = PendingIntent.getBroadcast(
             appContext,
-            hour,
-            intent,
+            REQUEST_CODE_BASE + slot,
+            briefIntent(slot),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
     }
 
-    private fun cancel(hour: Int) {
+    private fun cancelSlot(slot: Int) {
         val pendingIntent = PendingIntent.getBroadcast(
             appContext,
-            hour,
-            briefIntent(hour),
+            REQUEST_CODE_BASE + slot,
+            briefIntent(slot),
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
         ) ?: return
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
     }
 
-    private fun briefIntent(hour: Int): Intent =
-        Intent(appContext, DailyBriefReceiver::class.java)
+    private fun cancelLegacy(hour: Int) {
+        val intent = Intent(appContext, DailyBriefReceiver::class.java)
             .setAction(ACTION_DAILY_BRIEF)
             .setData(Uri.parse("taskflow://daily-brief/$hour"))
-            .putExtra(EXTRA_HOUR, hour)
+        val pendingIntent = PendingIntent.getBroadcast(
+            appContext,
+            hour,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        alarmManager.cancel(pendingIntent)
+        pendingIntent.cancel()
+    }
 
-    private companion object {
+    private fun briefIntent(slot: Int): Intent =
+        Intent(appContext, DailyBriefReceiver::class.java)
+            .setAction(ACTION_DAILY_BRIEF)
+            .setData(Uri.parse("taskflow://daily-brief/slot/$slot"))
+            .putExtra(EXTRA_SLOT, slot)
+
+    companion object {
+        const val SLOT_MORNING = 0
+        const val SLOT_AFTERNOON = 1
         const val ACTION_DAILY_BRIEF = "com.taskflow.app.notifications.DAILY_BRIEF"
-        const val EXTRA_HOUR = "brief_hour"
-        val BRIEF_HOURS = listOf(7, 16)
+        const val EXTRA_SLOT = "brief_slot"
+        private const val REQUEST_CODE_BASE = 20_000
+        private val LEGACY_BRIEF_HOURS = listOf(7, 16)
     }
 }
 
 class DailyBriefReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val hour = intent.getIntExtra(EXTRA_HOUR, -1)
-        if (hour !in BRIEF_HOURS) return
+        val slot = intent.getIntExtra(EXTRA_SLOT, -1)
+        if (slot != DailyBriefScheduler.SLOT_MORNING && slot != DailyBriefScheduler.SLOT_AFTERNOON) return
 
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -99,15 +119,21 @@ class DailyBriefReceiver : BroadcastReceiver() {
                 } finally {
                     database.close()
                 }
-                showBrief(context, hour, tasks)
-                DailyBriefScheduler(context).scheduleNext(hour)
+                showBrief(context, slot, tasks)
+                val preferences = ThemePreferences(context)
+                val minutes = if (slot == DailyBriefScheduler.SLOT_MORNING) {
+                    preferences.briefMorningMinutes.first()
+                } else {
+                    preferences.briefAfternoonMinutes.first()
+                }
+                DailyBriefScheduler(context).scheduleNext(slot, minutes)
             } finally {
                 pendingResult.finish()
             }
         }
     }
 
-    private fun showBrief(context: Context, hour: Int, tasks: List<Task>) {
+    private fun showBrief(context: Context, slot: Int, tasks: List<Task>) {
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notificationManager.createNotificationChannel(
@@ -134,7 +160,7 @@ class DailyBriefReceiver : BroadcastReceiver() {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (hour == 7) "Good morning" else "Your afternoon brief")
+            .setContentTitle(if (slot == DailyBriefScheduler.SLOT_MORNING) "Good morning" else "Your afternoon brief")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(details))
             .setContentIntent(openApp)
@@ -142,7 +168,7 @@ class DailyBriefReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_BASE + hour, notification)
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_BASE + slot, notification)
         } catch (_: SecurityException) {
             // The user can revoke notification access after daily briefs are enabled.
         }
@@ -160,10 +186,8 @@ class DailyBriefReceiver : BroadcastReceiver() {
 
     private companion object {
         const val CHANNEL_ID = "daily_task_briefs"
-        const val EXTRA_HOUR = "brief_hour"
+        const val EXTRA_SLOT = "brief_slot"
         const val NOTIFICATION_ID_BASE = 10_000
-        const val ACTION_DAILY_BRIEF = "com.taskflow.app.notifications.DAILY_BRIEF"
-        val BRIEF_HOURS = setOf(7, 16)
     }
 }
 
