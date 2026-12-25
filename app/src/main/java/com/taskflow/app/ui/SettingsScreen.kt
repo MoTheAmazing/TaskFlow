@@ -532,7 +532,12 @@ private fun NotificationsSettingsPage(
             }
         }
         item {
-            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = colors.outline.copy(alpha = 0.6f),
+            )
+        }
+        item {
             SettingsSectionHeader(
                 title = "DAILY BRIEFS",
                 subtitle = "Get a summary of what’s left, morning and afternoon.",
