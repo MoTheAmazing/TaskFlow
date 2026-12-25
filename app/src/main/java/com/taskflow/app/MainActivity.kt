@@ -23,6 +23,7 @@ import com.taskflow.app.core.preferences.ThemePreferences
 import com.taskflow.app.notifications.DailyBriefScheduler
 import com.taskflow.app.notifications.TaskReminderScheduler
 import com.taskflow.app.ui.TaskflowApp
+import com.taskflow.app.widget.TodayWidgetUpdater
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -113,6 +114,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             )
             repository.save(task)
             if (task.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(task)
+            TodayWidgetUpdater.refresh(getApplication())
         }
     }
 
@@ -121,6 +123,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             val updated = task.copy(isCompleted = isCompleted)
             repository.save(updated)
             if (updated.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(updated)
+            TodayWidgetUpdater.refresh(getApplication())
         }
     }
 
@@ -128,15 +131,22 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             reminderScheduler.cancel(task.id)
             repository.delete(task.id)
+            TodayWidgetUpdater.refresh(getApplication())
         }
     }
 
     fun setDarkTheme(enabled: Boolean) {
-        viewModelScope.launch { themePreferences.setDarkTheme(enabled) }
+        viewModelScope.launch {
+            themePreferences.setDarkTheme(enabled)
+            TodayWidgetUpdater.refresh(getApplication())
+        }
     }
 
     fun setColorTheme(theme: ColorTheme) {
-        viewModelScope.launch { themePreferences.setColorTheme(theme) }
+        viewModelScope.launch {
+            themePreferences.setColorTheme(theme)
+            TodayWidgetUpdater.refresh(getApplication())
+        }
     }
 
     fun setFloatingNavigation(enabled: Boolean) {
@@ -159,6 +169,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.moveTasksToProject(name, "Personal")
             themePreferences.removeProject(name)
+            TodayWidgetUpdater.refresh(getApplication())
         }
     }
 

@@ -197,17 +197,22 @@ private val TaskflowShapes = Shapes(
     extraLarge = RoundedCornerShape(26.dp),
 )
 
+internal fun taskflowColorScheme(
+    colorTheme: ColorTheme,
+    darkTheme: Boolean,
+) = when (colorTheme) {
+    ColorTheme.GREEN -> if (darkTheme) GreenDarkColors else GreenLightColors
+    ColorTheme.BLUE -> if (darkTheme) BlueDarkColors else BlueLightColors
+    ColorTheme.AMOLED_BLACK -> AmoledColors
+}
+
 @Composable
 fun TaskflowTheme(
     colorTheme: ColorTheme,
     darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val colors = when (colorTheme) {
-        ColorTheme.GREEN -> if (darkTheme) GreenDarkColors else GreenLightColors
-        ColorTheme.BLUE -> if (darkTheme) BlueDarkColors else BlueLightColors
-        ColorTheme.AMOLED_BLACK -> AmoledColors
-    }
+    val colors = taskflowColorScheme(colorTheme = colorTheme, darkTheme = darkTheme)
     MaterialTheme(
         colorScheme = colors,
         typography = TaskflowTypography,

@@ -16,6 +16,7 @@ import com.taskflow.app.MainActivity
 import com.taskflow.app.R
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.data.TaskDatabase
+import com.taskflow.app.widget.TodayWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,6 +82,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
                 }
                 TaskReminderScheduler(context).cancel(taskId)
                 NotificationManagerCompat.from(context).cancel(taskId.hashCode())
+                TodayWidgetUpdater.refresh(context)
             } finally {
                 pendingResult.finish()
             }
