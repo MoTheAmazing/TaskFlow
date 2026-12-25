@@ -371,6 +371,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         Destination.SETTINGS -> SettingsScreen(
                             colorTheme = colorTheme,
                             onColorThemeChange = viewModel::setColorTheme,
+                            darkTheme = darkTheme,
+                            onDarkThemeChange = viewModel::setDarkTheme,
                             floatingNavigation = floatingNavigation,
                             onFloatingNavigationChange = viewModel::setFloatingNavigation,
                             taskRemindersEnabled = taskRemindersEnabled,
