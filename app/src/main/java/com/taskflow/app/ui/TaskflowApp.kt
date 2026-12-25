@@ -83,6 +83,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
     val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
     val dailyBriefEnabled by viewModel.dailyBriefEnabled.collectAsState()
+    val reminderLead by viewModel.reminderLead.collectAsState()
+    val briefMorningMinutes by viewModel.briefMorningMinutes.collectAsState()
+    val briefAfternoonMinutes by viewModel.briefAfternoonMinutes.collectAsState()
+    val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
+    HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
     if (loadedAppearance == null) {
@@ -385,6 +390,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 viewModel.setDailyBriefEnabled(enabled)
                                 if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
                             },
+                            reminderLead = reminderLead,
+                            onReminderLeadChange = viewModel::setReminderLead,
+                            briefMorningMinutes = briefMorningMinutes,
+                            onBriefMorningMinutesChange = viewModel::setBriefMorningMinutes,
+                            briefAfternoonMinutes = briefAfternoonMinutes,
+                            onBriefAfternoonMinutesChange = viewModel::setBriefAfternoonMinutes,
+                            hapticsEnabled = hapticsEnabled,
+                            onHapticsEnabledChange = viewModel::setHapticsEnabled,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                         )
