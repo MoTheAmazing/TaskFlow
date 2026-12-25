@@ -1,14 +1,23 @@
 package com.taskflow.app.ui
 
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,23 +36,53 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.taskflow.app.R
 import com.taskflow.app.core.preferences.ColorTheme
+
+private enum class SettingsPage {
+    ROOT,
+    APPEARANCE,
+    NOTIFICATIONS,
+    BACKUP,
+    ABOUT,
+}
+
+private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 
 @Composable
 fun SettingsScreen(
@@ -54,6 +93,65 @@ fun SettingsScreen(
     dailyBriefEnabled: Boolean,
     onDailyBriefEnabledChange: (Boolean) -> Unit,
 ) {
+    var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
+    val view = LocalView.current
+
+    BackHandler(enabled = currentPage != SettingsPage.ROOT) {
+        currentPage = SettingsPage.ROOT
+    }
+
+    AnimatedContent(
+        targetState = currentPage,
+        transitionSpec = {
+            val openingSubPage = targetState != SettingsPage.ROOT
+            (
+                fadeIn(tween(240)) +
+                    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                        if (openingSubPage) it / 4 else -it / 4
+                    }
+                ).togetherWith(
+                fadeOut(tween(190)) +
+                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                        if (openingSubPage) -it / 4 else it / 4
+                    },
+            )
+        },
+        label = "settingsPage",
+        modifier = Modifier.fillMaxSize(),
+    ) { page ->
+        when (page) {
+            SettingsPage.ROOT -> SettingsRootPage(
+                onOpenPage = { target ->
+                    view.tickHaptic()
+                    currentPage = target
+                },
+            )
+            SettingsPage.APPEARANCE -> AppearanceSettingsPage(
+                colorTheme = colorTheme,
+                onColorThemeChange = onColorThemeChange,
+                floatingNavigation = floatingNavigation,
+                onFloatingNavigationChange = onFloatingNavigationChange,
+                onBack = { currentPage = SettingsPage.ROOT },
+            )
+            SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
+                dailyBriefEnabled = dailyBriefEnabled,
+                onDailyBriefEnabledChange = onDailyBriefEnabledChange,
+                onBack = { currentPage = SettingsPage.ROOT },
+            )
+            SettingsPage.BACKUP -> BackupSettingsPage(
+                onBack = { currentPage = SettingsPage.ROOT },
+            )
+            SettingsPage.ABOUT -> AboutSettingsPage(
+                onBack = { currentPage = SettingsPage.ROOT },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsRootPage(
+    onOpenPage: (SettingsPage) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -61,129 +159,421 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(bottom = 4.dp)) {
+            Column(modifier = Modifier.padding(bottom = 8.dp)) {
                 Text("Make it yours", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
         item {
-            Text(
-                "COLOUR THEME",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
+            SettingsRow(
+                icon = Icons.Outlined.Palette,
+                title = "Appearance",
+                subtitle = "Theme and navigation style",
+                onClick = { onOpenPage(SettingsPage.APPEARANCE) },
             )
         }
         item {
-            ThemeChoice(
-                title = "Forest",
-                subtitle = "The original calm green",
-                color = Color(0xFF476856),
-                selected = colorTheme == ColorTheme.GREEN,
-                onClick = { onColorThemeChange(ColorTheme.GREEN) },
+            SettingsRow(
+                icon = Icons.Outlined.Notifications,
+                title = "Notifications",
+                subtitle = "Daily briefs and reminders",
+                onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) },
             )
         }
         item {
-            ThemeChoice(
-                title = "Tide",
-                subtitle = "A quiet, cool blue",
-                color = Color(0xFF3E7189),
-                selected = colorTheme == ColorTheme.BLUE,
-                onClick = { onColorThemeChange(ColorTheme.BLUE) },
+            SettingsRow(
+                icon = Icons.Outlined.Backup,
+                title = "Backup & restore",
+                subtitle = "Export and import your tasks",
+                onClick = { onOpenPage(SettingsPage.BACKUP) },
             )
         }
         item {
-            ThemeChoice(
-                title = "AMOLED black",
-                subtitle = "True black surfaces, day or night",
-                color = Color.Black,
-                selected = colorTheme == ColorTheme.AMOLED_BLACK,
-                onClick = { onColorThemeChange(ColorTheme.AMOLED_BLACK) },
-                outlined = true,
+            SettingsRow(
+                icon = Icons.Outlined.Info,
+                title = "About",
+                subtitle = "Version and links",
+                onClick = { onOpenPage(SettingsPage.ABOUT) },
             )
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "DAILY BRIEFS",
+                    subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Normal,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSubPageHeader(
+    title: String,
+    onBack: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 10.dp, end = 22.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.Outlined.ArrowBack,
+                contentDescription = "Back",
+                tint = colors.onBackground,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = title,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.6).sp,
+            color = colors.onBackground,
+        )
+    }
+}
+
+@Composable
+private fun AppearanceSettingsPage(
+    colorTheme: ColorTheme,
+    onColorThemeChange: (ColorTheme) -> Unit,
+    floatingNavigation: Boolean,
+    onFloatingNavigationChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxSize()) {
+        SettingsSubPageHeader(title = "Appearance", onBack = onBack)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Text(
+                    "COLOUR THEME",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
                     color = colors.onSurfaceVariant,
-                )
-                Text(
-                    "Get a summary of what’s left at 7 am and 4 pm.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
-        }
-        item {
-            Card(
-                onClick = { onDailyBriefEnabledChange(!dailyBriefEnabled) },
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = colors.surface),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text("Daily task briefs", style = MaterialTheme.typography.titleSmall)
-                        Text("Two reminders each day", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = dailyBriefEnabled,
-                        onCheckedChange = onDailyBriefEnabledChange,
+            item {
+                ThemeChoice(
+                    title = "Forest",
+                    subtitle = "The original calm green",
+                    color = Color(0xFF476856),
+                    selected = colorTheme == ColorTheme.GREEN,
+                    onClick = { onColorThemeChange(ColorTheme.GREEN) },
+                )
+            }
+            item {
+                ThemeChoice(
+                    title = "Tide",
+                    subtitle = "A quiet, cool blue",
+                    color = Color(0xFF3E7189),
+                    selected = colorTheme == ColorTheme.BLUE,
+                    onClick = { onColorThemeChange(ColorTheme.BLUE) },
+                )
+            }
+            item {
+                ThemeChoice(
+                    title = "AMOLED black",
+                    subtitle = "True black surfaces, day or night",
+                    color = Color.Black,
+                    selected = colorTheme == ColorTheme.AMOLED_BLACK,
+                    onClick = { onColorThemeChange(ColorTheme.AMOLED_BLACK) },
+                    outlined = true,
+                )
+            }
+            item {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = colors.outline.copy(alpha = 0.6f),
+                )
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "BOTTOM TOOLBAR",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        "Choose the navigation style that feels right.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
                     )
                 }
             }
-        }
-        item {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = colors.outline.copy(alpha = 0.6f),
-            )
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "BOTTOM TOOLBAR",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    color = colors.onSurfaceVariant,
+            item {
+                NavigationChoice(
+                    title = "Full-width",
+                    subtitle = "Keep the current bottom bar",
+                    floating = false,
+                    selected = !floatingNavigation,
+                    onClick = { onFloatingNavigationChange(false) },
                 )
-                Text(
-                    "Choose the navigation style that feels right.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+            }
+            item {
+                NavigationChoice(
+                    title = "Floating",
+                    subtitle = "A compact toolbar above the edge",
+                    floating = true,
+                    selected = floatingNavigation,
+                    onClick = { onFloatingNavigationChange(true) },
                 )
             }
         }
-        item {
-            NavigationChoice(
-                title = "Full-width",
-                subtitle = "Keep the current bottom bar",
-                floating = false,
-                selected = !floatingNavigation,
-                onClick = { onFloatingNavigationChange(false) },
-            )
+    }
+}
+
+@Composable
+private fun NotificationsSettingsPage(
+    dailyBriefEnabled: Boolean,
+    onDailyBriefEnabledChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxSize()) {
+        SettingsSubPageHeader(title = "Notifications", onBack = onBack)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "DAILY BRIEFS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        "Get a summary of what’s left at 7 am and 4 pm.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            item {
+                Card(
+                    onClick = { onDailyBriefEnabledChange(!dailyBriefEnabled) },
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text("Daily task briefs", style = MaterialTheme.typography.titleSmall)
+                            Text("Two reminders each day", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = dailyBriefEnabled,
+                            onCheckedChange = onDailyBriefEnabledChange,
+                        )
+                    }
+                }
+            }
         }
-        item {
-            NavigationChoice(
-                title = "Floating",
-                subtitle = "A compact toolbar above the edge",
-                floating = true,
-                selected = floatingNavigation,
-                onClick = { onFloatingNavigationChange(true) },
+    }
+}
+
+@Composable
+private fun BackupSettingsPage(
+    onBack: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxSize()) {
+        SettingsSubPageHeader(title = "Backup & restore", onBack = onBack)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 32.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Backup,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Text(
+                    text = "Coming soon",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground,
+                )
+                Text(
+                    text = "Export and import for your tasks is on the way.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutSettingsPage(
+    onBack: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val view = LocalView.current
+    val versionName = remember(context) {
+        runCatching {
+            val pm = context.packageManager
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, 0)
+            }
+            packageInfo.versionName ?: "Unknown"
+        }.getOrDefault("Unknown")
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SettingsSubPageHeader(title = "About", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 22.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colorResource(R.color.ic_launcher_background)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = "Taskflow icon",
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Taskflow",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.6).sp,
+                color = colors.onBackground,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Version $versionName",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "A calm, native Android task app",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(32.dp))
+            SettingsRow(
+                icon = Icons.Outlined.Code,
+                title = "Source code",
+                subtitle = "github.com/MoTheAmazing/TaskFlow",
+                onClick = {
+                    view.tickHaptic()
+                    uriHandler.openUri(GITHUB_REPO_URL)
+                },
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "MIT licensed · Made by Muhammad Soliman",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 16.dp),
             )
         }
     }
