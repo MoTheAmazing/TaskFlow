@@ -42,16 +42,24 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taskflow.app.R
 import com.taskflow.app.core.preferences.ColorTheme
+import com.taskflow.app.core.preferences.ReminderLead
 
 enum class SettingsPage(val title: String) {
     ROOT("Settings"),
@@ -92,6 +101,14 @@ fun SettingsScreen(
     onTaskRemindersEnabledChange: (Boolean) -> Unit,
     dailyBriefEnabled: Boolean,
     onDailyBriefEnabledChange: (Boolean) -> Unit,
+    reminderLead: ReminderLead,
+    onReminderLeadChange: (ReminderLead) -> Unit,
+    briefMorningMinutes: Int,
+    onBriefMorningMinutesChange: (Int) -> Unit,
+    briefAfternoonMinutes: Int,
+    onBriefAfternoonMinutesChange: (Int) -> Unit,
+    hapticsEnabled: Boolean,
+    onHapticsEnabledChange: (Boolean) -> Unit,
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
 ) {
@@ -130,12 +147,20 @@ fun SettingsScreen(
                 onDarkThemeChange = onDarkThemeChange,
                 floatingNavigation = floatingNavigation,
                 onFloatingNavigationChange = onFloatingNavigationChange,
+                hapticsEnabled = hapticsEnabled,
+                onHapticsEnabledChange = onHapticsEnabledChange,
             )
             SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
                 taskRemindersEnabled = taskRemindersEnabled,
                 onTaskRemindersEnabledChange = onTaskRemindersEnabledChange,
                 dailyBriefEnabled = dailyBriefEnabled,
                 onDailyBriefEnabledChange = onDailyBriefEnabledChange,
+                reminderLead = reminderLead,
+                onReminderLeadChange = onReminderLeadChange,
+                briefMorningMinutes = briefMorningMinutes,
+                onBriefMorningMinutesChange = onBriefMorningMinutesChange,
+                briefAfternoonMinutes = briefAfternoonMinutes,
+                onBriefAfternoonMinutesChange = onBriefAfternoonMinutesChange,
             )
             SettingsPage.BACKUP -> BackupSettingsPage()
             SettingsPage.ABOUT -> AboutSettingsPage()
@@ -252,6 +277,8 @@ private fun AppearanceSettingsPage(
     onDarkThemeChange: (Boolean) -> Unit,
     floatingNavigation: Boolean,
     onFloatingNavigationChange: (Boolean) -> Unit,
+    hapticsEnabled: Boolean,
+    onHapticsEnabledChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
@@ -378,6 +405,65 @@ private fun AppearanceSettingsPage(
                 onClick = { onFloatingNavigationChange(true) },
             )
         }
+        item {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = colors.outline.copy(alpha = 0.6f),
+            )
+        }
+        item {
+            Text(
+                "FEEL",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Haptic feedback",
+                subtitle = "Small vibrations when you complete, save or delete",
+                checked = hapticsEnabled,
+                onCheckedChange = onHapticsEnabledChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToggleCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        onClick = { onCheckedChange(!checked) },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Normal,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
     }
 }
 
@@ -387,6 +473,12 @@ private fun NotificationsSettingsPage(
     onTaskRemindersEnabledChange: (Boolean) -> Unit,
     dailyBriefEnabled: Boolean,
     onDailyBriefEnabledChange: (Boolean) -> Unit,
+    reminderLead: ReminderLead,
+    onReminderLeadChange: (ReminderLead) -> Unit,
+    briefMorningMinutes: Int,
+    onBriefMorningMinutesChange: (Int) -> Unit,
+    briefAfternoonMinutes: Int,
+    onBriefAfternoonMinutesChange: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
@@ -432,6 +524,32 @@ private fun NotificationsSettingsPage(
             }
         }
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Remind me",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface.copy(alpha = if (taskRemindersEnabled) 1f else 0.45f),
+                )
+                ReminderLead.entries.chunked(2).forEach { rowLeads ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowLeads.forEach { lead ->
+                        LeadChoicePill(
+                            label = lead.label,
+                            selected = lead == reminderLead,
+                            enabled = taskRemindersEnabled,
+                            onClick = { onReminderLeadChange(lead) },
+                        )
+                    }
+                }
+                }
+                Text(
+                    "Plus an early heads-up two days before, for tasks due further out.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant.copy(alpha = if (taskRemindersEnabled) 1f else 0.55f),
+                )
+            }
+        }
+        item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "DAILY BRIEFS",
@@ -441,7 +559,7 @@ private fun NotificationsSettingsPage(
                     color = colors.onSurfaceVariant,
                 )
                 Text(
-                    "Get a summary of what’s left at 7 am and 4 pm.",
+                    "Get a summary of what’s left, morning and afternoon.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -473,7 +591,130 @@ private fun NotificationsSettingsPage(
                 }
             }
         }
+        item {
+            BriefTimeRow(
+                title = "Morning brief",
+                minutes = briefMorningMinutes,
+                enabled = dailyBriefEnabled,
+                onMinutesChange = onBriefMorningMinutesChange,
+            )
+        }
+        item {
+            BriefTimeRow(
+                title = "Afternoon brief",
+                minutes = briefAfternoonMinutes,
+                enabled = dailyBriefEnabled,
+                onMinutesChange = onBriefAfternoonMinutesChange,
+            )
+        }
     }
+}
+
+@Composable
+private fun LeadChoicePill(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            selected && enabled -> colors.primaryContainer
+            selected -> colors.primaryContainer.copy(alpha = 0.4f)
+            else -> colors.surface
+        },
+        animationSpec = tween(200),
+        label = "leadPillContainer",
+    )
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(
+                1.dp,
+                if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else 0.3f) else colors.outline.copy(alpha = 0.6f),
+                CircleShape,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BriefTimeRow(
+    title: String,
+    minutes: Int,
+    enabled: Boolean,
+    onMinutesChange: (Int) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var showPicker by remember { mutableStateOf(false) }
+    Card(
+        onClick = { if (enabled) showPicker = true },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                formatMinutesOfDay(minutes),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.primary.copy(alpha = if (enabled) 1f else 0.4f),
+            )
+        }
+    }
+    if (showPicker) {
+        val pickerState = rememberTimePickerState(
+            initialHour = minutes / 60,
+            initialMinute = minutes % 60,
+            is24Hour = false,
+        )
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text(title) },
+            text = { TimePicker(state = pickerState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onMinutesChange(pickerState.hour * 60 + pickerState.minute)
+                        showPicker = false
+                    },
+                ) { Text("Set") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+private fun formatMinutesOfDay(minutes: Int): String {
+    val hour24 = minutes / 60
+    val minute = minutes % 60
+    val suffix = if (hour24 < 12) "am" else "pm"
+    val hour12 = when (val h = hour24 % 12) {
+        0 -> 12
+        else -> h
+    }
+    return "%d:%02d %s".format(hour12, minute, suffix)
 }
 
 @Composable
