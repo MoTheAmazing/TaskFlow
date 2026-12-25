@@ -318,17 +318,22 @@ private fun AppearanceSettingsPage(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text("Dark mode", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Dark mode",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface.copy(alpha = if (amoled) 0.45f else 1f),
+                        )
                         Text(
                             if (amoled) "Always on with AMOLED black" else "Easier on the eyes at night",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Normal,
-                            color = colors.onSurfaceVariant,
+                            color = colors.onSurfaceVariant.copy(alpha = if (amoled) 0.55f else 1f),
                         )
                     }
                     Switch(
                         checked = darkTheme,
-                        onCheckedChange = if (amoled) null else onDarkThemeChange,
+                        onCheckedChange = onDarkThemeChange,
+                        enabled = !amoled,
                     )
                 }
             }
