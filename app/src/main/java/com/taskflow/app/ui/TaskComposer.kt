@@ -94,6 +94,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.window.PopupProperties
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.KeyboardActions
@@ -753,7 +754,10 @@ private fun ComposerChip(
             ) { visibleLabel ->
                 Text(
                     visibleLabel,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        lineHeight = 14.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
