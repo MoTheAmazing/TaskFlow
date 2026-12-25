@@ -89,6 +89,9 @@ enum class SettingsPage(val title: String) {
 private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
 
+/** Same gap under the top bar on every Settings page, root included. */
+private val SETTINGS_TOP_PADDING = 16.dp
+
 @Composable
 fun SettingsScreen(
     colorTheme: ColorTheme,
@@ -175,7 +178,7 @@ private fun SettingsRootPage(
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = 24.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -283,7 +286,7 @@ private fun AppearanceSettingsPage(
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = 16.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -483,7 +486,7 @@ private fun NotificationsSettingsPage(
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = 16.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SettingsSectionHeader("TASK REMINDERS") }
@@ -809,10 +812,9 @@ private fun AboutSettingsPage() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = SETTINGS_HORIZONTAL_GUTTER, vertical = 24.dp),
+            .padding(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(16.dp))
         Box(
             modifier = Modifier
                 .size(72.dp)
