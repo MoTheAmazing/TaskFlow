@@ -47,6 +47,7 @@ internal fun TopBar(
     darkTheme: Boolean,
     canToggleTheme: Boolean,
     settingsPage: Boolean,
+    settingsPageTitle: String = "Settings",
     projectPageTitle: String?,
     onThemeClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -56,24 +57,32 @@ internal fun TopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 22.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            .padding(end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedContent(
-            targetState = if (settingsPage) "Settings" else projectPageTitle,
+            targetState = if (settingsPage) settingsPageTitle else projectPageTitle,
             transitionSpec = {
                 (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { if (targetState != null) 8 else -8 })
                     .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(180)) { if (targetState != null) -5 else 5 })
             },
             label = "topBarTitle",
         ) { pageTitle ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (pageTitle != null) {
+            if (pageTitle != null) {
+                Row(
+                    modifier = Modifier.padding(start = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
                     }
                     Text(pageTitle, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
-                } else {
+                }
+            } else {
+                Row(
+                    modifier = Modifier.padding(start = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
