@@ -486,127 +486,151 @@ private fun NotificationsSettingsPage(
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = 16.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "TASK REMINDERS",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-        }
+        item { SettingsSectionHeader("TASK REMINDERS") }
         item {
             Card(
-                onClick = { onTaskRemindersEnabledChange(!taskRemindersEnabled) },
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = colors.surface),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text("Task reminders", style = MaterialTheme.typography.titleSmall)
-                        Text("Notify before a task is due", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
-                    }
-                    Switch(
+                Column {
+                    SettingsToggleRow(
+                        title = "Task reminders",
+                        subtitle = "Notify before a task is due",
                         checked = taskRemindersEnabled,
                         onCheckedChange = onTaskRemindersEnabledChange,
                     )
-                }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Remind me",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.onSurface.copy(alpha = if (taskRemindersEnabled) 1f else 0.45f),
-                )
-                ReminderLead.entries.chunked(2).forEach { rowLeads ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowLeads.forEach { lead ->
-                        LeadChoicePill(
-                            label = lead.label,
-                            selected = lead == reminderLead,
-                            enabled = taskRemindersEnabled,
-                            onClick = { onReminderLeadChange(lead) },
+                    SettingsCardDivider()
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "Remind me",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface.copy(alpha = if (taskRemindersEnabled) 1f else 0.45f),
+                        )
+                        ReminderLead.entries.chunked(2).forEach { rowLeads ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowLeads.forEach { lead ->
+                                    LeadChoicePill(
+                                        label = lead.label,
+                                        selected = lead == reminderLead,
+                                        enabled = taskRemindersEnabled,
+                                        onClick = { onReminderLeadChange(lead) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            "Plus an early heads-up two days before, for tasks due further out.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant.copy(alpha = if (taskRemindersEnabled) 1f else 0.55f),
                         )
                     }
                 }
-                }
-                Text(
-                    "Plus an early heads-up two days before, for tasks due further out.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant.copy(alpha = if (taskRemindersEnabled) 1f else 0.55f),
-                )
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "DAILY BRIEFS",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    color = colors.onSurfaceVariant,
-                )
-                Text(
-                    "Get a summary of what’s left, morning and afternoon.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
+            Spacer(Modifier.height(12.dp))
+            SettingsSectionHeader(
+                title = "DAILY BRIEFS",
+                subtitle = "Get a summary of what’s left, morning and afternoon.",
+            )
         }
         item {
             Card(
-                onClick = { onDailyBriefEnabledChange(!dailyBriefEnabled) },
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = colors.surface),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text("Daily task briefs", style = MaterialTheme.typography.titleSmall)
-                        Text("Two reminders each day", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
-                    }
-                    Switch(
+                Column {
+                    SettingsToggleRow(
+                        title = "Daily task briefs",
+                        subtitle = "Two reminders each day",
                         checked = dailyBriefEnabled,
                         onCheckedChange = onDailyBriefEnabledChange,
+                    )
+                    SettingsCardDivider()
+                    BriefTimeRow(
+                        title = "Morning brief",
+                        minutes = briefMorningMinutes,
+                        enabled = dailyBriefEnabled,
+                        onMinutesChange = onBriefMorningMinutesChange,
+                    )
+                    SettingsCardDivider()
+                    BriefTimeRow(
+                        title = "Afternoon brief",
+                        minutes = briefAfternoonMinutes,
+                        enabled = dailyBriefEnabled,
+                        onMinutesChange = onBriefAfternoonMinutesChange,
                     )
                 }
             }
         }
-        item {
-            BriefTimeRow(
-                title = "Morning brief",
-                minutes = briefMorningMinutes,
-                enabled = dailyBriefEnabled,
-                onMinutesChange = onBriefMorningMinutesChange,
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(title: String, subtitle: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            color = colors.onSurfaceVariant,
+        )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
             )
         }
-        item {
-            BriefTimeRow(
-                title = "Afternoon brief",
-                minutes = briefAfternoonMinutes,
-                enabled = dailyBriefEnabled,
-                onMinutesChange = onBriefAfternoonMinutesChange,
+    }
+}
+
+@Composable
+private fun SettingsCardDivider() {
+    val colors = MaterialTheme.colorScheme
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        color = colors.outline.copy(alpha = 0.35f),
+    )
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Normal,
+                color = colors.onSurfaceVariant,
             )
         }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -616,19 +640,21 @@ private fun LeadChoicePill(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
         targetValue = when {
             selected && enabled -> colors.primaryContainer
             selected -> colors.primaryContainer.copy(alpha = 0.4f)
-            else -> colors.surface
+            else -> colors.surfaceVariant.copy(alpha = 0.5f)
         },
         animationSpec = tween(200),
         label = "leadPillContainer",
     )
     Box(
-        modifier = Modifier
+        modifier = modifier
+            .height(40.dp)
             .clip(CircleShape)
             .background(containerColor)
             .border(
@@ -636,13 +662,14 @@ private fun LeadChoicePill(
                 if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else 0.3f) else colors.outline.copy(alpha = 0.6f),
                 CircleShape,
             )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
             color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+            maxLines = 1,
         )
     }
 }
@@ -657,29 +684,24 @@ private fun BriefTimeRow(
 ) {
     val colors = MaterialTheme.colorScheme
     var showPicker by remember { mutableStateOf(false) }
-    Card(
-        onClick = { if (enabled) showPicker = true },
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { showPicker = true }
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                formatMinutesOfDay(minutes),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.primary.copy(alpha = if (enabled) 1f else 0.4f),
-            )
-        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            formatMinutesOfDay(minutes),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.primary.copy(alpha = if (enabled) 1f else 0.4f),
+        )
     }
     if (showPicker) {
         val pickerState = rememberTimePickerState(
