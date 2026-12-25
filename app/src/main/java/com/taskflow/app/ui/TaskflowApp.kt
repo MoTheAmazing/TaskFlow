@@ -121,7 +121,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     message = "Task completed",
                     actionLabel = "Undo",
                     withDismissAction = true,
-                    duration = SnackbarDuration.Long,
+                    duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     viewModel.setCompleted(task, false)
