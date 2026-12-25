@@ -176,8 +176,17 @@ class NotificationRescheduleReceiver : BroadcastReceiver() {
                 try {
                     val tasks = database.taskDao().getAll()
                     val taskScheduler = TaskReminderScheduler(context)
-                    tasks.forEach { task ->
-                        if (task.isCompleted) taskScheduler.cancel(task.id) else taskScheduler.schedule(task)
+                    if (ThemePreferences(context).taskRemindersEnabled.first()) {
+                        val now = System.currentTimeMillis()
+                        tasks.forEach { task ->
+                            if (!task.isCompleted && (task.dueAt ?: 0L) > now) {
+                                taskScheduler.schedule(task)
+                            } else {
+                                taskScheduler.cancel(task.id)
+                            }
+                        }
+                    } else {
+                        tasks.forEach { task -> taskScheduler.cancel(task.id) }
                     }
                     if (ThemePreferences(context).dailyBriefEnabled.first()) {
                         DailyBriefScheduler(context).schedule()

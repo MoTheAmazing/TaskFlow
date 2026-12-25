@@ -86,6 +86,8 @@ fun SettingsScreen(
     onColorThemeChange: (ColorTheme) -> Unit,
     floatingNavigation: Boolean,
     onFloatingNavigationChange: (Boolean) -> Unit,
+    taskRemindersEnabled: Boolean,
+    onTaskRemindersEnabledChange: (Boolean) -> Unit,
     dailyBriefEnabled: Boolean,
     onDailyBriefEnabledChange: (Boolean) -> Unit,
     currentPage: SettingsPage = SettingsPage.ROOT,
@@ -126,6 +128,8 @@ fun SettingsScreen(
                 onFloatingNavigationChange = onFloatingNavigationChange,
             )
             SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
+                taskRemindersEnabled = taskRemindersEnabled,
+                onTaskRemindersEnabledChange = onTaskRemindersEnabledChange,
                 dailyBriefEnabled = dailyBriefEnabled,
                 onDailyBriefEnabledChange = onDailyBriefEnabledChange,
             )
@@ -340,6 +344,8 @@ private fun AppearanceSettingsPage(
 
 @Composable
 private fun NotificationsSettingsPage(
+    taskRemindersEnabled: Boolean,
+    onTaskRemindersEnabledChange: (Boolean) -> Unit,
     dailyBriefEnabled: Boolean,
     onDailyBriefEnabledChange: (Boolean) -> Unit,
 ) {
@@ -349,6 +355,48 @@ private fun NotificationsSettingsPage(
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = 16.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "TASK REMINDERS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    "Notify before a task is due.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            Card(
+                onClick = { onTaskRemindersEnabledChange(!taskRemindersEnabled) },
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text("Task reminders", style = MaterialTheme.typography.titleSmall)
+                        Text("Notify before a task is due", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = taskRemindersEnabled,
+                        onCheckedChange = onTaskRemindersEnabledChange,
+                    )
+                }
+            }
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(

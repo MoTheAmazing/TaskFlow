@@ -81,6 +81,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val tasks by viewModel.tasks.collectAsState()
     val appearance by viewModel.appearance.collectAsState()
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
+    val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
     val dailyBriefEnabled by viewModel.dailyBriefEnabled.collectAsState()
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
@@ -372,6 +373,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onColorThemeChange = viewModel::setColorTheme,
                             floatingNavigation = floatingNavigation,
                             onFloatingNavigationChange = viewModel::setFloatingNavigation,
+                            taskRemindersEnabled = taskRemindersEnabled,
+                            onTaskRemindersEnabledChange = { enabled ->
+                                viewModel.setTaskRemindersEnabled(enabled)
+                                if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                            },
                             dailyBriefEnabled = dailyBriefEnabled,
                             onDailyBriefEnabledChange = { enabled ->
                                 viewModel.setDailyBriefEnabled(enabled)
@@ -413,7 +419,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     },
                     onSave = { title, description, category, priority, dueAt, hasDueTime ->
                         viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
-                        if (dueAt != null) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                        if (dueAt != null && taskRemindersEnabled) {
+                            (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                        }
                         showComposer = false
                     },
                 )
