@@ -2,6 +2,7 @@ package com.taskflow.app.core.preferences
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -17,6 +18,14 @@ enum class ColorTheme {
     AMOLED_BLACK,
 }
 
+/** How long before a task is due the final reminder fires. */
+enum class ReminderLead(val minutes: Int, val label: String) {
+    AT_DUE(0, "At due time"),
+    THIRTY_MINUTES(30, "30 min before"),
+    ONE_HOUR(60, "1 hour before"),
+    ONE_DAY(24 * 60, "1 day before"),
+}
+
 class ThemePreferences(context: Context) {
     private val store = context.settingsStore
     private val darkThemeKey = booleanPreferencesKey("dark_theme")
@@ -24,6 +33,10 @@ class ThemePreferences(context: Context) {
     private val floatingNavigationKey = booleanPreferencesKey("floating_navigation")
     private val dailyBriefEnabledKey = booleanPreferencesKey("daily_brief_enabled")
     private val taskRemindersEnabledKey = booleanPreferencesKey("task_reminders_enabled")
+    private val reminderLeadKey = stringPreferencesKey("reminder_lead")
+    private val briefMorningMinutesKey = intPreferencesKey("brief_morning_minutes")
+    private val briefAfternoonMinutesKey = intPreferencesKey("brief_afternoon_minutes")
+    private val hapticsEnabledKey = booleanPreferencesKey("haptics_enabled")
     private val projectsKey = stringSetPreferencesKey("projects")
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
 
@@ -43,6 +56,20 @@ class ThemePreferences(context: Context) {
     }
     val taskRemindersEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[taskRemindersEnabledKey] ?: true
+    }
+    val reminderLead: Flow<ReminderLead> = store.data.map { preferences ->
+        ReminderLead.entries.firstOrNull { it.name == preferences[reminderLeadKey] }
+            ?: ReminderLead.THIRTY_MINUTES
+    }
+    /** Minutes after midnight; defaults keep the original 7 am / 4 pm briefs. */
+    val briefMorningMinutes: Flow<Int> = store.data.map { preferences ->
+        preferences[briefMorningMinutesKey] ?: DEFAULT_BRIEF_MORNING_MINUTES
+    }
+    val briefAfternoonMinutes: Flow<Int> = store.data.map { preferences ->
+        preferences[briefAfternoonMinutesKey] ?: DEFAULT_BRIEF_AFTERNOON_MINUTES
+    }
+    val hapticsEnabled: Flow<Boolean> = store.data.map { preferences ->
+        preferences[hapticsEnabledKey] ?: true
     }
     val projects: Flow<List<String>> = store.data.map { preferences ->
         (DEFAULT_PROJECTS + preferences[projectsKey].orEmpty())
@@ -71,6 +98,22 @@ class ThemePreferences(context: Context) {
         store.edit { it[taskRemindersEnabledKey] = enabled }
     }
 
+    suspend fun setReminderLead(lead: ReminderLead) {
+        store.edit { it[reminderLeadKey] = lead.name }
+    }
+
+    suspend fun setBriefMorningMinutes(minutes: Int) {
+        store.edit { it[briefMorningMinutesKey] = minutes.coerceIn(0, 23 * 60 + 59) }
+    }
+
+    suspend fun setBriefAfternoonMinutes(minutes: Int) {
+        store.edit { it[briefAfternoonMinutesKey] = minutes.coerceIn(0, 23 * 60 + 59) }
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        store.edit { it[hapticsEnabledKey] = enabled }
+    }
+
     suspend fun addProject(name: String) {
         val normalizedName = name.trim()
         if (normalizedName.isBlank()) return
@@ -93,7 +136,9 @@ class ThemePreferences(context: Context) {
         }
     }
 
-    private companion object {
-        val DEFAULT_PROJECTS = listOf("Personal", "Work", "Study", "Home")
+    companion object {
+        const val DEFAULT_BRIEF_MORNING_MINUTES = 7 * 60
+        const val DEFAULT_BRIEF_AFTERNOON_MINUTES = 16 * 60
+        private val DEFAULT_PROJECTS = listOf("Personal", "Work", "Study", "Home")
     }
 }
