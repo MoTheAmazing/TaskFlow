@@ -186,7 +186,7 @@ class NotificationRescheduleReceiver : BroadcastReceiver() {
                             }
                         }
                     } else {
-                        tasks.forEach { taskScheduler.cancel(task.id) }
+                        tasks.forEach { task -> taskScheduler.cancel(task.id) }
                     }
                     if (ThemePreferences(context).dailyBriefEnabled.first()) {
                         DailyBriefScheduler(context).schedule()
