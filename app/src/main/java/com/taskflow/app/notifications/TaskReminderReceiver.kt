@@ -125,7 +125,8 @@ class TaskReminderScheduler(context: Context) {
         val twoDayReminderAt = reminderAt.calendarDaysBefore(TWO_DAY_LEAD_DAYS)
         if (twoDayReminderAt > now) schedule(task, twoDayReminderAt, REMINDER_TWO_DAYS)
 
-        val finalReminderAt = reminderAt - REMINDER_LEAD_MILLIS
+        val leadMinutes = themePreferences.reminderLead.first().minutes
+        val finalReminderAt = reminderAt - leadMinutes * 60_000L
         if (finalReminderAt > now) schedule(task, finalReminderAt, REMINDER_BEFORE_DUE)
     }
 
@@ -186,7 +187,6 @@ class TaskReminderScheduler(context: Context) {
         const val REMINDER_TWO_DAYS = "two-days"
         const val REMINDER_BEFORE_DUE = "before-due"
         const val TWO_DAY_LEAD_DAYS = 2
-        const val REMINDER_LEAD_MILLIS = 30 * 60 * 1000L
         const val DATE_ONLY_REMINDER_HOUR_MILLIS = 9 * 60 * 60 * 1000L
     }
 }
