@@ -307,7 +307,11 @@ private fun AppearanceSettingsPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        // Fixed height: the Switch loses its 48dp touch target when
+                        // AMOLED makes it non-interactive, which used to shrink the
+                        // card and shift everything below it up.
+                        .height(72.dp)
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
