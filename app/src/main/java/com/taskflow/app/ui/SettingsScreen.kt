@@ -307,24 +307,33 @@ private fun AppearanceSettingsPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        // Fixed height: the Switch loses its 48dp touch target when
+                        // AMOLED makes it non-interactive, which used to shrink the
+                        // card and shift everything below it up.
+                        .height(72.dp)
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text("Dark mode", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Dark mode",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface.copy(alpha = if (amoled) 0.45f else 1f),
+                        )
                         Text(
                             if (amoled) "Always on with AMOLED black" else "Easier on the eyes at night",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Normal,
-                            color = colors.onSurfaceVariant,
+                            color = colors.onSurfaceVariant.copy(alpha = if (amoled) 0.55f else 1f),
                         )
                     }
                     Switch(
                         checked = darkTheme,
-                        onCheckedChange = if (amoled) null else onDarkThemeChange,
+                        onCheckedChange = onDarkThemeChange,
+                        enabled = !amoled,
                     )
                 }
             }
