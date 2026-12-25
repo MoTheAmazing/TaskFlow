@@ -97,6 +97,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         (loadedAppearance.darkTheme ?: isSystemInDarkTheme())
     var destination by remember { mutableStateOf(Destination.TODAY) }
     var previousDestination by remember { mutableStateOf(Destination.TODAY) }
+    var settingsPage by remember { mutableStateOf(SettingsPage.ROOT) }
     var selectedProject by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<Task?>(null) }
@@ -134,15 +135,26 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
     val openSettings = {
         previousDestination = destination.takeUnless { it == Destination.SETTINGS } ?: previousDestination
+        settingsPage = SettingsPage.ROOT
         destination = Destination.SETTINGS
     }
-    val closeSettings = { destination = previousDestination }
+    val closeSettings = {
+        settingsPage = SettingsPage.ROOT
+        destination = previousDestination
+    }
+    val settingsBack = {
+        if (settingsPage != SettingsPage.ROOT) {
+            settingsPage = SettingsPage.ROOT
+        } else {
+            closeSettings()
+        }
+    }
     val closeProject = {
         selectedProject = null
         destination = Destination.PROJECTS
     }
     BackHandler(enabled = destination == Destination.SETTINGS || destination == Destination.PROJECT_TASKS) {
-        if (destination == Destination.SETTINGS) closeSettings() else closeProject()
+        if (destination == Destination.SETTINGS) settingsBack() else closeProject()
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme) {
@@ -227,11 +239,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     darkTheme = darkTheme,
                     canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
                     settingsPage = destination == Destination.SETTINGS,
+                    settingsPageTitle = settingsPage.title,
                     projectPageTitle = "Projects".takeIf { destination == Destination.PROJECT_TASKS },
                     onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
                     onSettingsClick = openSettings,
                     onBackClick = {
-                        if (destination == Destination.SETTINGS) closeSettings() else closeProject()
+                        if (destination == Destination.SETTINGS) settingsBack() else closeProject()
                     },
                 )
                 AnimatedVisibility(
@@ -364,6 +377,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 viewModel.setDailyBriefEnabled(enabled)
                                 if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
                             },
+                            currentPage = settingsPage,
+                            onPageChange = { settingsPage = it },
                         )
                     }
                 }
