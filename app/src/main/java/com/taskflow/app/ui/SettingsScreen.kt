@@ -84,6 +84,8 @@ private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
 fun SettingsScreen(
     colorTheme: ColorTheme,
     onColorThemeChange: (ColorTheme) -> Unit,
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
     floatingNavigation: Boolean,
     onFloatingNavigationChange: (Boolean) -> Unit,
     taskRemindersEnabled: Boolean,
@@ -124,6 +126,8 @@ fun SettingsScreen(
             SettingsPage.APPEARANCE -> AppearanceSettingsPage(
                 colorTheme = colorTheme,
                 onColorThemeChange = onColorThemeChange,
+                darkTheme = darkTheme,
+                onDarkThemeChange = onDarkThemeChange,
                 floatingNavigation = floatingNavigation,
                 onFloatingNavigationChange = onFloatingNavigationChange,
             )
@@ -169,14 +173,6 @@ private fun SettingsRootPage(
                 title = "Notifications",
                 subtitle = "Daily briefs and reminders",
                 onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) },
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Backup,
-                title = "Backup & restore",
-                subtitle = "Export and import your tasks",
-                onClick = { onOpenPage(SettingsPage.BACKUP) },
             )
         }
         item {
@@ -252,6 +248,8 @@ private fun SettingsRow(
 private fun AppearanceSettingsPage(
     colorTheme: ColorTheme,
     onColorThemeChange: (ColorTheme) -> Unit,
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
     floatingNavigation: Boolean,
     onFloatingNavigationChange: (Boolean) -> Unit,
 ) {
@@ -298,6 +296,38 @@ private fun AppearanceSettingsPage(
                 onClick = { onColorThemeChange(ColorTheme.AMOLED_BLACK) },
                 outlined = true,
             )
+        }
+        item {
+            val amoled = colorTheme == ColorTheme.AMOLED_BLACK
+            Card(
+                onClick = { if (!amoled) onDarkThemeChange(!darkTheme) },
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text("Dark mode", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (amoled) "Always on with AMOLED black" else "Easier on the eyes at night",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Normal,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = darkTheme,
+                        onCheckedChange = if (amoled) null else onDarkThemeChange,
+                    )
+                }
+            }
         }
         item {
             HorizontalDivider(
@@ -362,11 +392,6 @@ private fun NotificationsSettingsPage(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
-                    color = colors.onSurfaceVariant,
-                )
-                Text(
-                    "Notify before a task is due.",
-                    style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
