@@ -464,8 +464,8 @@ private fun AppearanceSettingsPage(
         }
         item {
             ToggleCard(
-                title = "Original font",
-                subtitle = "Use your phone's system font instead of Google Sans",
+                title = "System font",
+                subtitle = "Use your phone's original system font instead of Google Sans",
                 checked = useSystemFont,
                 onCheckedChange = onUseSystemFontChange,
             )
