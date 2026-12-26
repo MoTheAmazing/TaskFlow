@@ -13,9 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,7 +45,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
@@ -62,10 +59,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -92,12 +89,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.R
+import com.taskflow.app.ui.theme.DisabledAlpha
+import com.taskflow.app.ui.theme.projectColors
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
 import com.taskflow.app.core.update.AppUpdate
@@ -114,12 +112,27 @@ enum class SettingsPage(val title: String) {
     ROOT("Settings"),
     APPEARANCE("Appearance"),
     NOTIFICATIONS("Notifications"),
-    BACKUP("Backup & restore"),
     ABOUT("About"),
 }
 
 private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
+
+/** Position of a row inside a segmented group (Sameer: 24dp outer corners,
+ * 4dp inner corners, 2dp gaps between surfaceBright rows, no dividers). */
+private enum class SegmentPosition { SINGLE, FIRST, MIDDLE, LAST }
+
+private fun segmentShape(position: SegmentPosition) = when (position) {
+    SegmentPosition.SINGLE -> RoundedCornerShape(24.dp)
+    SegmentPosition.FIRST -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+    SegmentPosition.MIDDLE -> RoundedCornerShape(4.dp)
+    SegmentPosition.LAST -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+}
+
+@Composable
+private fun SegmentedGroup(content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+}
 
 /**
  * Same gap under the top bar on every Settings page, root included:
@@ -161,13 +174,13 @@ fun SettingsScreen(
         transitionSpec = {
             val openingSubPage = targetState != SettingsPage.ROOT
             (
-                fadeIn(tween(240)) +
-                    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                fadeIn(Motion.fade(240)) +
+                    slideInHorizontally(Motion.standard()) {
                         if (openingSubPage) it / 4 else -it / 4
                     }
                 ).togetherWith(
-                fadeOut(tween(190)) +
-                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                fadeOut(Motion.fade(190)) +
+                    slideOutHorizontally(Motion.standard()) {
                         if (openingSubPage) -it / 4 else it / 4
                     },
             )
@@ -206,7 +219,6 @@ fun SettingsScreen(
                 briefAfternoonMinutes = briefAfternoonMinutes,
                 onBriefAfternoonMinutesChange = onBriefAfternoonMinutesChange,
             )
-            SettingsPage.BACKUP -> BackupSettingsPage()
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
     }
@@ -221,10 +233,10 @@ private fun SettingsRootPage(
         state = rememberSaveable("settings-list-1", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(bottom = 8.dp)) {
+            Column(modifier = Modifier.padding(bottom = 14.dp)) {
                 Text("Make it yours", style = MaterialTheme.typography.headlineSmall)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
@@ -234,7 +246,7 @@ private fun SettingsRootPage(
                 icon = Icons.Rounded.Palette,
                 title = "Appearance",
                 subtitle = "Theme and navigation style",
-                onClick = { onOpenPage(SettingsPage.APPEARANCE) },
+                onClick = { onOpenPage(SettingsPage.APPEARANCE) }, position = SegmentPosition.FIRST, pastelIcon = true,
             )
         }
         item {
@@ -242,7 +254,7 @@ private fun SettingsRootPage(
                 icon = Icons.Rounded.Notifications,
                 title = "Notifications",
                 subtitle = "Daily briefs and reminders",
-                onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) },
+                onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
             )
         }
         item {
@@ -250,7 +262,7 @@ private fun SettingsRootPage(
                 icon = Icons.Rounded.Info,
                 title = "About",
                 subtitle = "Version, updates and links",
-                onClick = { onOpenPage(SettingsPage.ABOUT) },
+                onClick = { onOpenPage(SettingsPage.ABOUT) }, position = SegmentPosition.LAST, pastelIcon = true,
             )
         }
     }
@@ -262,12 +274,15 @@ private fun SettingsRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    position: SegmentPosition = SegmentPosition.SINGLE,
+    pastelIcon: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val pastel = if (pastelIcon) projectColors(title, colors.background) else null
     Card(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        shape = segmentShape(position),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
     ) {
         Row(
             modifier = Modifier
@@ -278,14 +293,14 @@ private fun SettingsRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(colors.primaryContainer),
+                    .clip(CircleShape)
+                    .background(pastel?.container ?: colors.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = colors.primary,
+                    tint = pastel?.content ?: colors.primary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -332,25 +347,16 @@ private fun AppearanceSettingsPage(
         state = rememberSaveable("settings-list-2", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        item {
-            Text(
-                "COLOUR THEME",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
+        item { SettingsSectionHeader("Colour theme") }
         item {
             ThemeChoice(
                 title = "Forest",
                 subtitle = "The original calm green",
                 color = Color(0xFF476856),
                 selected = colorTheme == ColorTheme.GREEN,
-                onClick = { onColorThemeChange(ColorTheme.GREEN) },
+                onClick = { onColorThemeChange(ColorTheme.GREEN) }, position = SegmentPosition.FIRST,
             )
         }
         item {
@@ -359,7 +365,7 @@ private fun AppearanceSettingsPage(
                 subtitle = "A quiet, cool blue",
                 color = Color(0xFF3E7189),
                 selected = colorTheme == ColorTheme.BLUE,
-                onClick = { onColorThemeChange(ColorTheme.BLUE) },
+                onClick = { onColorThemeChange(ColorTheme.BLUE) }, position = SegmentPosition.MIDDLE,
             )
         }
         item {
@@ -369,15 +375,15 @@ private fun AppearanceSettingsPage(
                 color = Color.Black,
                 selected = colorTheme == ColorTheme.AMOLED_BLACK,
                 onClick = { onColorThemeChange(ColorTheme.AMOLED_BLACK) },
-                outlined = true,
+                outlined = true, position = SegmentPosition.MIDDLE,
             )
         }
         item {
             val amoled = colorTheme == ColorTheme.AMOLED_BLACK
             Card(
                 onClick = { if (!amoled) onDarkThemeChange(!darkTheme) },
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                shape = segmentShape(SegmentPosition.LAST),
+                colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
             ) {
                 Row(
                     modifier = Modifier
@@ -396,13 +402,13 @@ private fun AppearanceSettingsPage(
                         Text(
                             "Dark mode",
                             style = MaterialTheme.typography.titleSmall,
-                            color = colors.onSurface.copy(alpha = if (amoled) 0.45f else 1f),
+                            color = colors.onSurface.copy(alpha = if (amoled) DisabledAlpha.Content else 1f),
                         )
                         Text(
                             if (amoled) "Always on with AMOLED black" else "Easier on the eyes at night",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Normal,
-                            color = colors.onSurfaceVariant.copy(alpha = if (amoled) 0.55f else 1f),
+                            color = colors.onSurfaceVariant.copy(alpha = if (amoled) DisabledAlpha.Supporting else 1f),
                         )
                     }
                     Switch(
@@ -413,35 +419,14 @@ private fun AppearanceSettingsPage(
                 }
             }
         }
-        item {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = colors.outlineVariant,
-            )
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "BOTTOM TOOLBAR",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    color = colors.onSurfaceVariant,
-                )
-                Text(
-                    "Choose the navigation style that feels right.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-        }
+        item { SettingsSectionHeader("Bottom toolbar", "Choose the navigation style that feels right.") }
         item {
             NavigationChoice(
                 title = "Full-width",
                 subtitle = "Keep the current bottom bar",
                 floating = false,
                 selected = !floatingNavigation,
-                onClick = { onFloatingNavigationChange(false) },
+                onClick = { onFloatingNavigationChange(false) }, position = SegmentPosition.FIRST,
             )
         }
         item {
@@ -450,30 +435,16 @@ private fun AppearanceSettingsPage(
                 subtitle = "A compact toolbar above the edge",
                 floating = true,
                 selected = floatingNavigation,
-                onClick = { onFloatingNavigationChange(true) },
+                onClick = { onFloatingNavigationChange(true) }, position = SegmentPosition.LAST,
             )
         }
-        item {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = colors.outlineVariant,
-            )
-        }
-        item {
-            Text(
-                "FEEL",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
-                color = colors.onSurfaceVariant,
-            )
-        }
+        item { SettingsSectionHeader("Feel") }
         item {
             ToggleCard(
                 title = "System font",
                 subtitle = "Use your phone's original system font instead of Google Sans",
                 checked = useSystemFont,
-                onCheckedChange = onUseSystemFontChange,
+                onCheckedChange = onUseSystemFontChange, position = SegmentPosition.FIRST,
             )
         }
         item {
@@ -481,7 +452,7 @@ private fun AppearanceSettingsPage(
                 title = "Haptic feedback",
                 subtitle = "Small vibrations when you complete, save or delete",
                 checked = hapticsEnabled,
-                onCheckedChange = onHapticsEnabledChange,
+                onCheckedChange = onHapticsEnabledChange, position = SegmentPosition.LAST,
             )
         }
     }
@@ -493,12 +464,13 @@ private fun ToggleCard(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    position: SegmentPosition = SegmentPosition.SINGLE,
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
         onClick = { onCheckedChange(!checked) },
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        shape = segmentShape(position),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
     ) {
         Row(
             modifier = Modifier
@@ -572,14 +544,14 @@ private fun NotificationsSettingsPage(
         state = rememberSaveable("settings-list-3", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item {
             Column {
                 AnimatedVisibility(
                     visible = !notificationsGranted,
-                    enter = fadeIn(tween(130)) + expandVertically(tween(200)),
-                    exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
+                    enter = fadeIn(Motion.fade(130)) + expandVertically(Motion.standard()),
+                    exit = fadeOut(Motion.fade(100)) + shrinkVertically(Motion.standard()),
                 ) {
                     Column {
                         NotificationPermissionWarningCard(
@@ -597,28 +569,23 @@ private fun NotificationsSettingsPage(
                                 }
                             },
                         )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
-                            color = colors.outlineVariant,
-                        )
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
-                SettingsSectionHeader("TASK REMINDERS")
+                SettingsSectionHeader("Task reminders")
             }
         }
         item {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = colors.surface),
-            ) {
-                Column {
+            SegmentedGroup {
+                Surface(shape = segmentShape(SegmentPosition.FIRST), color = colors.surfaceBright) {
                     SettingsToggleRow(
                         title = "Task reminders",
                         subtitle = "Notify before a task is due",
                         checked = taskRemindersEnabled,
                         onCheckedChange = onTaskRemindersEnabledChange,
                     )
-                    SettingsCardDivider()
+                }
+                Surface(shape = segmentShape(SegmentPosition.LAST), color = colors.surfaceBright) {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -626,7 +593,7 @@ private fun NotificationsSettingsPage(
                         Text(
                             "Remind me",
                             style = MaterialTheme.typography.titleSmall,
-                            color = colors.onSurface.copy(alpha = if (taskRemindersEnabled) 1f else 0.45f),
+                            color = colors.onSurface.copy(alpha = if (taskRemindersEnabled) 1f else DisabledAlpha.Content),
                         )
                         ReminderLead.entries.chunked(2).forEach { rowLeads ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -644,44 +611,37 @@ private fun NotificationsSettingsPage(
                         Text(
                             "Plus an early heads-up two days before, for tasks due further out.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant.copy(alpha = if (taskRemindersEnabled) 1f else 0.55f),
+                            color = colors.onSurfaceVariant.copy(alpha = if (taskRemindersEnabled) 1f else DisabledAlpha.Supporting),
                         )
                     }
                 }
             }
         }
         item {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = colors.outlineVariant,
-            )
-        }
-        item {
             SettingsSectionHeader(
-                title = "DAILY BRIEFS",
+                title = "Daily briefs",
                 subtitle = "Get a summary of what’s left, morning and afternoon.",
             )
         }
         item {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = colors.surface),
-            ) {
-                Column {
+            SegmentedGroup {
+                Surface(shape = segmentShape(SegmentPosition.FIRST), color = colors.surfaceBright) {
                     SettingsToggleRow(
                         title = "Daily task briefs",
                         subtitle = "Two reminders each day",
                         checked = dailyBriefEnabled,
                         onCheckedChange = onDailyBriefEnabledChange,
                     )
-                    SettingsCardDivider()
+                }
+                Surface(shape = segmentShape(SegmentPosition.MIDDLE), color = colors.surfaceBright) {
                     BriefTimeRow(
                         title = "Morning brief",
                         minutes = briefMorningMinutes,
                         enabled = dailyBriefEnabled,
                         onMinutesChange = onBriefMorningMinutesChange,
                     )
-                    SettingsCardDivider()
+                }
+                Surface(shape = segmentShape(SegmentPosition.LAST), color = colors.surfaceBright) {
                     BriefTimeRow(
                         title = "Afternoon brief",
                         minutes = briefAfternoonMinutes,
@@ -700,7 +660,7 @@ private fun NotificationPermissionWarningCard(
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = colors.errorContainer,
             contentColor = colors.onErrorContainer,
@@ -779,33 +739,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private fun SettingsSectionHeader(title: String, subtitle: String? = null) {
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        // Sameer section label: titleMedium, 16/16/8 padding.
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp,
-            color = colors.onSurfaceVariant,
-        )
+        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
         if (subtitle != null) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
-}
-
-@Composable
-private fun SettingsCardDivider() {
-    val colors = MaterialTheme.colorScheme
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = colors.outlineVariant,
-    )
 }
 
 @Composable
@@ -854,7 +796,7 @@ private fun LeadChoicePill(
             selected -> colors.primaryContainer
             else -> colors.surfaceVariant
         },
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "leadPillContainer",
     )
     Box(
@@ -864,7 +806,7 @@ private fun LeadChoicePill(
             .background(containerColor)
             .border(
                 1.dp,
-                if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else 0.3f) else colors.outlineVariant,
+                if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else DisabledAlpha.Border) else colors.outlineVariant,
                 CircleShape,
             )
             .clickable(enabled = enabled, onClick = onClick),
@@ -873,7 +815,7 @@ private fun LeadChoicePill(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+            color = colors.onSurface.copy(alpha = if (enabled) 1f else DisabledAlpha.Content),
             maxLines = 1,
         )
     }
@@ -899,13 +841,13 @@ private fun BriefTimeRow(
         Text(
             title,
             style = MaterialTheme.typography.titleSmall,
-            color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+            color = colors.onSurface.copy(alpha = if (enabled) 1f else DisabledAlpha.Content),
             modifier = Modifier.weight(1f),
         )
         Text(
             formatMinutesOfDay(minutes),
             style = MaterialTheme.typography.titleSmall,
-            color = colors.primary.copy(alpha = if (enabled) 1f else 0.4f),
+            color = colors.primary.copy(alpha = if (enabled) 1f else DisabledAlpha.Accent),
         )
     }
     if (showPicker) {
@@ -942,22 +884,6 @@ private fun formatMinutesOfDay(minutes: Int): String {
         else -> h
     }
     return "%d:%02d %s".format(hour12, minute, suffix)
-}
-
-@Composable
-private fun BackupSettingsPage() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = SETTINGS_HORIZONTAL_GUTTER),
-        contentAlignment = Alignment.Center,
-    ) {
-        EmptyState(
-            icon = Icons.Rounded.Backup,
-            title = "Coming soon",
-            message = "Export and import for your tasks is on the way.",
-        )
-    }
 }
 
 @Composable
@@ -1004,7 +930,7 @@ private fun AboutSettingsPage() {
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(colorResource(R.color.ic_launcher_background)),
             contentAlignment = Alignment.Center,
         ) {
@@ -1035,6 +961,7 @@ private fun AboutSettingsPage() {
         )
         Spacer(Modifier.height(32.dp))
         SettingsRow(
+            position = SegmentPosition.FIRST,
             icon = Icons.Rounded.Download,
             title = "Check for updates",
             subtitle = if (checkingForUpdate) {
@@ -1071,8 +998,9 @@ private fun AboutSettingsPage() {
                 }
             },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(2.dp))
         SettingsRow(
+            position = SegmentPosition.MIDDLE,
             icon = Icons.Rounded.Code,
             title = "Source code",
             subtitle = "github.com/MoTheAmazing/TaskFlow",
@@ -1081,8 +1009,9 @@ private fun AboutSettingsPage() {
                 uriHandler.openUri(GITHUB_REPO_URL)
             },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(2.dp))
         SettingsRow(
+            position = SegmentPosition.LAST,
             icon = Icons.Rounded.Info,
             title = "Open-source licences",
             subtitle = "Google Sans Flex · SIL Open Font License 1.1",
@@ -1091,15 +1020,8 @@ private fun AboutSettingsPage() {
                 uriHandler.openUri("https://openfontlicense.org")
             },
         )
-        Spacer(Modifier.height(24.dp))
-        Text(
-            text = "Developer options",
-            style = MaterialTheme.typography.titleSmall,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, bottom = 8.dp),
-        )
+        Spacer(Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth()) { SettingsSectionHeader("Developer options") }
         ToggleCard(
             title = "Preview builds",
             subtitle = "Also check for preview (pre-release) builds",
@@ -1150,21 +1072,22 @@ private fun ThemeChoice(
     selected: Boolean,
     onClick: () -> Unit,
     outlined: Boolean = false,
+    position: SegmentPosition = SegmentPosition.SINGLE,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else colors.surface,
-        animationSpec = tween(200),
+        targetValue = if (selected) colors.primaryContainer else colors.surfaceBright,
+        animationSpec = Motion.fade(200),
         label = "themeChoiceContainer",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) colors.primary else Color.Transparent,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "themeChoiceBorder",
     )
     Card(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
+        shape = segmentShape(position),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -1199,21 +1122,22 @@ private fun NavigationChoice(
     floating: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
+    position: SegmentPosition = SegmentPosition.SINGLE,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else colors.surface,
-        animationSpec = tween(200),
+        targetValue = if (selected) colors.primaryContainer else colors.surfaceBright,
+        animationSpec = Motion.fade(200),
         label = "navChoiceContainer",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) colors.primary else Color.Transparent,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "navChoiceBorder",
     )
     Card(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
+        shape = segmentShape(position),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -1240,7 +1164,7 @@ private fun NavigationChoice(
                             if (floating) {
                                 CircleShape
                             } else {
-                                RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+                                RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp) // intentional: mini nav-bar preview geometry
                             },
                         ),
                     contentAlignment = Alignment.Center,
@@ -1282,11 +1206,11 @@ private fun AnimatedSelectionBadge(selected: Boolean) {
             enter = scaleIn(
                 initialScale = 0.6f,
                 animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
-            ) + fadeIn(tween(150)),
+            ) + fadeIn(Motion.fade(150)),
             exit = scaleOut(
                 targetScale = 0.6f,
-                animationSpec = tween(120),
-            ) + fadeOut(tween(120)),
+                animationSpec = Motion.snappy(),
+            ) + fadeOut(Motion.fade(120)),
         ) {
             Box(
                 modifier = Modifier

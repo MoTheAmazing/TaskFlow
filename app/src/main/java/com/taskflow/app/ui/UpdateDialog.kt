@@ -2,7 +2,6 @@ package com.taskflow.app.ui
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -349,7 +348,7 @@ private fun ReleaseNotesSection(
     val colors = MaterialTheme.colorScheme
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+        animationSpec = Motion.standard(),
         label = "releaseNotesChevron",
     )
     Surface(
@@ -358,7 +357,7 @@ private fun ReleaseNotesSection(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                animationSpec = Motion.standard(),
             ),
     ) {
         Column {

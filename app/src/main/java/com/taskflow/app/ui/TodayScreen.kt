@@ -2,10 +2,7 @@ package com.taskflow.app.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -80,7 +77,7 @@ internal fun TodayScreen(
     }
     val totalToday = today.size + completedToday
     val progress = if (totalToday == 0) 0f else completedToday.toFloat() / totalToday
-    val animatedProgress by animateFloatAsState(progress, animationSpec = tween(600), label = "progress")
+    val animatedProgress by animateFloatAsState(progress, animationSpec = Motion.gentle(), label = "progress")
     val upcomingTasks = allTasks.filter {
         !it.isCompleted && it.dueAt != null && it.dueAt > System.currentTimeMillis() && !isToday(it.dueAt)
     }.sortedBy { it.dueAt }
@@ -144,7 +141,7 @@ internal fun TodayScreen(
                 colors = CardDefaults.cardColors(containerColor = colors.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)),
+                    .animateContentSize(animationSpec = Motion.gentle()),
             ) {
                 Row(
                     modifier = Modifier
@@ -163,8 +160,8 @@ internal fun TodayScreen(
                         AnimatedContent(
                             targetState = momentumTitle,
                             transitionSpec = {
-                                (fadeIn(tween(170)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 })
-                                    .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(170)) { -it / 4 })
+                                (fadeIn(Motion.fade(170)) + slideInVertically(Motion.standard()) { it / 4 })
+                                    .togetherWith(fadeOut(Motion.fade(120)) + slideOutVertically(Motion.standard()) { -it / 4 })
                             },
                             label = "momentumTitle",
                         ) { title ->
@@ -177,8 +174,8 @@ internal fun TodayScreen(
                         AnimatedContent(
                             targetState = momentumDetail,
                             transitionSpec = {
-                                (fadeIn(tween(180)) + slideInVertically(tween(230, easing = FastOutSlowInEasing)) { it / 4 })
-                                    .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(170)) { -it / 4 })
+                                (fadeIn(Motion.fade(180)) + slideInVertically(Motion.standard()) { it / 4 })
+                                    .togetherWith(fadeOut(Motion.fade(120)) + slideOutVertically(Motion.standard()) { -it / 4 })
                             },
                             label = "momentumDetail",
                         ) { detail ->
@@ -234,7 +231,7 @@ internal fun TodayScreen(
         if (tasks.isNotEmpty()) {
             item(key = "focus-header") {
                 Row(
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(placementSpec = Motion.gentle()),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -260,7 +257,8 @@ internal fun TodayScreen(
                     onDelete = { onDelete(task) },
                     compact = true,
                     modifier = Modifier.animateItem(
-                        fadeOutSpec = tween(240, easing = FastOutSlowInEasing),
+                        placementSpec = Motion.gentle(),
+                        fadeOutSpec = Motion.fade(240),
                     ),
                 )
             }
@@ -270,7 +268,7 @@ internal fun TodayScreen(
                     icon = Icons.Rounded.WbSunny,
                     title = "A clear day",
                     message = "Nothing planned for today yet.",
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(placementSpec = Motion.gentle()),
                     ctaLabel = "Plan a task",
                     onCta = onAdd,
                 )
@@ -279,7 +277,7 @@ internal fun TodayScreen(
         if (upcoming.isNotEmpty()) {
             item(key = "on-horizon") {
                 Column(
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(placementSpec = Motion.gentle()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,7 +292,8 @@ internal fun TodayScreen(
                     onComplete = { onComplete(task) },
                     onClick = { onEdit(task) },
                     modifier = Modifier.animateItem(
-                        fadeOutSpec = tween(240, easing = FastOutSlowInEasing),
+                        placementSpec = Motion.gentle(),
+                        fadeOutSpec = Motion.fade(240),
                     ),
                 )
             }

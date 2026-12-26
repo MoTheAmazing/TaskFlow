@@ -8,8 +8,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.rememberScrollState
@@ -425,30 +424,35 @@ internal fun TaskComposer(
                 morphFromFab = morphState?.originIsFab ?: true
             }
             fieldsFocusable = true
-            launch { sheetAlpha.animateTo(1f, tween(200)) }
+            launch { sheetAlpha.animateTo(1f, Motion.fade(200)) }
             launch {
-                dragOffset.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+                dragOffset.animateTo(0f, Motion.standard())
             }
             if (reducedMotion) {
                 sheetProgress.animateTo(1f, tween(120))
             } else {
-                sheetProgress.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+                sheetProgress.animateTo(1f, Motion.standard())
             }
         } else {
             // Hide IME in the same frame the morph reverses; a spam
             // re-open re-shows it from the focus effect below.
             keyboardController?.hide()
-            launch { sheetAlpha.animateTo(0f, tween(180)) }
+            launch { sheetAlpha.animateTo(0f, Motion.fade(180)) }
             if (reducedMotion) {
                 sheetProgress.animateTo(0f, tween(120))
             } else {
-                sheetProgress.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+                sheetProgress.animateTo(0f, Motion.standard())
             }
             // Only once fully closed: hiding the keyboard earlier made the
             // IME inset animate against the sheet on a quick re-open. If
             // re-opened mid-exit this effect is cancelled before here, so
             // the keyboard (and inset) simply stays put.
             dragOffset.snapTo(0f)
+            // Full reset so the next open starts clean: no stale origin
+            // clone, no latched alpha/progress.
+            morphOrigin = null
+            sheetAlpha.snapTo(0f)
+            if (sheetProgress.value != 0f) sheetProgress.snapTo(0f)
             // Clear focus BEFORE hiding: hide() alone left the hidden
             // field focused, so the IME came back on app resume.
             focusManager.clearFocus(force = true)
@@ -474,7 +478,7 @@ internal fun TaskComposer(
     val baseScrim = if (blurOn) 0.20f else 0.32f
     val menuScrim by animateFloatAsState(
         targetValue = if (anyMenuOpen) baseScrim + 0.10f else baseScrim,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "composerMenuScrim",
     )
     // Scrim lightens as the sheet is dragged away.
@@ -486,7 +490,7 @@ internal fun TaskComposer(
     LaunchedEffect(effectiveDueAt) {
         if (effectiveDueAt != null) {
             scheduleChipScale.snapTo(1.08f)
-            scheduleChipScale.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            scheduleChipScale.animateTo(1f, Motion.standard())
         }
     }
 
@@ -514,16 +518,32 @@ internal fun TaskComposer(
             val sheetWidthDp = maxWidth
             val rootWidthPx = with(density) { maxWidth.toPx() }
             val rootHeightPx = with(density) { maxHeight.toPx() }
-            val imeTargetPx = WindowInsets.imeAnimationTarget.getBottom(density).toFloat()
-            val sheetHeight = if (sheetHeightPx > 0) {
+            // Sheet bottom sits ON TOP of the keyboard. imeAnimationTarget
+            // alone can read 0 once the IME animation settles (and before
+            // it starts), which anchored the sheet at the screen bottom,
+            // under the keyboard. Taking the max with the current IME
+            // inset keeps the target above the keyboard in every phase:
+            // opening (target), settled (current), closing (current,
+            // so the sheet rides the keyboard down).
+            val imePx = maxOf(
+                WindowInsets.ime.getBottom(density),
+                WindowInsets.imeAnimationTarget.getBottom(density),
+            ).toFloat()
+            val sheetHeight = (if (sheetHeightPx > 0) {
                 sheetHeightPx.toFloat()
             } else {
                 with(density) { 320.dp.toPx() }
-            }
-            val targetBottom = rootHeightPx - imeTargetPx
+            }).coerceAtMost(minOf(with(density) { 640.dp.toPx() }, rootHeightPx * 0.9f))
+            val targetBottom = rootHeightPx - imePx
             val targetRect = Rect(0f, targetBottom - sheetHeight, rootWidthPx, targetBottom)
-            val originRect = morphOrigin?.takeIf { it.width > 0f && it.height > 0f }
-                ?: targetRect.translate(0f, sheetHeight)
+            // Defensive: a stale/invalid origin (off-root, degenerate)
+            // falls back to the old slide-up instead of a dead morph.
+            val originRect = morphOrigin?.takeIf {
+                it.width > 0f && it.height > 0f &&
+                    it.right > 0f && it.bottom > 0f &&
+                    it.left < rootWidthPx && it.top < rootHeightPx &&
+                    it.width <= rootWidthPx && it.height <= rootHeightPx
+            } ?: targetRect.translate(0f, sheetHeight)
             // Drag scrubs the morph back toward the origin.
             val dragScrub = (dragOffset.value / sheetHeight).coerceIn(0f, 1f)
             val p = (sheetProgress.value.coerceIn(0f, 1f) * (1f - dragScrub))
@@ -535,7 +555,7 @@ internal fun TaskComposer(
                 lerpF(originRect.bottom, targetRect.bottom),
             )
             val cornerFraction = morphFraction(p, 0f, 0.75f)
-            val originCornerDp = 20f
+            val originCornerDp = 24f // shapes.large after shape retune
             val maxCornerDp = with(density) {
                 (min(morphRect.width, morphRect.height) / 2f).toDp().value
             }
@@ -550,6 +570,11 @@ internal fun TaskComposer(
             )
             val contentFraction = morphFraction(p, 0.25f, 0.55f)
             val footerFraction = morphFraction(p, 0.4f, 0.7f)
+            // Only compose the morph surface while shown/animating. At
+            // progress 0 it is exactly a FAB clone (primary + "+") over
+            // the real FAB: it showed in Settings where the FAB is hidden
+            // and swallowed every FAB tap after the first open.
+            if (visible || p > 0.001f) {
             Surface(
                 shape = RoundedCornerShape(
                     topStart = topCorner,
@@ -577,6 +602,7 @@ internal fun TaskComposer(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .requiredWidth(sheetWidthDp)
+                            .wrapContentHeight(Alignment.Bottom, unbounded = true)
                             .onSizeChanged { sheetHeightPx = it.height }
                             .graphicsLayer {
                                 alpha = contentFraction
@@ -619,7 +645,7 @@ internal fun TaskComposer(
                                             composerScope.launch {
                                                 dragOffset.animateTo(
                                                     0f,
-                                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                                    Motion.standard(),
                                                 )
                                             }
                                         }
@@ -644,7 +670,7 @@ internal fun TaskComposer(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(MaterialTheme.shapes.medium)
                                     .background(colors.surfaceBright)
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
@@ -712,18 +738,18 @@ internal fun TaskComposer(
                             // Ghost note row: calm until needed.
                             AnimatedVisibility(
                                 visible = !noteExpanded,
-                                enter = fadeIn(tween(160)) + expandVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                enter = fadeIn(Motion.fade(160)) + expandVertically(
+                                    Motion.standard(),
                                 ),
-                                exit = fadeOut(tween(120)) + shrinkVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                exit = fadeOut(Motion.fade(120)) + shrinkVertically(
+                                    Motion.standard(),
                                 ),
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(MaterialTheme.shapes.small)
                                         .clickable {
                                             noteExpanded = true
                                         }
@@ -747,22 +773,22 @@ internal fun TaskComposer(
                             }
                             AnimatedVisibility(
                                 visible = noteExpanded,
-                                enter = fadeIn(tween(180)) + expandVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                enter = fadeIn(Motion.fade(180)) + expandVertically(
+                                    Motion.standard(),
                                 ),
-                                exit = fadeOut(tween(120)) + shrinkVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                exit = fadeOut(Motion.fade(120)) + shrinkVertically(
+                                    Motion.standard(),
                                 ),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(MaterialTheme.shapes.medium)
                                         .background(colors.surfaceBright)
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                         .animateContentSize(
-                                            spring(dampingRatio = 0.9f, stiffness = 500f),
+                                            Motion.standard(),
                                         ),
                                 ) {
                                     BasicTextField(
@@ -1085,6 +1111,7 @@ internal fun TaskComposer(
                     }
                 }
             }
+            }
         }
     }
 
@@ -1238,19 +1265,19 @@ private fun ComposerToolbarButton(
 ) {
     val animatedContainer by animateColorAsState(
         targetValue = containerColor,
-        animationSpec = tween(220),
+        animationSpec = Motion.fade(220),
         label = "composerToolbarContainer",
     )
     val animatedContent by animateColorAsState(
         targetValue = contentColor,
-        animationSpec = tween(220),
+        animationSpec = Motion.fade(220),
         label = "composerToolbarContent",
     )
     Box(
         modifier = modifier
             .height(48.dp)
             .widthIn(min = 48.dp)
-            .animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f))
+            .animateContentSize(Motion.standard())
             .clip(CircleShape)
             .background(animatedContainer)
             .combinedClickable(
@@ -1331,7 +1358,7 @@ private fun SegmentedMenu(
         modifier = Modifier
             .widthIn(min = 232.dp, max = 280.dp)
             .background(Color.Transparent),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.small,
         containerColor = Color.Transparent,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
@@ -1360,7 +1387,7 @@ private fun SegmentedMenuItem(
     val contentColor = if (destructive) colors.error else colors.onSurface
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.small,
         color = colors.surfaceContainerHigh,
         contentColor = contentColor,
         modifier = Modifier

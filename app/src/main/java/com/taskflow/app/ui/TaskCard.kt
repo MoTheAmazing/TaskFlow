@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -87,12 +86,12 @@ internal fun TaskCard(
     var expanded by remember(task.id) { mutableStateOf(false) }
     val cardColor by animateColorAsState(
         if (task.isCompleted) colors.surfaceContainerLow else colors.surface,
-        animationSpec = tween(220),
+        animationSpec = Motion.fade(220),
         label = "cardColor",
     )
     val titleColor by animateColorAsState(
         if (task.isCompleted) colors.onSurfaceVariant else colors.onSurface,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "taskTitleColor",
     )
     Card(
@@ -102,8 +101,8 @@ internal fun TaskCard(
         modifier = modifier
             .onGloballyPositioned { cardRect = it.boundsInRoot() }
             .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)),
-        shape = if (compact) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
+            .animateContentSize(animationSpec = Motion.gentle()),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
         Column(
@@ -158,12 +157,12 @@ internal fun TaskCard(
                     val overdue = isOverdue(due, task.hasDueTime, task.isCompleted)
                     val dueColor by animateColorAsState(
                         if (overdue) colors.error else colors.onSurfaceVariant,
-                        animationSpec = tween(200),
+                        animationSpec = Motion.fade(200),
                         label = "dueColor",
                     )
                     val dueBackground by animateColorAsState(
                         if (overdue) colors.errorContainer else Color.Transparent,
-                        animationSpec = tween(200),
+                        animationSpec = Motion.fade(200),
                         label = "dueBackground",
                     )
                     Row(
@@ -193,8 +192,8 @@ internal fun TaskCard(
             }
             AnimatedVisibility(
                 visible = expanded && task.description.isNotBlank(),
-                enter = fadeIn(tween(130)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
+                enter = fadeIn(Motion.fade(130)) + expandVertically(Motion.standard()),
+                exit = fadeOut(Motion.fade(100)) + shrinkVertically(Motion.standard()),
             ) {
                 Column(modifier = Modifier.padding(start = 44.dp, top = 12.dp)) {
                     HorizontalDivider(color = colors.outlineVariant)
@@ -235,12 +234,12 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
     val view = LocalView.current
     val borderColor by animateColorAsState(
         if (checked) colors.primary else colors.outline,
-        animationSpec = tween(190),
+        animationSpec = Motion.fade(190),
         label = "completionBorder",
     )
     val fillColor by animateColorAsState(
         if (checked) colors.primary else Color.Transparent,
-        animationSpec = tween(190),
+        animationSpec = Motion.fade(190),
         label = "completionFill",
     )
     // Pop on check, then settle back to exactly 1.0 (never stuck enlarged).
@@ -249,9 +248,9 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
         if (checked) {
             scale.snapTo(0.85f)
             scale.animateTo(1.12f, spring(dampingRatio = 0.45f, stiffness = 500f))
-            scale.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            scale.animateTo(1f, Motion.standard())
         } else {
-            scale.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            scale.animateTo(1f, Motion.standard())
         }
     }
     Box(
@@ -278,11 +277,11 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
                 enter = scaleIn(
                     initialScale = 0.4f,
                     animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-                ) + fadeIn(tween(150)),
+                ) + fadeIn(Motion.fade(150)),
                 exit = scaleOut(
                     targetScale = 0.4f,
-                    animationSpec = tween(120),
-                ) + fadeOut(tween(120)),
+                    animationSpec = Motion.snappy(),
+                ) + fadeOut(Motion.fade(120)),
             ) {
                 Icon(
                     Icons.Rounded.Check,
@@ -308,7 +307,7 @@ private fun PriorityMark(priority: Priority, faded: Boolean = false) {
     }
     val chipAlpha by animateFloatAsState(
         if (faded) 0.55f else 1f,
-        animationSpec = tween(220),
+        animationSpec = Motion.fade(220),
         label = "priorityChipAlpha",
     )
     Row(

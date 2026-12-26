@@ -2,8 +2,6 @@ package com.taskflow.app.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
@@ -81,8 +79,8 @@ internal fun TopBar(
                 else -> projectPageTitle
             },
             transitionSpec = {
-                (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { if (targetState != null) 8 else -8 })
-                    .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(180)) { if (targetState != null) -5 else 5 })
+                (fadeIn(Motion.fade(200)) + slideInVertically(Motion.standard()) { if (targetState != null) 8 else -8 })
+                    .togetherWith(fadeOut(Motion.fade(140)) + slideOutVertically(Motion.standard()) { if (targetState != null) -5 else 5 })
             },
             label = "topBarTitle",
         ) { pageTitle ->
@@ -122,8 +120,8 @@ internal fun TopBar(
         Spacer(Modifier.weight(1f))
         AnimatedVisibility(
             visible = !settingsPage && !searchPage && projectPageTitle == null,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(130)),
+            enter = fadeIn(Motion.fade(180)),
+            exit = fadeOut(Motion.fade(130)),
         ) {
             IconButton(onClick = onSearchClick) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
@@ -131,15 +129,15 @@ internal fun TopBar(
         }
         AnimatedVisibility(
             visible = !settingsPage && !searchPage && canToggleTheme,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(130)),
+            enter = fadeIn(Motion.fade(180)),
+            exit = fadeOut(Motion.fade(130)),
         ) {
             IconButton(onClick = onThemeClick) {
                 AnimatedContent(
                     targetState = darkTheme,
                     transitionSpec = {
-                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.72f, animationSpec = tween(200)))
-                            .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.72f, animationSpec = tween(150)))
+                        (fadeIn(Motion.fade(180)) + scaleIn(initialScale = 0.72f, animationSpec = Motion.snappy()))
+                            .togetherWith(fadeOut(Motion.fade(120)) + scaleOut(targetScale = 0.72f, animationSpec = Motion.snappy()))
                     },
                     label = "themeToggleIcon",
                 ) { isDark ->
@@ -154,8 +152,8 @@ internal fun TopBar(
         }
         AnimatedVisibility(
             visible = !settingsPage && !searchPage,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(130)),
+            enter = fadeIn(Motion.fade(180)),
+            exit = fadeOut(Motion.fade(130)),
         ) {
             IconButton(onClick = onSettingsClick) {
                 Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
@@ -192,7 +190,7 @@ internal fun SearchBar(
             .border(
                 width = 1.5.dp,
                 color = if (focused) colors.primary else Color.Transparent,
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(28.dp), // intentional: pill, half the 56dp field height
             ),
         singleLine = true,
         placeholder = { Text("Find a task or project", style = MaterialTheme.typography.bodyMedium) },
@@ -200,15 +198,15 @@ internal fun SearchBar(
         trailingIcon = {
             AnimatedVisibility(
                 visible = value.isNotEmpty(),
-                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.7f, animationSpec = tween(150)),
-                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.7f, animationSpec = tween(120)),
+                enter = fadeIn(Motion.fade(150)) + scaleIn(initialScale = 0.7f, animationSpec = Motion.snappy()),
+                exit = fadeOut(Motion.fade(120)) + scaleOut(targetScale = 0.7f, animationSpec = Motion.snappy()),
             ) {
                 IconButton(onClick = { onValueChange("") }) {
                     Icon(Icons.Rounded.Close, "Clear search", modifier = Modifier.size(18.dp))
                 }
             }
         },
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(28.dp), // intentional: pill, half the 56dp field height
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = colors.surfaceContainerHigh,

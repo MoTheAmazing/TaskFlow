@@ -4,8 +4,6 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -252,7 +250,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         val blurEnabled = isBlurEnabled(context)
         val composerBlurRadius by animateDpAsState(
             targetValue = if (showComposer) 18.dp else 0.dp,
-            animationSpec = tween(240, easing = FastOutSlowInEasing),
+            animationSpec = Motion.gentle(),
             label = "composerBlurRadius",
         )
         val showFloatingNav = destination != Destination.SETTINGS &&
@@ -286,12 +284,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         visible = destination != Destination.SETTINGS && destination != Destination.SEARCH,
                         enter = scaleIn(
                             initialScale = 0.8f,
-                            animationSpec = tween(200, easing = FastOutSlowInEasing),
-                        ) + fadeIn(tween(180)),
+                            animationSpec = Motion.snappy(),
+                        ) + fadeIn(Motion.fade(180)),
                         exit = scaleOut(
                             targetScale = 0.8f,
-                            animationSpec = tween(150, easing = FastOutSlowInEasing),
-                        ) + fadeOut(tween(130)),
+                            animationSpec = Motion.snappy(),
+                        ) + fadeOut(Motion.fade(130)),
                     ) {
                         FloatingActionButton(
                             onClick = {
@@ -319,10 +317,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     AnimatedVisibility(
                         visible = destination != Destination.SETTINGS &&
                             destination != Destination.SEARCH && !floatingNavigation,
-                        enter = fadeIn(tween(190)) +
-                            slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 3 },
-                        exit = fadeOut(tween(130)) +
-                            slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 },
+                        enter = fadeIn(Motion.fade(190)) +
+                            slideInVertically(Motion.standard()) { it / 3 },
+                        exit = fadeOut(Motion.fade(130)) +
+                            slideOutVertically(Motion.standard()) { it / 4 },
                     ) {
                         TaskflowNavigation(
                             selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
@@ -369,53 +367,53 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         if (targetState == Destination.PROJECT_TASKS || initialState == Destination.PROJECT_TASKS) {
                             val openingProject = targetState == Destination.PROJECT_TASKS
                             (
-                                fadeIn(tween(240)) +
-                                    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                                fadeIn(Motion.fade(240)) +
+                                    slideInHorizontally(Motion.standard()) {
                                         if (openingProject) it / 4 else -it / 4
                                     } +
                                     scaleIn(
                                         initialScale = if (openingProject) 0.97f else 0.99f,
-                                        animationSpec = tween(320, easing = FastOutSlowInEasing),
+                                        animationSpec = Motion.snappy(),
                                     )
                                 ).togetherWith(
-                                fadeOut(tween(190)) +
-                                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                                fadeOut(Motion.fade(190)) +
+                                    slideOutHorizontally(Motion.standard()) {
                                         if (openingProject) -it / 6 else it / 4
                                     } +
                                     scaleOut(
                                         targetScale = if (openingProject) 0.99f else 0.97f,
-                                        animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                        animationSpec = Motion.snappy(),
                                     ),
                             )
                         } else if (targetState == Destination.SETTINGS || initialState == Destination.SETTINGS) {
                             val enteringSettings = targetState == Destination.SETTINGS
                             (
-                                fadeIn(tween(240)) +
-                                    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                                fadeIn(Motion.fade(240)) +
+                                    slideInHorizontally(Motion.standard()) {
                                         if (enteringSettings) it / 12 else -it / 20
                                     } +
-                                    scaleIn(initialScale = 0.985f, animationSpec = tween(320, easing = FastOutSlowInEasing))
+                                    scaleIn(initialScale = 0.985f, animationSpec = Motion.snappy())
                                 ).togetherWith(
-                                fadeOut(tween(180)) +
-                                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                                fadeOut(Motion.fade(180)) +
+                                    slideOutHorizontally(Motion.standard()) {
                                         if (enteringSettings) -it / 24 else it / 12
                                     } +
-                                    scaleOut(targetScale = 0.99f, animationSpec = tween(250, easing = FastOutSlowInEasing)),
+                                    scaleOut(targetScale = 0.99f, animationSpec = Motion.snappy()),
                             )
                         } else if (targetState == Destination.SEARCH || initialState == Destination.SEARCH) {
                             // Search is modal: fade + scale, no tab slide.
                             val openingSearch = targetState == Destination.SEARCH
                             (
-                                fadeIn(tween(200)) +
+                                fadeIn(Motion.fade(200)) +
                                     scaleIn(
                                         initialScale = if (openingSearch) 0.97f else 1.01f,
-                                        animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                        animationSpec = Motion.snappy(),
                                     )
                                 ).togetherWith(
-                                fadeOut(tween(150)) +
+                                fadeOut(Motion.fade(150)) +
                                     scaleOut(
                                         targetScale = if (openingSearch) 1.01f else 0.97f,
-                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                        animationSpec = Motion.snappy(),
                                     ),
                             )
                         } else {
@@ -423,13 +421,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             // leftward, moving left slides rightward.
                             val forward = targetState.ordinal > initialState.ordinal
                             (
-                                fadeIn(tween(190)) +
-                                    slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) {
+                                fadeIn(Motion.fade(190)) +
+                                    slideInHorizontally(Motion.standard()) {
                                         if (forward) it / 18 else -it / 18
                                     }
                                 ).togetherWith(
-                                fadeOut(tween(120)) +
-                                    slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) {
+                                fadeOut(Motion.fade(120)) +
+                                    slideOutHorizontally(Motion.standard()) {
                                         if (forward) -it / 18 else it / 18
                                     },
                             )
@@ -618,12 +616,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             alpha = 1f - p
                             translationY = 12.dp.toPx() * p
                         },
-                    enter = fadeIn(tween(190)) +
-                        slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 3 } +
-                        scaleIn(initialScale = 0.96f, animationSpec = tween(320, easing = FastOutSlowInEasing)),
-                    exit = fadeOut(tween(130)) +
-                        slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 } +
-                        scaleOut(targetScale = 0.98f, animationSpec = tween(210, easing = FastOutSlowInEasing)),
+                    enter = fadeIn(Motion.fade(190)) +
+                        slideInVertically(Motion.standard()) { it / 3 } +
+                        scaleIn(initialScale = 0.96f, animationSpec = Motion.snappy()),
+                    exit = fadeOut(Motion.fade(130)) +
+                        slideOutVertically(Motion.standard()) { it / 4 } +
+                        scaleOut(targetScale = 0.98f, animationSpec = Motion.snappy()),
                 ) {
                     TaskflowNavigation(
                         selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
