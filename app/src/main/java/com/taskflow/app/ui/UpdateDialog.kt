@@ -120,6 +120,7 @@ fun UpdateDialog(
     }
 
     AlertDialog(
+        properties = blurredDialogProperties(),
         onDismissRequest = { if (phase !is UpdatePhase.Downloading) dismissForNow() },
         title = {
             Text(

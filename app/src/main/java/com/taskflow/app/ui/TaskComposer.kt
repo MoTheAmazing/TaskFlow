@@ -327,6 +327,8 @@ internal fun TaskComposer(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            // Content softens as it scrolls under the drag handle.
+                            .topProgressiveBlur(isBlurEnabled(LocalContext.current), maxRadius = 12.dp)
                             .verticalScroll(rememberScrollState())
                             .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -436,7 +438,7 @@ internal fun TaskComposer(
                         onDismissRequest = { scheduleMenuExpanded = false },
                         modifier = Modifier.widthIn(min = 208.dp),
                         shape = MaterialTheme.shapes.large,
-                        properties = PopupProperties(focusable = false),
+                        properties = blurredPopupProperties(),
                     ) {
                         listOf(
                             "Today" to LocalDate.now(),
@@ -531,7 +533,7 @@ internal fun TaskComposer(
                         onDismissRequest = { projectMenuExpanded = false },
                         modifier = Modifier.widthIn(min = 192.dp),
                         shape = MaterialTheme.shapes.large,
-                        properties = PopupProperties(focusable = false),
+                        properties = blurredPopupProperties(),
                     ) {
                         projectOptions.forEach { project ->
                             DropdownMenuItem(
@@ -572,7 +574,7 @@ internal fun TaskComposer(
                         onDismissRequest = { priorityMenuExpanded = false },
                         modifier = Modifier.widthIn(min = 176.dp),
                         shape = MaterialTheme.shapes.large,
-                        properties = PopupProperties(focusable = false),
+                        properties = blurredPopupProperties(),
                     ) {
                         Priority.values().forEach { option ->
                             DropdownMenuItem(
@@ -641,6 +643,7 @@ internal fun TaskComposer(
             initialSelectedDateMillis = initialDate?.atStartOfDay(ZoneId.of("UTC"))?.toInstant()?.toEpochMilli(),
         )
         DatePickerDialog(
+            properties = blurredDialogProperties(),
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(

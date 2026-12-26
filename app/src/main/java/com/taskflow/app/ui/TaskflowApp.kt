@@ -305,7 +305,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
-                        .bottomProgressiveBlur(blurEnabled && showFloatingNav && !showComposer)
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(innerPadding),
@@ -375,7 +374,16 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         }
                     },
                     label = "destination",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        // Content melts under the header (top) and floating
+                        // nav (bottom). Search handles its own top blur so
+                        // the search field itself stays sharp.
+                        .edgeProgressiveBlur(
+                            enabled = blurEnabled && !showComposer,
+                            top = destination != Destination.SEARCH,
+                            bottom = showFloatingNav,
+                        ),
                 ) { target ->
                     when (target) {
                         Destination.TODAY -> TodayScreen(
