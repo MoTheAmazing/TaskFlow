@@ -27,4 +27,4 @@ jobs:
       - name: Verify toolchain
         run: |
           java -version
-          ./gradlew --version
+          bash ./gradlew --version
