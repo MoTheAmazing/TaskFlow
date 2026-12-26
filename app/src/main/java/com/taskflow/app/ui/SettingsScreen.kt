@@ -515,6 +515,10 @@ private fun NotificationsSettingsPage(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         notificationsGranted = granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (granted && !notificationsGranted) {
+            // Permission granted but notifications switched off in system settings.
+            openNotificationSettings(context)
+        }
         if (!granted) {
             val rationaleAfterRequest = activity != null &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -543,7 +547,9 @@ private fun NotificationsSettingsPage(
                     Column {
                         NotificationPermissionWarningCard(
                             onAllowClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity != null) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity != null &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
                                     rationaleBeforeRequest = ActivityCompat.shouldShowRequestPermissionRationale(
                                         activity,
                                         Manifest.permission.POST_NOTIFICATIONS,
