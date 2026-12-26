@@ -1,23 +1,30 @@
 package com.taskflow.app.ui
 
-import android.app.TimePickerDialog
+import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,81 +33,104 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.window.PopupProperties
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.text.KeyboardActions
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.nlp.NaturalLanguageParser
+import com.taskflow.app.ui.theme.projectColors
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -108,15 +138,39 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Retained new-task draft: dismissing the composer (scrim, back, drag)
+ * keeps what was typed and restores it silently next open. Saving clears
+ * it. Edit mode never touches the draft.
+ */
+private object ComposerDraft {
+    var text: String = ""
+    var description: String = ""
+    var category: String? = null
+    var priority: Priority = Priority.NONE
+    var dueAt: Long? = null
+    var hasDueTime: Boolean = false
+    var manualDueOverride: Boolean = false
+
+    fun clear() {
+        text = ""
+        description = ""
+        category = null
+        priority = Priority.NONE
+        dueAt = null
+        hasDueTime = false
+        manualDueOverride = false
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun TaskComposer(
+    visible: Boolean,
     task: Task?,
     initialCategory: String,
     projectOptions: List<String>,
@@ -127,44 +181,60 @@ internal fun TaskComposer(
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val view = LocalView.current
+    val density = LocalDensity.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
-    var text by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
-    var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
-    var category by remember(task?.id, initialCategory) { mutableStateOf(task?.category ?: initialCategory) }
-    var priority by remember(task?.id) { mutableStateOf(task?.priority ?: Priority.NONE) }
-    var selectedDueAt by remember(task?.id) { mutableStateOf(task?.dueAt) }
-    var selectedHasDueTime by remember(task?.id) { mutableStateOf(task?.hasDueTime ?: false) }
-    var manualDueOverride by remember(task?.id) { mutableStateOf(false) }
+    val descriptionFocusRequester = remember { FocusRequester() }
+    val isNew = task == null
+
+    var text by rememberSaveable(task?.id) {
+        mutableStateOf(task?.title ?: ComposerDraft.text)
+    }
+    var description by rememberSaveable(task?.id) {
+        mutableStateOf(task?.description ?: ComposerDraft.description)
+    }
+    var category by rememberSaveable(task?.id, initialCategory) {
+        mutableStateOf(task?.category ?: ComposerDraft.category ?: initialCategory)
+    }
+    var priority by rememberSaveable(task?.id) {
+        mutableStateOf(task?.priority ?: ComposerDraft.priority)
+    }
+    var selectedDueAt by rememberSaveable(task?.id) {
+        mutableStateOf(task?.dueAt ?: ComposerDraft.dueAt)
+    }
+    var selectedHasDueTime by rememberSaveable(task?.id) {
+        mutableStateOf(task?.hasDueTime ?: ComposerDraft.hasDueTime)
+    }
+    var manualDueOverride by rememberSaveable(task?.id) {
+        mutableStateOf(if (isNew) ComposerDraft.manualDueOverride else false)
+    }
+    var noteExpanded by rememberSaveable(task?.id) {
+        mutableStateOf(description.isNotBlank())
+    }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
     var scheduleMenuExpanded by remember { mutableStateOf(false) }
-    var projectMenuExpanded by remember(task?.id) { mutableStateOf(false) }
+    var scheduleTimeMode by remember { mutableStateOf(false) }
+    var projectMenuExpanded by remember { mutableStateOf(false) }
     var priorityMenuExpanded by remember { mutableStateOf(false) }
+    val anyMenuOpen = scheduleMenuExpanded || projectMenuExpanded || priorityMenuExpanded
+
     val parsed = remember(text) { parser.parse(text) }
-    val parsedDueAt = if (manualDueOverride) {
-        selectedDueAt
-    } else if (parsed.dueAt != null && text != task?.title) {
-        parsed.dueAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    // The parser only drives the schedule while its phrase is live:
+    // untouched edit titles keep their stored due date, manual picks win
+    // until the user types again (last action wins).
+    val parseLive = !manualDueOverride && parsed.dueAt != null && text != task?.title
+    val effectiveDueAt = if (parseLive) {
+        parsed.dueAt!!.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     } else {
         selectedDueAt
     }
-    val parsedHasDueTime = if (manualDueOverride) {
-        selectedHasDueTime
-    } else if (parsed.dueAt != null && text != task?.title) {
-        parsed.recognizedTime
-    } else {
-        task?.hasDueTime ?: selectedHasDueTime
-    }
-    val displayTitle = parsed.title.ifBlank { text.trim() }
-    // Highlight the date/time phrase the parser consumed, in place, so it
-    // doesn't read as part of the title. Only while the parsed date is the
-    // one in effect (not manually overridden, not the untouched edit title).
-    val highlightRanges = if (!manualDueOverride && parsed.dueAt != null && text != task?.title) {
-        parsed.matchedRanges
-    } else {
-        emptyList()
-    }
+    val effectiveHasDueTime = if (parseLive) parsed.recognizedTime else selectedHasDueTime
+    val finalTitle = if (parseLive) parsed.title else text.trim()
+    val canSave = finalTitle.isNotBlank()
+    val highlightRanges = if (parseLive) parsed.matchedRanges else emptyList()
+
     val dateHighlight = remember(highlightRanges, colors.primary, colors.primaryContainer) {
         VisualTransformation { input ->
             val annotated = buildAnnotatedString {
@@ -177,7 +247,8 @@ internal fun TaskComposer(
                             SpanStyle(
                                 color = colors.primary,
                                 fontWeight = FontWeight.SemiBold,
-                                background = colors.primaryContainer.copy(alpha = 0.65f),
+                                background = colors.primaryContainer,
+                                textDecoration = TextDecoration.Underline,
                             ),
                             start,
                             end,
@@ -188,39 +259,58 @@ internal fun TaskComposer(
             TransformedText(annotated, OffsetMapping.Identity)
         }
     }
+    var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
 
-    // In-window sheet (not ModalBottomSheet): the composer lives in the
-    // activity window, so the keyboard inset animates in the same window
-    // as the sheet instead of resizing a separate dialog window, which
-    // made the keyboard twitch on dismiss.
-    var sheetVisible by remember(task?.id, initialCategory) { mutableStateOf(false) }
-    var closing by remember(task?.id, initialCategory) { mutableStateOf(false) }
-    var pendingAction by remember(task?.id, initialCategory) { mutableStateOf<(() -> Unit)?>(null) }
-    val dragOffset = remember(task?.id, initialCategory) { Animatable(0f) }
+    // In-window sheet (not ModalBottomSheet): keyboard inset animates in
+    // the same window as the sheet, avoiding the dismiss twitch.
+    //
+    // The composer stays composed while hidden and ONE Animatable drives
+    // the sheet position (0 = off-screen, 1 = shown). Re-opening mid-exit
+    // therefore reverses the same spring from wherever the sheet currently
+    // is, keeping its velocity — instead of unmounting after a fixed timer
+    // and remounting a fresh enter animation from full height while the
+    // keyboard inset was still mid-flight, which was the spam-toggle jump.
+    val sheetProgress = remember { Animatable(0f) }
+    val sheetAlpha = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableIntStateOf(0) }
+    val dragOffset = remember { Animatable(0f) }
     val composerScope = rememberCoroutineScope()
+    val dragThresholdPx = with(density) { 72.dp.toPx() }
+    var dragTickFired by remember { mutableStateOf(false) }
 
-    // Animate out first, then run the captured action exactly once.
-    // `closing` guards against double-taps / re-entrant dismissals.
-    val closeSheet: (() -> Unit) -> Unit = { action ->
-        if (!closing) {
-            closing = true
-            pendingAction = action
-            sheetVisible = false
-        }
+    fun retainDraft() {
+        if (!isNew) return
+        ComposerDraft.text = text
+        ComposerDraft.description = description
+        ComposerDraft.category = category
+        ComposerDraft.priority = priority
+        ComposerDraft.dueAt = selectedDueAt
+        ComposerDraft.hasDueTime = selectedHasDueTime
+        ComposerDraft.manualDueOverride = manualDueOverride
     }
-    val dismissSheet: () -> Unit = { closeSheet(onDismiss) }
+
+    // Close intent is reported immediately; the host flips `visible` and
+    // the progress spring runs the exit. No fixed dismiss timer.
+    val closeSheet: (() -> Unit) -> Unit = { action ->
+        if (visible) action()
+    }
+    val dismissSheet: () -> Unit = {
+        retainDraft()
+        closeSheet(onDismiss)
+    }
     val saveTask: () -> Unit = {
-        val finalTitle = parsed.title.ifBlank { text.trim() }
-        if (finalTitle.isNotBlank() && !closing) {
+        if (canSave && visible) {
             view.confirmHaptic()
-            val capturedDescription = description
+            if (isNew) ComposerDraft.clear()
+            val capturedDescription = description.trim()
             val capturedCategory = category
             val capturedPriority = priority
-            val capturedDueAt = parsedDueAt
-            val capturedHasDueTime = parsedHasDueTime
+            val capturedDueAt = effectiveDueAt
+            val capturedHasDueTime = effectiveHasDueTime
+            val capturedTitle = finalTitle
             closeSheet {
                 onSave(
-                    finalTitle,
+                    capturedTitle,
                     capturedDescription,
                     capturedCategory,
                     capturedPriority,
@@ -235,494 +325,787 @@ internal fun TaskComposer(
         closeSheet(onDelete)
     }
 
-    LaunchedEffect(task?.id, initialCategory) {
-        sheetVisible = true
-        delay(180)
-        titleFocusRequester.requestFocus()
-        keyboardController?.show()
+    fun applyManualDue(dueAt: Long?, hasTime: Boolean) {
+        selectedDueAt = dueAt
+        selectedHasDueTime = hasTime
+        manualDueOverride = true
     }
-    // Fire the pending action once the exit animation has finished.
-    // The parent keeps this composable mounted until then because
-    // showComposer only flips inside the action itself.
-    LaunchedEffect(closing) {
-        if (closing) {
-            delay(300)
-            val action = pendingAction
-            pendingAction = null
-            if (action != null) action() else onDismiss()
+
+    fun clearSchedule() {
+        // Strip a live parsed phrase from the title so it doesn't
+        // immediately re-parse; manual schedules leave the title alone.
+        if (parseLive) text = parsed.title
+        applyManualDue(null, false)
+    }
+
+    fun pickDate(date: LocalDate) {
+        val existingTime = if (effectiveHasDueTime) {
+            effectiveDueAt?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime()
+            }
+        } else {
+            null
         }
+        val time = existingTime ?: LocalTime.MIDNIGHT
+        applyManualDue(
+            LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            existingTime != null,
+        )
     }
-    BackHandler(enabled = !closing) { dismissSheet() }
 
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = sheetVisible,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(220)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (isBlurEnabled(LocalContext.current)) 0.20f else 0.32f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = dismissSheet,
-                    ),
+    fun pickTime(time: LocalTime?) {
+        val date = effectiveDueAt?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+        } ?: LocalDate.now()
+        if (time == null) {
+            // Clear time only, keep the date.
+            applyManualDue(
+                LocalDateTime.of(date, LocalTime.MIDNIGHT)
+                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                false,
+            )
+        } else {
+            applyManualDue(
+                LocalDateTime.of(date, time)
+                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                true,
             )
         }
-        AnimatedVisibility(
-            visible = sheetVisible,
+    }
+
+    // Single driver for enter/exit. When `visible` flips mid-animation
+    // this effect restarts and animateTo continues from the current value
+    // with the spring's current velocity, so rapid open/close reverses
+    // smoothly from wherever the sheet is.
+    LaunchedEffect(visible) {
+        if (visible) {
+            launch { sheetAlpha.animateTo(1f, tween(200)) }
+            launch {
+                dragOffset.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            }
+            sheetProgress.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+        } else {
+            launch { sheetAlpha.animateTo(0f, tween(180)) }
+            sheetProgress.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            // Only once fully closed: hiding the keyboard earlier made the
+            // IME inset animate against the sheet on a quick re-open. If
+            // re-opened mid-exit this effect is cancelled before here, so
+            // the keyboard (and inset) simply stays put.
+            dragOffset.snapTo(0f)
+            keyboardController?.hide()
+        }
+    }
+    LaunchedEffect(visible) {
+        if (visible) {
+            delay(180)
+            titleFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+    BackHandler(enabled = visible) { dismissSheet() }
+
+    val blurOn = isBlurEnabled(context)
+    val baseScrim = if (blurOn) 0.20f else 0.32f
+    val menuScrim by animateFloatAsState(
+        targetValue = if (anyMenuOpen) baseScrim + 0.10f else baseScrim,
+        animationSpec = tween(200),
+        label = "composerMenuScrim",
+    )
+    // Scrim lightens as the sheet is dragged away.
+    val dragFraction = (dragOffset.value / (dragThresholdPx * 4f)).coerceIn(0f, 1f)
+    val scrimAlpha = menuScrim * sheetProgress.value * (1f - dragFraction * 0.7f)
+
+    // Schedule chip pops when a parsed date lands.
+    val scheduleChipScale = remember { Animatable(1f) }
+    LaunchedEffect(effectiveDueAt) {
+        if (effectiveDueAt != null) {
+            scheduleChipScale.snapTo(1.08f)
+            scheduleChipScale.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Scrim: alpha follows sheet progress. Only clickable while the
+        // sheet is (being) shown — during exit it must not swallow the
+        // FAB tap that re-opens the composer.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .then(
+                    if (visible) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = dismissSheet,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .imePadding(),
-            enter = slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it } +
-                fadeIn(tween(220)),
-            exit = slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it } +
-                fadeOut(tween(200)),
+                .imePadding()
+                .then(
+                    if (visible) Modifier else Modifier.clearAndSetSemantics {},
+                ),
         ) {
             Surface(
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-                color = colors.surface,
+                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                color = colors.surfaceContainerHigh,
                 contentColor = colors.onSurface,
                 shadowElevation = 18.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 640.dp)
-                    .offset { IntOffset(0, dragOffset.value.roundToInt()) },
+                    .onSizeChanged { sheetHeightPx = it.height }
+                    .graphicsLayer { alpha = sheetAlpha.value }
+                    .offset {
+                        val enterOffset =
+                            ((1f - sheetProgress.value) * sheetHeightPx).roundToInt()
+                        IntOffset(0, enterOffset + dragOffset.value.roundToInt())
+                    },
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Drag handle: swipe down past the threshold to dismiss.
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // 48dp header zone under the overlaid handle; the
+                        // whole zone drags, not just the handle strip.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .draggable(
+                                    enabled = visible,
+                                    orientation = Orientation.Vertical,
+                                    state = rememberDraggableState { delta ->
+                                        composerScope.launch {
+                                            val next = (dragOffset.value + delta).coerceAtLeast(0f)
+                                            dragOffset.snapTo(next)
+                                            if (next > dragThresholdPx && !dragTickFired) {
+                                                dragTickFired = true
+                                                view.tickHaptic()
+                                            }
+                                            if (next <= dragThresholdPx) dragTickFired = false
+                                        }
+                                    },
+                                    onDragStopped = { velocity ->
+                                        dragTickFired = false
+                                        if (dragOffset.value > dragThresholdPx || velocity > 900f) {
+                                            dismissSheet()
+                                        } else {
+                                            composerScope.launch {
+                                                dragOffset.animateTo(
+                                                    0f,
+                                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                                )
+                                            }
+                                        }
+                                    },
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+                        ) {
+                            if (!isNew) {
+                                Text(
+                                    "Edit task",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                                )
+                            }
+                            // Filled title field, same language as search.
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(colors.surfaceBright)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            ) {
+                                BasicTextField(
+                                    value = text,
+                                    onValueChange = { newText ->
+                                        // Typing after a manual pick
+                                        // re-arms the parser: last
+                                        // action wins.
+                                        if (manualDueOverride && newText != text) {
+                                            manualDueOverride = false
+                                        }
+                                        text = newText
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(titleFocusRequester)
+                                        .semantics { contentDescription = "Task title" }
+                                        .pointerInput(highlightRanges) {
+                                            if (highlightRanges.isEmpty()) return@pointerInput
+                                            detectTapGestures { position ->
+                                                val layout = titleLayout ?: return@detectTapGestures
+                                                val offset = layout.getOffsetForPosition(position)
+                                                if (highlightRanges.any { offset in it }) {
+                                                    // Tap the highlight to
+                                                    // un-parse: keep the
+                                                    // words, drop the date.
+                                                    view.tickHaptic()
+                                                    applyManualDue(null, false)
+                                                }
+                                            }
+                                        },
+                                    textStyle = MaterialTheme.typography.titleLarge.copy(
+                                        color = colors.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(colors.primary),
+                                    visualTransformation = dateHighlight,
+                                    onTextLayout = { titleLayout = it },
+                                    minLines = 1,
+                                    maxLines = 2,
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = KeyboardCapitalization.Sentences,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (canSave) saveTask() else keyboardController?.hide()
+                                        },
+                                    ),
+                                    decorationBox = { innerTextField ->
+                                        Box {
+                                            if (text.isEmpty()) {
+                                                Text(
+                                                    "What needs doing?",
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    color = colors.onSurfaceVariant,
+                                                )
+                                            }
+                                            innerTextField()
+                                        }
+                                    },
+                                )
+                            }
+                            // Ghost note row: calm until needed.
+                            AnimatedVisibility(
+                                visible = !noteExpanded,
+                                enter = fadeIn(tween(160)) + expandVertically(
+                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                ),
+                                exit = fadeOut(tween(120)) + shrinkVertically(
+                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            noteExpanded = true
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .semantics { contentDescription = "Add a note" },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Notes,
+                                        contentDescription = null,
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        "Add a note",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            AnimatedVisibility(
+                                visible = noteExpanded,
+                                enter = fadeIn(tween(180)) + expandVertically(
+                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                ),
+                                exit = fadeOut(tween(120)) + shrinkVertically(
+                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                ),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(colors.surfaceBright)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .animateContentSize(
+                                            spring(dampingRatio = 0.9f, stiffness = 500f),
+                                        ),
+                                ) {
+                                    BasicTextField(
+                                        value = description,
+                                        onValueChange = { description = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(descriptionFocusRequester)
+                                            .semantics { contentDescription = "Task note" },
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                            color = colors.onSurface,
+                                        ),
+                                        cursorBrush = SolidColor(colors.primary),
+                                        minLines = 1,
+                                        maxLines = 4,
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.Sentences,
+                                            imeAction = ImeAction.Default,
+                                        ),
+                                        decorationBox = { innerTextField ->
+                                            Box {
+                                                if (description.isEmpty()) {
+                                                    Text(
+                                                        "Add a note…",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = colors.onSurfaceVariant,
+                                                    )
+                                                }
+                                                innerTextField()
+                                            }
+                                        },
+                                    )
+                                }
+                                LaunchedEffect(noteExpanded) {
+                                    if (noteExpanded && description.isEmpty()) {
+                                        delay(120)
+                                        descriptionFocusRequester.requestFocus()
+                                        keyboardController?.show()
+                                    }
+                                }
+                            }
+                            // Chip row: project chip takes the remaining width so its
+                            // name shows in full; Schedule is icon-only until a
+                            // date is set, and both side chips are capped so a
+                            // long schedule label ellipsises before the project
+                            // name does.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(max = 128.dp)
+                                        .graphicsLayer {
+                                            scaleX = scheduleChipScale.value
+                                            scaleY = scheduleChipScale.value
+                                        },
+                                ) {
+                                    ComposerChip(
+                                        label = if (effectiveDueAt == null) "" else scheduleChipLabel(effectiveDueAt, effectiveHasDueTime),
+                                        icon = Icons.Rounded.CalendarMonth,
+                                        selected = effectiveDueAt != null,
+                                        expanded = scheduleMenuExpanded,
+                                        contentDescription = "Schedule",
+                                        onClick = {
+                                            view.tickHaptic()
+                                            scheduleTimeMode = false
+                                            scheduleMenuExpanded = true
+                                        },
+                                        onLongClick = if (effectiveDueAt != null) {
+                                            {
+                                                view.tickHaptic()
+                                                clearSchedule()
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    ScheduleMenu(
+                                        expanded = scheduleMenuExpanded,
+                                        timeMode = scheduleTimeMode,
+                                        effectiveDueAt = effectiveDueAt,
+                                        effectiveHasDueTime = effectiveHasDueTime,
+                                        onDismiss = { scheduleMenuExpanded = false },
+                                        onPickDate = { date ->
+                                            view.tickHaptic()
+                                            pickDate(date)
+                                            scheduleMenuExpanded = false
+                                        },
+                                        onNoDate = {
+                                            view.tickHaptic()
+                                            clearSchedule()
+                                            scheduleMenuExpanded = false
+                                        },
+                                        onChooseDate = {
+                                            scheduleMenuExpanded = false
+                                            showDatePicker = true
+                                        },
+                                        onTimeMode = { scheduleTimeMode = true },
+                                        onBackToDates = { scheduleTimeMode = false },
+                                        onPickTime = { time ->
+                                            view.tickHaptic()
+                                            pickTime(time)
+                                            scheduleMenuExpanded = false
+                                            scheduleTimeMode = false
+                                        },
+                                        onCustomTime = {
+                                            scheduleMenuExpanded = false
+                                            scheduleTimeMode = false
+                                            showTimePicker = true
+                                        },
+                                    )
+                                }
+                                Box(modifier = Modifier.weight(1f)) {
+                                    val pastel = projectColors(category, colors.background)
+                                    ComposerChip(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = category,
+                                        dotColor = pastel.content,
+                                        containerOverride = pastel.container,
+                                        contentOverride = pastel.content,
+                                        selected = true,
+                                        expanded = projectMenuExpanded,
+                                        contentDescription = "Project",
+                                        onClick = {
+                                            view.tickHaptic()
+                                            projectMenuExpanded = true
+                                        },
+                                        onLongClick = null,
+                                    )
+                                    SegmentedMenu(
+                                        expanded = projectMenuExpanded,
+                                        onDismiss = { projectMenuExpanded = false },
+                                    ) {
+                                        projectOptions.forEach { project ->
+                                            val projectPastel =
+                                                projectColors(project, colors.background)
+                                            SegmentedMenuItem(
+                                                label = project,
+                                                dotColor = projectPastel.content,
+                                                selected = project == category,
+                                                onClick = {
+                                                    view.tickHaptic()
+                                                    category = project
+                                                    projectMenuExpanded = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                Box(modifier = Modifier.widthIn(max = 118.dp)) {
+                                    ComposerChip(
+                                        label = if (priority == Priority.NONE) {
+                                            "Priority"
+                                        } else {
+                                            priorityLabel(priority)
+                                        },
+                                        dotColor = priorityDotColor(priority),
+                                        selected = priority != Priority.NONE,
+                                        expanded = priorityMenuExpanded,
+                                        contentDescription = "Priority",
+                                        onClick = {
+                                            view.tickHaptic()
+                                            priorityMenuExpanded = true
+                                        },
+                                        onLongClick = if (priority != Priority.NONE) {
+                                            {
+                                                view.tickHaptic()
+                                                priority = Priority.NONE
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    SegmentedMenu(
+                                        expanded = priorityMenuExpanded,
+                                        onDismiss = { priorityMenuExpanded = false },
+                                    ) {
+                                        listOf(
+                                            Priority.HIGH,
+                                            Priority.MEDIUM,
+                                            Priority.LOW,
+                                            Priority.NONE,
+                                        ).forEach { option ->
+                                            SegmentedMenuItem(
+                                                label = priorityLabel(option),
+                                                dotColor = priorityDotColor(option),
+                                                selected = option == priority,
+                                                onClick = {
+                                                    view.tickHaptic()
+                                                    priority = option
+                                                    priorityMenuExpanded = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Pinned footer, outside the scroll area.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!isNew) {
+                                IconButton(
+                                    onClick = deleteTask,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .semantics { contentDescription = "Delete task" },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        tint = colors.error,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Button(
+                                onClick = saveTask,
+                                enabled = canSave,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.primary,
+                                    disabledContainerColor = colors.surfaceVariant,
+                                    disabledContentColor = colors.onSurfaceVariant,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    if (isNew) "Add task" else "Save changes",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                    // Overlaid handle + content fade beneath it.
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .draggable(
-                                orientation = Orientation.Vertical,
-                                state = rememberDraggableState { delta ->
-                                    composerScope.launch {
-                                        dragOffset.snapTo(
-                                            (dragOffset.value + delta).coerceAtLeast(0f),
-                                        )
-                                    }
-                                },
-                                onDragStopped = { velocity ->
-                                    if (dragOffset.value > 120f || velocity > 900f) {
-                                        dismissSheet()
-                                    } else {
-                                        dragOffset.animateTo(0f, tween(220))
-                                    }
-                                },
-                            )
-                            .padding(top = 10.dp, bottom = 6.dp),
-                        contentAlignment = Alignment.Center,
+                            .height(48.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        colors.surfaceContainerHigh,
+                                        colors.surfaceContainerHigh.copy(alpha = 0f),
+                                    ),
+                                ),
+                            ),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
                         Box(
                             modifier = Modifier
+                                .padding(top = 12.dp)
                                 .size(width = 40.dp, height = 4.dp)
                                 .clip(CircleShape)
                                 .background(colors.outlineVariant),
                         )
                     }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(titleFocusRequester),
-                textStyle = MaterialTheme.typography.titleLarge.copy(
-                    color = colors.onSurface,
-                ),
-                cursorBrush = SolidColor(colors.primary),
-                visualTransformation = dateHighlight,
-                minLines = 1,
-                maxLines = 2,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (text.isNotBlank()) saveTask() else keyboardController?.hide()
-                    },
-                ),
-                decorationBox = { innerTextField ->
-                    Box {
-                        if (text.isEmpty()) {
-                            Text(
-                                "What needs doing?",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.onSurfaceVariant.copy(alpha = 0.65f),
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-            )
-            BasicTextField(
-                value = description,
-                onValueChange = { description = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-                cursorBrush = SolidColor(colors.primary),
-                minLines = 1,
-                maxLines = 3,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                ),
-                decorationBox = { innerTextField ->
-                    Box {
-                        if (description.isEmpty()) {
-                            Text(
-                                "Add a note…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant.copy(alpha = 0.65f),
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box {
-                    val scheduleLabel = parsedDueAt?.let {
-                        val local = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
-                        val dateLabel = when (local.toLocalDate()) {
-                            LocalDate.now() -> "Today"
-                            LocalDate.now().plusDays(1) -> "Tmrw"
-                            else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
-                        }
-                        if (parsedHasDueTime) {
-                            val timeLabel = local.format(
-                                DateTimeFormatter.ofPattern(
-                                    if (local.minute == 0) "ha" else "h:mma",
-                                    Locale.getDefault(),
-                                ),
-                            ).lowercase(Locale.getDefault())
-                            "$dateLabel $timeLabel"
-                        } else {
-                            dateLabel
-                        }
-                    } ?: "Schedule"
-                    ComposerChip(
-                        label = scheduleLabel,
-                        width = 148.dp,
-                        icon = Icons.Rounded.CalendarMonth,
-                        selected = parsedDueAt != null,
-                        expanded = scheduleMenuExpanded,
-                        onClick = {
-                            scheduleMenuExpanded = true
-                        },
-                    )
-                    DropdownMenu(
-                        expanded = scheduleMenuExpanded,
-                        onDismissRequest = { scheduleMenuExpanded = false },
-                        modifier = Modifier.widthIn(min = 208.dp),
-                        shape = MaterialTheme.shapes.large,
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        listOf(
-                            "Today" to LocalDate.now(),
-                            "Tomorrow" to LocalDate.now().plusDays(1),
-                            "In a week" to LocalDate.now().plusWeeks(1),
-                            "In a month" to LocalDate.now().plusMonths(1),
-                        ).forEach { (label, date) ->
-                            DropdownMenuItem(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                text = { Text(label) },
-                                leadingIcon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                onClick = {
-                                    view.tickHaptic()
-                                    selectedDueAt = LocalDateTime.of(date, LocalTime.MIDNIGHT)
-                                        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                                    selectedHasDueTime = false
-                                    manualDueOverride = true
-                                    scheduleMenuExpanded = false
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            text = { Text("Choose date") },
-                            leadingIcon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                            onClick = {
-                                scheduleMenuExpanded = false
-                                showDatePicker = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            text = { Text(if (parsedHasDueTime) "Change time" else "Add time") },
-                            leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                            onClick = {
-                                scheduleMenuExpanded = false
-                                val existing = if (parsedHasDueTime) {
-                                    parsedDueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime() }
-                                } else {
-                                    null
-                                } ?: LocalTime.of(9, 0)
-                                TimePickerDialog(
-                                    context,
-                                    { _, hour, minute ->
-                                        val date = parsedDueAt?.let {
-                                            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
-                                        } ?: LocalDate.now()
-                                        selectedDueAt = LocalDateTime.of(date, LocalTime.of(hour, minute))
-                                            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                                        selectedHasDueTime = true
-                                        manualDueOverride = true
-                                        if (parsedDueAt == null && text.isNotBlank()) {
-                                            text = "${text.trim()} today"
-                                        }
-                                    },
-                                    existing.hour,
-                                    existing.minute,
-                                    false,
-                                ).show()
-                            },
-                        )
-                        if (parsedDueAt != null) {
-                            DropdownMenuItem(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                text = { Text("Remove schedule") },
-                                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                onClick = {
-                                    view.tickHaptic()
-                                    text = displayTitle
-                                    selectedDueAt = null
-                                    selectedHasDueTime = false
-                                    manualDueOverride = true
-                                    scheduleMenuExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-                Box {
-                    ComposerChip(
-                        label = category,
-                        width = 148.dp,
-                        icon = Icons.Rounded.FolderOpen,
-                        selected = category != initialCategory,
-                        expanded = projectMenuExpanded,
-                        onClick = {
-                            projectMenuExpanded = true
-                        },
-                    )
-                    DropdownMenu(
-                        expanded = projectMenuExpanded,
-                        onDismissRequest = { projectMenuExpanded = false },
-                        modifier = Modifier.widthIn(min = 192.dp),
-                        shape = MaterialTheme.shapes.large,
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        projectOptions.forEach { project ->
-                            DropdownMenuItem(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                text = { Text(project) },
-                                onClick = {
-                                    view.tickHaptic()
-                                    category = project
-                                    projectMenuExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-                Box {
-                    val priorityDot = when (priority) {
-                        Priority.NONE -> colors.outline
-                        Priority.HIGH -> colors.error
-                        Priority.MEDIUM -> colors.secondary
-                        Priority.LOW -> colors.primary
-                    }
-                    ComposerChip(
-                        width = 148.dp,
-                        label = if (priority == Priority.NONE) {
-                            "Priority"
-                        } else {
-                            priority.name.lowercase().replaceFirstChar { it.uppercase() }
-                        },
-                        dotColor = priorityDot,
-                        selected = priority != Priority.NONE,
-                        expanded = priorityMenuExpanded,
-                        onClick = {
-                            priorityMenuExpanded = true
-                        },
-                    )
-                    DropdownMenu(
-                        expanded = priorityMenuExpanded,
-                        onDismissRequest = { priorityMenuExpanded = false },
-                        modifier = Modifier.widthIn(min = 176.dp),
-                        shape = MaterialTheme.shapes.large,
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        Priority.values().forEach { option ->
-                            DropdownMenuItem(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                text = { Text(option.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                                onClick = {
-                                    view.tickHaptic()
-                                    priority = option
-                                    priorityMenuExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (task != null) {
-                    IconButton(onClick = deleteTask) {
-                        Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = "Delete task",
-                            tint = colors.error,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                Text(
-                    "Enter saves",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Normal,
-                    color = colors.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = if (task != null) 2.dp else 0.dp),
-                )
-                Button(
-                    onClick = saveTask,
-                    enabled = text.isNotBlank(),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        if (task == null) "Add task" else "Save changes",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                    }
                 }
             }
         }
-    }
     }
 
     if (showDatePicker) {
-        val initialDate = parsedDueAt?.let {
+        val initialDate = effectiveDueAt?.let {
             Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
         }
+        val todayUtcMillis = LocalDate.now()
+            .atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialDate?.atStartOfDay(ZoneId.of("UTC"))?.toInstant()?.toEpochMilli(),
+            initialSelectedDateMillis = initialDate
+                ?.atStartOfDay(ZoneId.of("UTC"))?.toInstant()?.toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    utcTimeMillis >= todayUtcMillis
+
+                override fun isSelectableYear(year: Int): Boolean =
+                    year >= LocalDate.now().year
+            },
         )
         DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
+            onDismissRequest = {
+                showDatePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
                         datePickerState.selectedDateMillis?.let { millis ->
-                            val date = Instant.ofEpochMilli(millis).atZone(ZoneId.of("UTC")).toLocalDate()
-                            val time = if (parsedHasDueTime) {
-                                parsedDueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime() }
-                            } else {
-                                null
-                            } ?: LocalTime.MIDNIGHT
-                            selectedDueAt = LocalDateTime.of(date, time)
-                                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                            selectedHasDueTime = parsedHasDueTime
-                            manualDueOverride = true
+                            val date = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneId.of("UTC")).toLocalDate()
+                            view.tickHaptic()
+                            pickDate(date)
                         }
                         showDatePicker = false
+                        titleFocusRequester.requestFocus()
+                        keyboardController?.show()
                     },
                 ) { Text("Set date") }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDatePicker = false
+                        titleFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    },
+                ) { Text("Cancel") }
+            },
         ) {
             DatePicker(state = datePickerState)
         }
     }
+
+    if (showTimePicker) {
+        val existing = if (effectiveHasDueTime) {
+            effectiveDueAt?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime()
+            }
+        } else {
+            null
+        } ?: LocalTime.of(9, 0)
+        val timePickerState = rememberTimePickerState(
+            initialHour = existing.hour,
+            initialMinute = existing.minute,
+            is24Hour = DateFormat.is24HourFormat(context),
+        )
+        AlertDialog(
+            onDismissRequest = {
+                showTimePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
+            },
+            title = { Text("Set time") },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        view.tickHaptic()
+                        pickTime(LocalTime.of(timePickerState.hour, timePickerState.minute))
+                        showTimePicker = false
+                        titleFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    },
+                ) { Text("Set time") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showTimePicker = false
+                        titleFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    },
+                ) { Text("Cancel") }
+            },
+        )
+    }
 }
 
+private fun priorityLabel(priority: Priority): String = when (priority) {
+    Priority.NONE -> "None"
+    Priority.LOW -> "Low"
+    Priority.MEDIUM -> "Medium"
+    Priority.HIGH -> "High"
+}
+
+@Composable
+private fun priorityDotColor(priority: Priority): Color {
+    val colors = MaterialTheme.colorScheme
+    // Unified with task-card priority treatment (Low is neutral, not blue).
+    return when (priority) {
+        Priority.NONE -> colors.outline
+        Priority.HIGH -> colors.error
+        Priority.MEDIUM -> colors.secondary
+        Priority.LOW -> colors.onSurfaceVariant
+    }
+}
+
+private fun scheduleChipLabel(dueAt: Long?, hasDueTime: Boolean): String {
+    if (dueAt == null) return "Schedule"
+    val local = Instant.ofEpochMilli(dueAt).atZone(ZoneId.systemDefault())
+    val dateLabel = when (local.toLocalDate()) {
+        LocalDate.now() -> "Today"
+        LocalDate.now().plusDays(1) -> "Tmrw"
+        else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+    }
+    if (!hasDueTime) return dateLabel
+    val timeLabel = local.format(
+        DateTimeFormatter.ofPattern(
+            if (local.minute == 0) "ha" else "h:mma",
+            Locale.getDefault(),
+        ),
+    ).lowercase(Locale.getDefault())
+    return "$dateLabel $timeLabel"
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ComposerChip(
     label: String,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    contentDescription: String,
     modifier: Modifier = Modifier,
-    width: androidx.compose.ui.unit.Dp,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    icon: ImageVector? = null,
     dotColor: Color? = null,
+    containerOverride: Color? = null,
+    contentOverride: Color? = null,
     selected: Boolean = false,
     expanded: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else colors.surfaceVariant,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        targetValue = containerOverride
+            ?: if (selected) colors.primaryContainer else colors.surfaceBright,
+        animationSpec = tween(220),
         label = "composerChipContainer",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        targetValue = contentOverride
+            ?: if (selected) colors.onPrimaryContainer else colors.onSurface,
+        animationSpec = tween(220),
         label = "composerChipContent",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) colors.primary else colors.outlineVariant,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = tween(220),
         label = "composerChipBorder",
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) colors.onPrimaryContainer else colors.primary,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "composerChipIconTint",
-    )
-    val animatedDotColor by animateColorAsState(
-        targetValue = dotColor ?: Color.Transparent,
-        animationSpec = tween(200, easing = FastOutSlowInEasing),
-        label = "composerChipDotColor",
     )
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        animationSpec = tween(200),
         label = "composerChipArrowRotation",
     )
-    Surface(
-        onClick = onClick,
-        color = containerColor,
-        contentColor = contentColor,
-        shape = CircleShape,
-        border = BorderStroke(1.dp, borderColor),
+    Box(
         modifier = modifier
-            .width(width)
-            .height(44.dp),
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(BorderStroke(1.dp, borderColor), CircleShape)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .semantics {
+                this.contentDescription = contentDescription
+                stateDescription = label.ifEmpty { contentDescription }
+            }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -731,22 +1114,20 @@ private fun ComposerChip(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(animatedDotColor),
+                        .background(dotColor),
                 )
             } else if (icon != null) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(16.dp),
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            AnimatedContent(
-                modifier = Modifier.weight(1f).height(20.dp),
-                contentAlignment = Alignment.CenterStart,
+            if (label.isNotEmpty()) AnimatedContent(
                 targetState = label,
                 transitionSpec = {
-                    (fadeIn(tween(150)) + slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 3 })
+                    (fadeIn(tween(150)) + slideInVertically(tween(190)) { it / 3 })
                         .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
                 },
                 label = "composerChipLabel",
@@ -754,9 +1135,10 @@ private fun ComposerChip(
                 Text(
                     visibleLabel,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        lineHeight = 14.sp,
+                        lineHeight = 16.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
+                    color = contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -769,6 +1151,219 @@ private fun ComposerChip(
                     .size(16.dp)
                     .rotate(arrowRotation),
             )
+        }
+    }
+}
+
+/**
+ * Sameer-style segmented menu: transparent popup, items are 16dp cards
+ * with 2dp gaps. Focusable=false keeps the keyboard up behind it.
+ */
+@Composable
+private fun SegmentedMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier
+            .widthIn(min = 232.dp, max = 280.dp)
+            .background(Color.Transparent),
+        shape = RoundedCornerShape(16.dp),
+        containerColor = Color.Transparent,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+        properties = PopupProperties(focusable = false),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 2.dp),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SegmentedMenuItem(
+    label: String,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    dotColor: Color? = null,
+    icon: ImageVector? = null,
+    trailing: String? = null,
+    destructive: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val contentColor = if (destructive) colors.error else colors.onSurface
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainerHigh,
+        contentColor = contentColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics {
+                contentDescription = label
+                if (selected) stateDescription = "Selected"
+            },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+            } else if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (destructive) colors.error else colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (trailing != null) {
+                Text(
+                    trailing,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            if (selected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleMenu(
+    expanded: Boolean,
+    timeMode: Boolean,
+    effectiveDueAt: Long?,
+    effectiveHasDueTime: Boolean,
+    onDismiss: () -> Unit,
+    onPickDate: (LocalDate) -> Unit,
+    onNoDate: () -> Unit,
+    onChooseDate: () -> Unit,
+    onTimeMode: () -> Unit,
+    onBackToDates: () -> Unit,
+    onPickTime: (LocalTime?) -> Unit,
+    onCustomTime: () -> Unit,
+) {
+    val today = LocalDate.now()
+    val selectedDate = effectiveDueAt?.let {
+        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+    val selectedTime = if (effectiveHasDueTime) {
+        effectiveDueAt?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime()
+        }
+    } else {
+        null
+    }
+    val dateFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+    fun trailing(date: LocalDate): String = date.format(dateFormatter)
+
+    SegmentedMenu(expanded = expanded, onDismiss = onDismiss) {
+        if (!timeMode) {
+            val weekend = today.with(DayOfWeek.SATURDAY).let {
+                if (it.isBefore(today)) it.plusWeeks(1) else it
+            }
+            listOf(
+                "Today" to today,
+                "Tomorrow" to today.plusDays(1),
+                "This Weekend" to weekend,
+                "Next Week" to today.plusWeeks(1),
+            ).forEach { (label, date) ->
+                SegmentedMenuItem(
+                    label = label,
+                    icon = Icons.Rounded.CalendarMonth,
+                    trailing = trailing(date),
+                    selected = selectedDate == date,
+                    onClick = { onPickDate(date) },
+                )
+            }
+            SegmentedMenuItem(
+                label = "Choose date…",
+                icon = Icons.Rounded.CalendarMonth,
+                onClick = onChooseDate,
+            )
+            SegmentedMenuItem(
+                label = if (effectiveHasDueTime) "Change time" else "Add time",
+                icon = Icons.Rounded.Schedule,
+                trailing = selectedTime?.format(
+                    DateTimeFormatter.ofPattern("h:mma", Locale.getDefault()),
+                )?.lowercase(Locale.getDefault()),
+                onClick = onTimeMode,
+            )
+            if (effectiveDueAt != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                SegmentedMenuItem(
+                    label = "No date",
+                    icon = Icons.Rounded.Close,
+                    destructive = true,
+                    onClick = onNoDate,
+                )
+            }
+        } else {
+            SegmentedMenuItem(
+                label = "Back",
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                onClick = onBackToDates,
+            )
+            listOf(
+                "Morning" to LocalTime.of(9, 0),
+                "Afternoon" to LocalTime.of(15, 0),
+                "Evening" to LocalTime.of(18, 0),
+            ).forEach { (label, time) ->
+                SegmentedMenuItem(
+                    label = label,
+                    icon = Icons.Rounded.Schedule,
+                    trailing = time.format(
+                        DateTimeFormatter.ofPattern("ha", Locale.getDefault()),
+                    ).lowercase(Locale.getDefault()),
+                    selected = selectedTime == time,
+                    onClick = { onPickTime(time) },
+                )
+            }
+            SegmentedMenuItem(
+                label = "Custom time…",
+                icon = Icons.Rounded.Schedule,
+                onClick = onCustomTime,
+            )
+            if (effectiveHasDueTime) {
+                Spacer(modifier = Modifier.height(6.dp))
+                SegmentedMenuItem(
+                    label = "Clear time",
+                    icon = Icons.Rounded.Close,
+                    destructive = true,
+                    onClick = { onPickTime(null) },
+                )
+            }
         }
     }
 }
