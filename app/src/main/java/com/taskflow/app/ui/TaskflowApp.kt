@@ -4,7 +4,6 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -45,14 +44,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -171,12 +175,17 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
     }
+    val morphState = remember { ComposerMorphState() }
     val addTask = {
+        morphState.originRect = morphState.fabRect
+        morphState.originIsFab = true
         editingTask = null
         composerProject = "Personal"
         showComposer = true
     }
     val addTaskToProject: (String) -> Unit = { project ->
+        morphState.originRect = morphState.fabRect
+        morphState.originIsFab = true
         editingTask = null
         composerProject = project
         showComposer = true
@@ -223,6 +232,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
+      CompositionLocalProvider(LocalComposerMorph provides morphState) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
             (context as? MainActivity)?.window?.let { window ->
@@ -238,11 +248,15 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
         val blurEnabled = isBlurEnabled(context)
-        val composerBlurRadius by animateDpAsState(
-            targetValue = if (showComposer) 18.dp else 0.dp,
-            animationSpec = Motion.gentle(),
-            label = "composerBlurRadius",
-        )
+        // Blur radius follows morph progress directly: the old
+        // animateDpAsState retargeted a fresh spring on every
+        // toggle, lagging the sheet and leaving a ghost/double-
+        // exposure of the feed during spam open/close.
+        val composerBlurRadius by remember {
+            derivedStateOf {
+                (18f * morphState.progress.value.coerceIn(0f, 1f)).dp
+            }
+        }
         val showFloatingNav = destination != Destination.SETTINGS &&
             destination != Destination.SEARCH && floatingNavigation
         Box(modifier = Modifier.fillMaxSize()) {
@@ -289,7 +303,19 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 8.dp),
+                            modifier = Modifier
+                                .padding(bottom = if (floatingNavigation) 100.dp else 8.dp)
+                                .onGloballyPositioned { morphState.fabRect = it.boundsInRoot() }
+                                .graphicsLayer {
+                                    // Morph surface replaces the FAB.
+                                    // Continuous alpha (the old 0.01
+                                    // threshold snapped the FAB on/off
+                                    // against the morph blob). Tap
+                                    // target stays for spam re-open.
+                                    val t = (morphState.progress.value / 0.08f)
+                                        .coerceIn(0f, 1f)
+                                    alpha = 1f - t * t * (3f - 2f * t)
+                                },
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
@@ -591,7 +617,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     visible = destination != Destination.SETTINGS &&
                         destination != Destination.SEARCH &&
                         floatingNavigation,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            val p = morphState.progress.value.coerceIn(0f, 1f)
+                            alpha = 1f - p
+                            translationY = 12.dp.toPx() * p
+                        },
                     enter = fadeIn(Motion.fade(190)) +
                         slideInVertically(Motion.standard()) { it / 3 } +
                         scaleIn(initialScale = 0.96f, animationSpec = Motion.snappy()),
@@ -638,4 +670,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
     }
+      }
+
 }
