@@ -156,6 +156,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         }
     }
     val snackbarHostState = remember { SnackbarHostState() }
+    // The composer sheet covers the snackbar zone; a toast left running
+    // underneath it would expire unseen, so opening the composer
+    // dismisses any showing toast.
+    LaunchedEffect(showComposer) {
+        if (showComposer) snackbarHostState.currentSnackbarData?.dismiss()
+    }
     val coroutineScope = rememberCoroutineScope()
     val completeTask: (Task) -> Unit = { task ->
         if (task.isCompleted) {
@@ -265,21 +271,44 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
                 snackbarHost = {
+                    // Scaffold already lifts the snackbar above the FAB
+                    // slot (whose measured height includes the FAB's
+                    // 100dp bottom padding in floating mode), so only a
+                    // small gap is needed here. The old 96dp vertical
+                    // padding double-counted that lift and left the toast
+                    // floating mid-list. When the FAB is hidden
+                    // (Settings/Search) there is no slot to lift over,
+                    // so inset from the navigation bar instead.
+                    // Colours use the themed container ladder, not
+                    // inverseSurface: in dark/AMOLED schemes the inverse
+                    // roles are near-white by design, which read as a
+                    // white toast on a black screen.
+                    val fabVisible = destination != Destination.SETTINGS &&
+                        destination != Destination.SEARCH
                     SnackbarHost(hostState = snackbarHostState) { data ->
                         Snackbar(
                             snackbarData = data,
                             modifier = Modifier
+                                .then(
+                                    if (fabVisible) {
+                                        Modifier
+                                    } else {
+                                        Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                                    },
+                                )
                                 .padding(
-                                    horizontal = 20.dp,
-                                    vertical = if (floatingNavigation && destination != Destination.SEARCH) 96.dp else 8.dp,
+                                    start = 20.dp,
+                                    end = 20.dp,
+                                    top = 8.dp,
+                                    bottom = if (fabVisible) 12.dp else 16.dp,
                                 )
                                 .widthIn(max = 320.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally),
                             shape = MaterialTheme.shapes.medium,
-                            containerColor = colors.inverseSurface,
-                            contentColor = colors.inverseOnSurface,
-                            actionColor = colors.inversePrimary,
-                            dismissActionContentColor = colors.inverseOnSurface,
+                            containerColor = colors.surfaceContainerHigh,
+                            contentColor = colors.onSurface,
+                            actionColor = colors.primary,
+                            dismissActionContentColor = colors.onSurfaceVariant,
                         )
                     }
                 },
