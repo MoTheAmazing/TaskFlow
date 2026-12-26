@@ -12,6 +12,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,8 +38,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,13 +181,20 @@ internal fun SearchBar(
             keyboardController?.show()
         }
     }
+    var focused by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier
             .focusRequester(focusRequester)
+            .onFocusChanged { focused = it.isFocused }
             .fillMaxWidth()
-            .height(52.dp),
+            .height(56.dp)
+            .border(
+                width = 1.5.dp,
+                color = if (focused) colors.primary else Color.Transparent,
+                shape = RoundedCornerShape(28.dp),
+            ),
         singleLine = true,
         placeholder = { Text("Find a task or project", style = MaterialTheme.typography.bodyMedium) },
         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
@@ -195,13 +209,13 @@ internal fun SearchBar(
                 }
             }
         },
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(28.dp),
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = colors.surface,
-            focusedContainerColor = colors.surface,
-            unfocusedBorderColor = colors.outline.copy(alpha = 0.55f),
-            focusedBorderColor = colors.primary,
+            unfocusedContainerColor = colors.surfaceContainerHigh,
+            focusedContainerColor = colors.surfaceContainerHigh,
+            unfocusedBorderColor = Color.Transparent,
+            focusedBorderColor = Color.Transparent,
         ),
     )
 }

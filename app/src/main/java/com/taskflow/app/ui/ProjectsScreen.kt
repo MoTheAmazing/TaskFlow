@@ -3,6 +3,7 @@ package com.taskflow.app.ui
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.taskflow.app.core.data.Task
+import com.taskflow.app.ui.theme.projectColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -89,8 +91,8 @@ internal fun ProjectsScreen(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                                .clip(CircleShape)
+                                .background(colors.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
@@ -131,14 +133,15 @@ internal fun ProjectsScreen(
                             .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val pastel = projectColors(name, colors.background)
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(pastel.container),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary)
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = pastel.content)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
