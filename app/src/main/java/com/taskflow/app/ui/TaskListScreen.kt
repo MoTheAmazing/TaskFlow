@@ -54,7 +54,7 @@ internal fun TaskListScreen(
     LazyColumn(
         state = rememberSaveable(title, saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = topContentPadding(extra = 8.dp), bottom = FEED_BOTTOM_CLEARANCE),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = topContentPadding(marginBelowBar = 24.dp), bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 12.dp),
     ) {
         item {

@@ -123,11 +123,11 @@ private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
 
 /**
  * Same gap under the top bar on every Settings page, root included:
- * status inset + bar + fade tail + 16dp breathing room, so the first
- * header rests fully below the blur strip.
+ * the pre-blur 16dp margin below the bar (status inset + bar + 16dp),
+ * resting exactly at the blur strip's end, fully sharp.
  */
 @Composable
-private fun settingsTopPadding(): Dp = topContentPadding(extra = 6.dp)
+private fun settingsTopPadding(): Dp = topContentPadding(marginBelowBar = 16.dp)
 
 @Composable
 fun SettingsScreen(

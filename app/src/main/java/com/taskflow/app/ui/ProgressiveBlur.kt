@@ -45,23 +45,23 @@ internal fun Modifier.bottomProgressiveBlur(enabled: Boolean, maxRadius: Dp = 28
 /** Height of the top bar row itself (12dp padding + 48dp buttons + 12dp). */
 internal val TOP_BAR_HEIGHT = 72.dp
 
-/** Extra fade tail below the top bar so the cutoff never reads as a slice. */
-internal val TOP_EDGE_TAIL = 32.dp
+/** Short fade tail below the top bar so the cutoff never reads as a slice. */
+internal val TOP_EDGE_TAIL = 16.dp
 
 /**
- * Top content padding so the first item rests fully below the blur strip:
- * status-bar inset + [TOP_BAR_HEIGHT] + [TOP_EDGE_TAIL] fade tail +
- * [extra] breathing room. The strip height in TaskflowApp is exactly
- * status + bar + tail, so rest content is never inside the blur (the
- * previous padding omitted the status inset and tail, leaving the
- * greeting half-blurred). Search passes includeTail = false because its
- * strip has no tail over the field.
+ * Top content padding matching the pre-blur layout exactly: status-bar
+ * inset + [TOP_BAR_HEIGHT] + [marginBelowBar], where marginBelowBar is
+ * the screen's original top padding from before the blur (24dp feeds,
+ * 16dp Settings, 0dp Search field). The blur strip is status + bar +
+ * [TOP_EDGE_TAIL] (16dp), no longer than the smallest margin, so first
+ * content rests at or below the strip end — fully sharp, at the same
+ * height as before the blur — and only melts once scrolled under the bar.
  */
 @Composable
-internal fun topContentPadding(extra: Dp, includeTail: Boolean = true): Dp {
+internal fun topContentPadding(marginBelowBar: Dp): Dp {
     val density = LocalDensity.current
     val statusBarTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
-    return statusBarTop + TOP_BAR_HEIGHT + (if (includeTail) TOP_EDGE_TAIL else 0.dp) + extra
+    return statusBarTop + TOP_BAR_HEIGHT + marginBelowBar
 }
 
 /**

@@ -107,7 +107,7 @@ internal fun TodayScreen(
     LazyColumn(
         state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = topContentPadding(extra = 8.dp), bottom = FEED_BOTTOM_CLEARANCE),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = topContentPadding(marginBelowBar = 24.dp), bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {

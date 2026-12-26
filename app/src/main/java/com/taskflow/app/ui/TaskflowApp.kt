@@ -324,9 +324,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     WindowInsets.statusBars.getTop(density).toDp()
                 }
                 // Strip the content melts into: status bar + top bar +
-                // fade tail. Screen top padding is status + bar + tail +
-                // breathing room (topContentPadding), so at rest nothing
-                // sits inside the strip.
+                // short 16dp fade tail. Screen top padding is the
+                // pre-blur status + bar + original margin
+                // (topContentPadding), so at rest nothing sits inside
+                // the strip and nothing moved down.
                 // Search keeps its field sharp: no fade tail over it.
                 val topTail = if (destination == Destination.SEARCH) 0.dp else TOP_EDGE_TAIL
                 val topStripHeight = statusBarTop + TOP_BAR_HEIGHT + topTail
