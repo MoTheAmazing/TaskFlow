@@ -37,6 +37,7 @@ class ThemePreferences(context: Context) {
     private val briefMorningMinutesKey = intPreferencesKey("brief_morning_minutes")
     private val briefAfternoonMinutesKey = intPreferencesKey("brief_afternoon_minutes")
     private val hapticsEnabledKey = booleanPreferencesKey("haptics_enabled")
+    private val useSystemFontKey = booleanPreferencesKey("use_system_font")
     private val projectsKey = stringSetPreferencesKey("projects")
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
 
@@ -70,6 +71,10 @@ class ThemePreferences(context: Context) {
     }
     val hapticsEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[hapticsEnabledKey] ?: true
+    }
+    /** Default off: Google Sans Flex. On swaps the whole scale to the system font. */
+    val useSystemFont: Flow<Boolean> = store.data.map { preferences ->
+        preferences[useSystemFontKey] ?: false
     }
     val projects: Flow<List<String>> = store.data.map { preferences ->
         (DEFAULT_PROJECTS + preferences[projectsKey].orEmpty())
@@ -112,6 +117,10 @@ class ThemePreferences(context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         store.edit { it[hapticsEnabledKey] = enabled }
+    }
+
+    suspend fun setUseSystemFont(enabled: Boolean) {
+        store.edit { it[useSystemFontKey] = enabled }
     }
 
     suspend fun addProject(name: String) {

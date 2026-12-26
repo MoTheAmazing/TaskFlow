@@ -26,12 +26,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -102,6 +105,7 @@ internal fun TodayScreen(
     }
 
     LazyColumn(
+        state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -110,10 +114,7 @@ internal fun TodayScreen(
             Column {
                 Text(
                     greeting,
-                    fontSize = 29.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-1.1).sp,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = colors.onBackground,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -131,7 +132,7 @@ internal fun TodayScreen(
                         maxLines = 1,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(colors.primaryContainer.copy(alpha = 0.7f))
+                            .background(colors.primaryContainer)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
@@ -155,7 +156,6 @@ internal fun TodayScreen(
                         Text(
                             "TODAY’S MOMENTUM",
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
                             color = colors.onPrimary.copy(alpha = 0.72f),
@@ -170,9 +170,7 @@ internal fun TodayScreen(
                         ) { title ->
                             Text(
                                 title,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = (-0.5).sp,
+                                style = MaterialTheme.typography.titleLarge,
                                 color = colors.onPrimary,
                             )
                         }
@@ -223,7 +221,7 @@ internal fun TodayScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                if (nextTask == null) Icons.Outlined.CheckCircle else Icons.Outlined.CalendarMonth,
+                                if (nextTask == null) Icons.Rounded.CheckCircle else Icons.Rounded.CalendarMonth,
                                 contentDescription = null,
                                 tint = colors.onPrimary,
                                 modifier = Modifier.size(24.dp),
@@ -248,7 +246,7 @@ internal fun TodayScreen(
                         )
                     }
                     TextButton(onClick = onAdd) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Add task", style = MaterialTheme.typography.bodySmall)
                     }
@@ -268,16 +266,14 @@ internal fun TodayScreen(
             }
         } else if (upcoming.isEmpty()) {
             item(key = "empty-day-action") {
-                TextButton(
-                    onClick = onAdd,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateItem(),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Plan a task", style = MaterialTheme.typography.bodySmall)
-                }
+                EmptyState(
+                    icon = Icons.Rounded.WbSunny,
+                    title = "A clear day",
+                    message = "Nothing planned for today yet.",
+                    modifier = Modifier.animateItem(),
+                    ctaLabel = "Plan a task",
+                    onCta = onAdd,
+                )
             }
         }
         if (upcoming.isNotEmpty()) {
@@ -287,8 +283,8 @@ internal fun TodayScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("On the horizon", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Text("On the horizon", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 }
             }
