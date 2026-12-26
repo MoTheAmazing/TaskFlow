@@ -82,6 +82,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,12 +99,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -167,6 +170,7 @@ private object ComposerDraft {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun TaskComposer(
+    visible: Boolean,
     task: Task?,
     initialCategory: String,
     projectOptions: List<String>,
@@ -259,10 +263,17 @@ internal fun TaskComposer(
 
     // In-window sheet (not ModalBottomSheet): keyboard inset animates in
     // the same window as the sheet, avoiding the dismiss twitch.
-    var sheetVisible by remember(task?.id, initialCategory) { mutableStateOf(false) }
-    var closing by remember(task?.id, initialCategory) { mutableStateOf(false) }
-    var pendingAction by remember(task?.id, initialCategory) { mutableStateOf<(() -> Unit)?>(null) }
-    val dragOffset = remember(task?.id, initialCategory) { Animatable(0f) }
+    //
+    // The composer stays composed while hidden and ONE Animatable drives
+    // the sheet position (0 = off-screen, 1 = shown). Re-opening mid-exit
+    // therefore reverses the same spring from wherever the sheet currently
+    // is, keeping its velocity — instead of unmounting after a fixed timer
+    // and remounting a fresh enter animation from full height while the
+    // keyboard inset was still mid-flight, which was the spam-toggle jump.
+    val sheetProgress = remember { Animatable(0f) }
+    val sheetAlpha = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableIntStateOf(0) }
+    val dragOffset = remember { Animatable(0f) }
     val composerScope = rememberCoroutineScope()
     val dragThresholdPx = with(density) { 72.dp.toPx() }
     var dragTickFired by remember { mutableStateOf(false) }
@@ -278,19 +289,17 @@ internal fun TaskComposer(
         ComposerDraft.manualDueOverride = manualDueOverride
     }
 
+    // Close intent is reported immediately; the host flips `visible` and
+    // the progress spring runs the exit. No fixed dismiss timer.
     val closeSheet: (() -> Unit) -> Unit = { action ->
-        if (!closing) {
-            closing = true
-            pendingAction = action
-            sheetVisible = false
-        }
+        if (visible) action()
     }
     val dismissSheet: () -> Unit = {
         retainDraft()
         closeSheet(onDismiss)
     }
     val saveTask: () -> Unit = {
-        if (canSave && !closing) {
+        if (canSave && visible) {
             view.confirmHaptic()
             if (isNew) ComposerDraft.clear()
             val capturedDescription = description.trim()
@@ -364,21 +373,36 @@ internal fun TaskComposer(
         }
     }
 
-    LaunchedEffect(task?.id, initialCategory) {
-        sheetVisible = true
-        delay(180)
-        titleFocusRequester.requestFocus()
-        keyboardController?.show()
-    }
-    LaunchedEffect(closing) {
-        if (closing) {
-            delay(300)
-            val action = pendingAction
-            pendingAction = null
-            if (action != null) action() else onDismiss()
+    // Single driver for enter/exit. When `visible` flips mid-animation
+    // this effect restarts and animateTo continues from the current value
+    // with the spring's current velocity, so rapid open/close reverses
+    // smoothly from wherever the sheet is.
+    LaunchedEffect(visible) {
+        if (visible) {
+            launch { sheetAlpha.animateTo(1f, tween(200)) }
+            launch {
+                dragOffset.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            }
+            sheetProgress.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+        } else {
+            launch { sheetAlpha.animateTo(0f, tween(180)) }
+            sheetProgress.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            // Only once fully closed: hiding the keyboard earlier made the
+            // IME inset animate against the sheet on a quick re-open. If
+            // re-opened mid-exit this effect is cancelled before here, so
+            // the keyboard (and inset) simply stays put.
+            dragOffset.snapTo(0f)
+            keyboardController?.hide()
         }
     }
-    BackHandler(enabled = !closing) { dismissSheet() }
+    LaunchedEffect(visible) {
+        if (visible) {
+            delay(180)
+            titleFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+    BackHandler(enabled = visible) { dismissSheet() }
 
     val blurOn = isBlurEnabled(context)
     val baseScrim = if (blurOn) 0.20f else 0.32f
@@ -389,7 +413,7 @@ internal fun TaskComposer(
     )
     // Scrim lightens as the sheet is dragged away.
     val dragFraction = (dragOffset.value / (dragThresholdPx * 4f)).coerceIn(0f, 1f)
-    val scrimAlpha = menuScrim * (1f - dragFraction * 0.7f)
+    val scrimAlpha = menuScrim * sheetProgress.value * (1f - dragFraction * 0.7f)
 
     // Schedule chip pops when a parsed date lands.
     val scheduleChipScale = remember { Animatable(1f) }
@@ -401,31 +425,32 @@ internal fun TaskComposer(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = sheetVisible,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(220)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = scrimAlpha))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = dismissSheet,
-                    ),
-            )
-        }
-        AnimatedVisibility(
-            visible = sheetVisible,
+        // Scrim: alpha follows sheet progress. Only clickable while the
+        // sheet is (being) shown — during exit it must not swallow the
+        // FAB tap that re-opens the composer.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .then(
+                    if (visible) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = dismissSheet,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .imePadding(),
-            enter = slideInVertically(spring(dampingRatio = 0.9f, stiffness = 500f)) { it } +
-                fadeIn(tween(200)),
-            exit = slideOutVertically(spring(dampingRatio = 0.9f, stiffness = 500f)) { it } +
-                fadeOut(tween(180)),
+                .imePadding()
+                .then(
+                    if (visible) Modifier else Modifier.clearAndSetSemantics {},
+                ),
         ) {
             Surface(
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -435,7 +460,13 @@ internal fun TaskComposer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 640.dp)
-                    .offset { IntOffset(0, dragOffset.value.roundToInt()) },
+                    .onSizeChanged { sheetHeightPx = it.height }
+                    .graphicsLayer { alpha = sheetAlpha.value }
+                    .offset {
+                        val enterOffset =
+                            ((1f - sheetProgress.value) * sheetHeightPx).roundToInt()
+                        IntOffset(0, enterOffset + dragOffset.value.roundToInt())
+                    },
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -446,6 +477,7 @@ internal fun TaskComposer(
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .draggable(
+                                    enabled = visible,
                                     orientation = Orientation.Vertical,
                                     state = rememberDraggableState { delta ->
                                         composerScope.launch {
