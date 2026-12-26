@@ -54,6 +54,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -254,20 +256,30 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
         val blurEnabled = isBlurEnabled(context)
-        // Blur radius follows morph progress directly: the old
-        // animateDpAsState retargeted a fresh spring on every
-        // toggle, lagging the sheet and leaving a ghost/double-
-        // exposure of the feed during spam open/close.
-        val composerBlurRadius by remember {
-            derivedStateOf {
-                (18f * morphState.progress.value.coerceIn(0f, 1f)).dp
-            }
-        }
+        // Composer backdrop blur is applied in the layer phase
+        // below (graphicsLayer renderEffect reading progress
+        // there). Reading the radius in composition recomposed
+        // the whole Scaffold every animation frame, and
+        // uniformBlur dropping its modifier at radius 0 changed
+        // the modifier chain structure on every toggle — both
+        // read as jank/ghosting during spam.
         val showFloatingNav = destination != Destination.SETTINGS &&
             destination != Destination.SEARCH && floatingNavigation
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-                modifier = Modifier.uniformBlur(blurEnabled, composerBlurRadius),
+                modifier = if (blurEnabled) {
+                    Modifier.graphicsLayer {
+                        val r = 18.dp.toPx() *
+                            morphState.progress.value.coerceIn(0f, 1f)
+                        renderEffect = if (r > 0.5f) {
+                            BlurEffect(r, r, TileMode.Decal)
+                        } else {
+                            null
+                        }
+                    }
+                } else {
+                    Modifier
+                },
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
                 snackbarHost = {
@@ -392,7 +404,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 Box(
                     modifier = Modifier
                         .edgeProgressiveBlur(
-                            enabled = blurEnabled && !showComposer,
+                            // NOT gated on showComposer: flipping
+                            // this boolean added/removed the whole
+                            // progressive-blur modifier instantly on
+                            // every toggle, snapping top/bottom edge
+                            // blur on/off against the morph.
+                            enabled = blurEnabled,
                             topStripFraction = topStripFraction,
                             bottomEnabled = showFloatingNav,
                         )
