@@ -110,7 +110,7 @@ object AppUpdate {
         "https://api.github.com/repos/MoTheAmazing/TaskFlow/releases/latest"
     private const val RELEASES_URL =
         "https://api.github.com/repos/MoTheAmazing/TaskFlow/releases?per_page=30"
-    private val PREVIEW_TAG = Regex("^preview-(\d+)-[0-9a-fA-F]+$")
+    private val PREVIEW_TAG = Regex("^preview-(\\d+)-[0-9a-fA-F]+$")
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
 
     fun currentVersion(context: Context): String = runCatching {
