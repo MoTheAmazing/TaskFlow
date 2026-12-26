@@ -1097,7 +1097,7 @@ private fun AboutSettingsPage() {
         )
         Spacer(Modifier.weight(1f))
         Text(
-            text = "MIT licensed · Made by Muhammad Soliman",
+            text = "GPL-3.0 licensed · Made by Muhammad Soliman",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
