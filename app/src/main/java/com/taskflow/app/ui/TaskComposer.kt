@@ -650,7 +650,11 @@ internal fun TaskComposer(
                                     }
                                 }
                             }
-                            // Chip row: content-width, everything fits.
+                            // Chip row: project chip takes the remaining width so its
+                            // name shows in full; Schedule is icon-only until a
+                            // date is set, and both side chips are capped so a
+                            // long schedule label ellipsises before the project
+                            // name does.
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -659,13 +663,15 @@ internal fun TaskComposer(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = scheduleChipScale.value
-                                        scaleY = scheduleChipScale.value
-                                    },
+                                    modifier = Modifier
+                                        .widthIn(max = 128.dp)
+                                        .graphicsLayer {
+                                            scaleX = scheduleChipScale.value
+                                            scaleY = scheduleChipScale.value
+                                        },
                                 ) {
                                     ComposerChip(
-                                        label = scheduleChipLabel(effectiveDueAt, effectiveHasDueTime),
+                                        label = if (effectiveDueAt == null) "" else scheduleChipLabel(effectiveDueAt, effectiveHasDueTime),
                                         icon = Icons.Rounded.CalendarMonth,
                                         selected = effectiveDueAt != null,
                                         expanded = scheduleMenuExpanded,
@@ -719,9 +725,10 @@ internal fun TaskComposer(
                                         },
                                     )
                                 }
-                                Box(modifier = Modifier.weight(1f, fill = false)) {
+                                Box(modifier = Modifier.weight(1f)) {
                                     val pastel = projectColors(category, colors.background)
                                     ComposerChip(
+                                        modifier = Modifier.fillMaxWidth(),
                                         label = category,
                                         dotColor = pastel.content,
                                         containerOverride = pastel.container,
@@ -755,7 +762,7 @@ internal fun TaskComposer(
                                         }
                                     }
                                 }
-                                Box {
+                                Box(modifier = Modifier.widthIn(max = 118.dp)) {
                                     ComposerChip(
                                         label = if (priority == Priority.NONE) {
                                             "Priority"
@@ -1061,9 +1068,9 @@ private fun ComposerChip(
             )
             .semantics {
                 this.contentDescription = contentDescription
-                stateDescription = label
+                stateDescription = label.ifEmpty { contentDescription }
             }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -1085,7 +1092,7 @@ private fun ComposerChip(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            AnimatedContent(
+            if (label.isNotEmpty()) AnimatedContent(
                 targetState = label,
                 transitionSpec = {
                     (fadeIn(tween(150)) + slideInVertically(tween(190)) { it / 3 })
