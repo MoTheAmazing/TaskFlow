@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -196,6 +197,15 @@ internal fun TodayScreen(
                     }
                     if (totalToday > 0) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
+                            // Soft glow behind the ring: a blurred primary
+                            // disc, decorative only.
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .uniformBlur(isBlurEnabled(LocalContext.current), 18.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.onPrimary.copy(alpha = 0.35f)),
+                            )
                             Canvas(Modifier.fillMaxSize()) {
                                 val stroke = 5.dp.toPx()
                                 drawArc(
