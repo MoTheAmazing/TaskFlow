@@ -2,6 +2,13 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 1.12 — 2026-12-26
+
+- **Search, reworked.** The always-visible search bar is gone; tap the search icon in the top bar (now left of the theme and settings icons) to open a dedicated blank search page with the keyboard ready.
+- Results are grouped under **Projects** and **Tasks** headings with a divider between them. Projects — including empty ones — appear as tappable cards that open the project page.
+- Search covers every task, not just the current tab, matching title, description and project name. Active tasks come before completed ones.
+- Back exits search, clears the query and returns to where you were; nothing stays filtered afterwards.
+
 ## 1.11 — 2026-12-26
 
 - **Brief times are yours to set.** Morning and afternoon daily briefs can be scheduled for any time in Settings > Notifications (defaults stay 7:00 am and 4:00 pm).
