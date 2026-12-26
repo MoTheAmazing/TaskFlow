@@ -38,8 +38,8 @@ android {
         applicationId = "com.taskflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.11"
+        versionCode = 15
+        versionName = "1.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
