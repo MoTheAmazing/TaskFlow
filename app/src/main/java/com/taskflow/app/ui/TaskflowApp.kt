@@ -541,14 +541,16 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
                 }
                 // Legibility gradient over the strip: with blur on, keep
-                // it light (40% at the status bar fading fast) so the
-                // progressive blur itself does the softening, like the
-                // bottom nav edge which has no overlay at all. Near-opaque
-                // fade only when blur is unavailable (pre-API 33
-                // progressive / battery saver). AMOLED background is
-                // black, so this is a black fade there.
-                val stripBase = if (blurEnabled) 0.40f else 0.97f
-                val stripMid = if (blurEnabled) 0.18f else 0.94f
+                // it very light (25% at the status bar, mostly gone by
+                // mid-strip) so the progressive blur itself does the
+                // softening, like the bottom nav edge which has no
+                // overlay at all — a heavier overlay read as a harsh
+                // band. Near-opaque fade only when blur is unavailable
+                // (pre-API 33 progressive / battery saver). AMOLED
+                // background is black, so this is a black fade there.
+                val stripBase = if (blurEnabled) 0.25f else 0.97f
+                val stripMid = if (blurEnabled) 0.10f else 0.94f
+                val stripTail = if (blurEnabled) 0.03f else 0.90f
                 val tailStart = ((topStripHeight - topTail) / topStripHeight)
                     .coerceIn(0f, 1f)
                 Box(
@@ -560,7 +562,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0f to colors.background.copy(alpha = stripBase),
-                                    tailStart to colors.background.copy(alpha = stripMid),
+                                    tailStart * 0.55f to colors.background.copy(alpha = stripMid),
+                                    tailStart to colors.background.copy(alpha = stripTail),
                                     1f to Color.Transparent,
                                 ),
                             ),
