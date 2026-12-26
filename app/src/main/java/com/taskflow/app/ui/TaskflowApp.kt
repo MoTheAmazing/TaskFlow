@@ -20,7 +20,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +55,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.dp
@@ -310,32 +314,35 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     }
                 },
             ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                val density = LocalDensity.current
+                val statusBarTop = with(density) {
+                    WindowInsets.statusBars.getTop(density).toDp()
+                }
+                // Strip the content melts into: status bar + top bar + a
+                // short fade tail. Content padding includes TOP_BAR_HEIGHT
+                // so at rest nothing sits inside the strip.
+                // Search keeps its field sharp: no fade tail over it.
+                val topTail = if (destination == Destination.SEARCH) 0.dp else TOP_EDGE_TAIL
+                val topStripHeight = statusBarTop + TOP_BAR_HEIGHT + topTail
+                val topStripFraction = if (maxHeight.value > 0f) {
+                    (topStripHeight / maxHeight).coerceIn(0.02f, 0.4f)
+                } else {
+                    0.12f
+                }
+                Box(
                     modifier = Modifier
-                        .bottomProgressiveBlur(blurEnabled && showFloatingNav && !showComposer)
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(innerPadding),
+                        .edgeProgressiveBlur(
+                            enabled = blurEnabled && !showComposer,
+                            topStripFraction = topStripFraction,
+                            bottomEnabled = showFloatingNav,
+                        )
+                        .fillMaxSize(),
                 ) {
-                TopBar(
-                    darkTheme = darkTheme,
-                    canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
-                    settingsPage = destination == Destination.SETTINGS,
-                    searchPage = destination == Destination.SEARCH,
-                    settingsPageTitle = settingsPage.title,
-                    projectPageTitle = "Projects".takeIf { destination == Destination.PROJECT_TASKS },
-                    onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
-                    onSettingsClick = openSettings,
-                    onSearchClick = openSearch,
-                    onBackClick = {
-                        when (destination) {
-                            Destination.SEARCH -> closeSearch()
-                            Destination.SETTINGS -> settingsBack()
-                            else -> closeProject()
-                        }
-                    },
-                )
                 AnimatedContent(
                     targetState = destination,
                     transitionSpec = {
@@ -409,7 +416,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         }
                     },
                     label = "destination",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                 ) { target ->
                     when (target) {
                         Destination.TODAY -> TodayScreen(
@@ -530,6 +537,50 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         }
                     }
                 }
+                }
+                // Legibility gradient over the strip: 65% background with
+                // blur doing the softening, near-opaque fade when blur is
+                // unavailable (pre-API 33 progressive / battery saver), so
+                // the cutoff is soft either way. AMOLED background is
+                // black, so this is a black fade there.
+                val stripBase = if (blurEnabled) 0.65f else 0.97f
+                val stripMid = if (blurEnabled) 0.55f else 0.94f
+                val tailStart = ((topStripHeight - topTail) / topStripHeight)
+                    .coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(topStripHeight)
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to colors.background.copy(alpha = stripBase),
+                                    tailStart to colors.background.copy(alpha = stripMid),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+                Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                TopBar(
+                    darkTheme = darkTheme,
+                    canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
+                    settingsPage = destination == Destination.SETTINGS,
+                    searchPage = destination == Destination.SEARCH,
+                    settingsPageTitle = settingsPage.title,
+                    projectPageTitle = "Projects".takeIf { destination == Destination.PROJECT_TASKS },
+                    onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
+                    onSettingsClick = openSettings,
+                    onSearchClick = openSearch,
+                    onBackClick = {
+                        when (destination) {
+                            Destination.SEARCH -> closeSearch()
+                            Destination.SETTINGS -> settingsBack()
+                            else -> closeProject()
+                        }
+                    },
+                )
                 }
                 AnimatedVisibility(
                     visible = destination != Destination.SETTINGS &&

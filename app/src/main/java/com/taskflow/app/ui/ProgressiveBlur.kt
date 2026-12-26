@@ -38,6 +38,48 @@ internal fun Modifier.bottomProgressiveBlur(enabled: Boolean, maxRadius: Dp = 28
     }
 }
 
+/** Height of the top bar row itself (12dp padding + 48dp buttons + 12dp). */
+internal val TOP_BAR_HEIGHT = 72.dp
+
+/** Extra fade tail below the top bar so the cutoff never reads as a slice. */
+internal val TOP_EDGE_TAIL = 16.dp
+
+/**
+ * One progressive-blur spec for both screen edges: content melts as it
+ * scrolls under the top bar (radius ramps up toward the status bar,
+ * confined to the status-bar + top-bar strip, [topStripFraction] of the
+ * content height) and, when [bottomEnabled], under the floating nav.
+ * Zone confinement is the point: at rest, screen content starts below
+ * the strip (top content padding includes [TOP_BAR_HEIGHT]), so nothing
+ * sits blurred at rest.
+ */
+internal fun Modifier.edgeProgressiveBlur(
+    enabled: Boolean,
+    topStripFraction: Float,
+    bottomEnabled: Boolean,
+    topMaxRadius: Dp = 24.dp,
+    bottomMaxRadius: Dp = 28.dp,
+): Modifier {
+    if (!enabled) return this
+    val top = topStripFraction.coerceIn(0.02f, 0.4f)
+    val stops = mutableListOf(
+        BlurStop(fraction = 0.0f, radius = topMaxRadius),
+        BlurStop(fraction = top * 0.55f, radius = topMaxRadius * 0.7f),
+        BlurStop(fraction = top * 0.85f, radius = topMaxRadius * 0.3f),
+        BlurStop(fraction = top, radius = 0.dp),
+    )
+    if (bottomEnabled) {
+        stops += BlurStop(fraction = 0.80f, radius = 0.dp)
+        stops += BlurStop(fraction = 0.91f, radius = bottomMaxRadius * 0.45f)
+        stops += BlurStop(fraction = 1.0f, radius = bottomMaxRadius)
+    } else {
+        stops += BlurStop(fraction = 1.0f, radius = 0.dp)
+    }
+    return this.blur {
+        blurRadiusSpec = BlurRadiusSpec.verticalGradient(stops)
+    }
+}
+
 /**
  * Bottom content padding for scrolling feeds, so the last item can scroll
  * fully clear of everything overlaid at the bottom edge:
