@@ -1,14 +1,11 @@
 package com.taskflow.app.notifications
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.room.Room
@@ -60,7 +57,7 @@ class DailyBriefScheduler(context: Context) {
             briefIntent(slot),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        NotificationHealth.setAlarm(appContext, triggerAt, pendingIntent)
     }
 
     private fun cancelSlot(slot: Int) {
@@ -112,7 +109,19 @@ class DailyBriefReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                if (!ThemePreferences(context).dailyBriefEnabled.first()) return@launch
+                val preferences = ThemePreferences(context)
+                if (!preferences.dailyBriefEnabled.first()) {
+                    DailyBriefScheduler(context).cancel()
+                    return@launch
+                }
+                // Reschedule tomorrow first so the chain survives even if
+                // showing this brief fails.
+                val minutes = if (slot == DailyBriefScheduler.SLOT_MORNING) {
+                    preferences.briefMorningMinutes.first()
+                } else {
+                    preferences.briefAfternoonMinutes.first()
+                }
+                DailyBriefScheduler(context).scheduleNext(slot, minutes)
                 val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").build()
                 val tasks = try {
                     database.taskDao().getAll()
@@ -120,13 +129,6 @@ class DailyBriefReceiver : BroadcastReceiver() {
                     database.close()
                 }
                 showBrief(context, slot, tasks)
-                val preferences = ThemePreferences(context)
-                val minutes = if (slot == DailyBriefScheduler.SLOT_MORNING) {
-                    preferences.briefMorningMinutes.first()
-                } else {
-                    preferences.briefAfternoonMinutes.first()
-                }
-                DailyBriefScheduler(context).scheduleNext(slot, minutes)
             } finally {
                 pendingResult.finish()
             }
@@ -134,12 +136,7 @@ class DailyBriefReceiver : BroadcastReceiver() {
     }
 
     private fun showBrief(context: Context, slot: Int, tasks: List<Task>) {
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notificationManager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Daily task briefs", NotificationManager.IMPORTANCE_DEFAULT),
-            )
-        }
+        NotificationHealth.ensureChannels(context)
 
         val dueToday = tasks.filter { !it.isCompleted && it.isForToday() }
         val summary = if (dueToday.isEmpty()) {
@@ -185,7 +182,7 @@ class DailyBriefReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        const val CHANNEL_ID = "daily_task_briefs"
+        private const val CHANNEL_ID = NotificationHealth.DAILY_BRIEFS_CHANNEL_ID
         const val EXTRA_SLOT = "brief_slot"
         const val NOTIFICATION_ID_BASE = 10_000
     }
@@ -201,9 +198,12 @@ class NotificationRescheduleReceiver : BroadcastReceiver() {
                     val tasks = database.taskDao().getAll()
                     val taskScheduler = TaskReminderScheduler(context)
                     if (ThemePreferences(context).taskRemindersEnabled.first()) {
-                        val now = System.currentTimeMillis()
+                        // Do not filter on dueAt > now: date-only tasks store
+                        // midnight, so that check cancelled today's 8:30 am
+                        // reminder on every boot / app update / timezone
+                        // change. schedule() itself only sets future alarms.
                         tasks.forEach { task ->
-                            if (!task.isCompleted && (task.dueAt ?: 0L) > now) {
+                            if (!task.isCompleted) {
                                 taskScheduler.schedule(task)
                             } else {
                                 taskScheduler.cancel(task.id)
@@ -214,6 +214,8 @@ class NotificationRescheduleReceiver : BroadcastReceiver() {
                     }
                     if (ThemePreferences(context).dailyBriefEnabled.first()) {
                         DailyBriefScheduler(context).schedule()
+                    } else {
+                        DailyBriefScheduler(context).cancel()
                     }
                 } finally {
                     database.close()

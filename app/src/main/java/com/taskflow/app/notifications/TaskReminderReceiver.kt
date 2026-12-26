@@ -1,14 +1,11 @@
 package com.taskflow.app.notifications
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.room.Room
@@ -37,8 +34,16 @@ class TaskReminderReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 if (!ThemePreferences(context).taskRemindersEnabled.first()) return@launch
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: return@launch
-                showReminder(context, taskId, title)
+                // Re-read the task: it may have been completed, deleted, or
+                // renamed after the alarm was scheduled.
+                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").build()
+                val task = try {
+                    database.taskDao().getAll().firstOrNull { it.id == taskId }
+                } finally {
+                    database.close()
+                }
+                if (task == null || task.isCompleted) return@launch
+                showReminder(context, taskId, task.title)
             } finally {
                 pendingResult.finish()
             }
@@ -46,12 +51,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
     }
 
     private fun showReminder(context: Context, taskId: String, title: String) {
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notificationManager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Task reminders", NotificationManager.IMPORTANCE_DEFAULT),
-            )
-        }
+        NotificationHealth.ensureChannels(context)
 
         val openApp = PendingIntent.getActivity(
             context,
@@ -104,7 +104,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "task_reminders"
+        private const val CHANNEL_ID = NotificationHealth.TASK_REMINDERS_CHANNEL_ID
         private const val EXTRA_ID = "task_id"
         private const val EXTRA_TITLE = "task_title"
         const val ACTION_COMPLETE = "com.taskflow.app.notifications.COMPLETE_TASK"
@@ -120,14 +120,24 @@ class TaskReminderScheduler(context: Context) {
         cancel(task.id)
         if (!themePreferences.taskRemindersEnabled.first()) return
         val dueAt = task.dueAt ?: return
-        val reminderAt = if (task.hasDueTime) dueAt else dueAt + DATE_ONLY_REMINDER_HOUR_MILLIS
+        // Date-only tasks remind at 9 am wall-clock on the due date (not
+        // midnight + 9h, which lands at 8/10 am across a DST change).
+        val reminderAt = if (task.hasDueTime) dueAt else dueAt.atHour(DATE_ONLY_REMINDER_HOUR)
         val now = System.currentTimeMillis()
         val twoDayReminderAt = reminderAt.calendarDaysBefore(TWO_DAY_LEAD_DAYS)
         if (twoDayReminderAt > now) schedule(task, twoDayReminderAt, REMINDER_TWO_DAYS)
 
         val leadMinutes = themePreferences.reminderLead.first().minutes
         val finalReminderAt = reminderAt - leadMinutes * 60_000L
-        if (finalReminderAt > now) schedule(task, finalReminderAt, REMINDER_BEFORE_DUE)
+        when {
+            finalReminderAt > now -> schedule(task, finalReminderAt, REMINDER_BEFORE_DUE)
+            // Timed task created/edited inside its lead window (e.g. due in
+            // 10 minutes with a 30-minute lead): remind almost immediately
+            // instead of never. Date-only tasks created after 8:30 am stay
+            // quiet; the daily brief covers those.
+            task.hasDueTime && dueAt > now ->
+                schedule(task, now + IMMEDIATE_REMINDER_DELAY_MILLIS, REMINDER_BEFORE_DUE)
+        }
     }
 
     fun cancel(id: String) {
@@ -158,7 +168,7 @@ class TaskReminderScheduler(context: Context) {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, alarmIntent)
+        NotificationHealth.setAlarm(appContext, triggerAt, alarmIntent)
     }
 
     private fun cancel(id: String, reminderType: String) {
@@ -187,9 +197,19 @@ class TaskReminderScheduler(context: Context) {
         const val REMINDER_TWO_DAYS = "two-days"
         const val REMINDER_BEFORE_DUE = "before-due"
         const val TWO_DAY_LEAD_DAYS = 2
-        const val DATE_ONLY_REMINDER_HOUR_MILLIS = 9 * 60 * 60 * 1000L
+        const val DATE_ONLY_REMINDER_HOUR = 9
+        const val IMMEDIATE_REMINDER_DELAY_MILLIS = 5_000L
     }
 }
+
+private fun Long.atHour(hour: Int): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = this@atHour
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
 
 private fun Long.calendarDaysBefore(days: Int): Long =
     Calendar.getInstance().apply {

@@ -21,7 +21,9 @@ import com.taskflow.app.core.data.TaskRepository
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
 import com.taskflow.app.core.preferences.ThemePreferences
+import androidx.core.app.NotificationManagerCompat
 import com.taskflow.app.notifications.DailyBriefScheduler
+import com.taskflow.app.notifications.NotificationHealth
 import com.taskflow.app.notifications.TaskReminderScheduler
 import com.taskflow.app.ui.TaskflowApp
 import com.taskflow.app.widget.TodayWidgetUpdater
@@ -46,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NotificationHealth.ensureChannels(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             TaskflowApp(viewModel)
@@ -118,7 +121,19 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            if (themePreferences.dailyBriefEnabled.first()) dailyBriefScheduler.schedule()
+            // Re-arm everything on launch: alarms are lost on force-stop
+            // and can be dropped by OEM battery management, and previously
+            // only briefs were rescheduled here.
+            if (themePreferences.dailyBriefEnabled.first()) {
+                dailyBriefScheduler.schedule()
+            } else {
+                dailyBriefScheduler.cancel()
+            }
+            if (themePreferences.taskRemindersEnabled.first()) {
+                database.taskDao().getAll()
+                    .filter { !it.isCompleted }
+                    .forEach { reminderScheduler.schedule(it) }
+            }
         }
     }
 
@@ -153,7 +168,12 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val updated = task.copy(isCompleted = isCompleted)
             repository.save(updated)
-            if (updated.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(updated)
+            if (updated.isCompleted) {
+                reminderScheduler.cancel(task.id)
+                NotificationManagerCompat.from(getApplication()).cancel(task.id.hashCode())
+            } else {
+                reminderScheduler.schedule(updated)
+            }
             TodayWidgetUpdater.refresh(getApplication())
         }
     }
@@ -161,6 +181,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     fun delete(task: Task) {
         viewModelScope.launch {
             reminderScheduler.cancel(task.id)
+            NotificationManagerCompat.from(getApplication()).cancel(task.id.hashCode())
             repository.delete(task.id)
             TodayWidgetUpdater.refresh(getApplication())
         }
@@ -196,9 +217,11 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             themePreferences.setTaskRemindersEnabled(enabled)
             val allTasks = database.taskDao().getAll()
             if (enabled) {
-                val now = System.currentTimeMillis()
+                // No dueAt > now filter: date-only tasks store midnight, so
+                // it cancelled today's reminder. schedule() gates on the
+                // actual reminder instant.
                 allTasks.forEach { task ->
-                    if (!task.isCompleted && (task.dueAt ?: 0L) > now) {
+                    if (!task.isCompleted) {
                         reminderScheduler.schedule(task)
                     } else {
                         reminderScheduler.cancel(task.id)
@@ -214,9 +237,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             themePreferences.setReminderLead(lead)
             // Reschedule so existing tasks pick up the new lead time.
-            val now = System.currentTimeMillis()
             database.taskDao().getAll().forEach { task ->
-                if (!task.isCompleted && (task.dueAt ?: 0L) > now) {
+                if (!task.isCompleted) {
                     reminderScheduler.schedule(task)
                 }
             }
