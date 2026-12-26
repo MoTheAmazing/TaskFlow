@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -204,7 +206,10 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                         .fillMaxHeight()
                         .padding(start = 6.dp, end = 6.dp, top = if (floating) 8.dp else 6.dp, bottom = 6.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable {
+                        .clickable(
+                            indication = ripple(color = colors.onSurface.copy(alpha = 0.45f)),
+                            interactionSource = remember { MutableInteractionSource() },
+                        ) {
                             if (destination != selected) view.tickHaptic()
                             onSelect(destination)
                         },
