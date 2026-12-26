@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth as FilledCalendarMonth
@@ -91,7 +92,7 @@ internal fun TaskflowNavigation(
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                     .height(68.dp),
                 color = if (blurEnabled) colors.surface.copy(alpha = 0.72f) else colors.surface,
-                shape = RoundedCornerShape(34.dp),
+                shape = CircleShape, // intentional: half the 68dp bar height
                 shadowElevation = 12.dp,
                 border = BorderStroke(1.dp, colors.outline.copy(alpha = if (blurEnabled) 0.4f else 0.25f)),
             ) {
@@ -103,7 +104,7 @@ internal fun TaskflowNavigation(
                     .fillMaxWidth()
                     .height(64.dp),
                 color = colors.surface,
-                shape = RoundedCornerShape(0.dp),
+                shape = RoundedCornerShape(0.dp), // intentional: full-width bar flush to edges
                 shadowElevation = 0.dp,
             ) {
                 NavigationItems(selected, floating, onSelect)
@@ -171,7 +172,7 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                     }
                     .width(with(density) { pillWidth.value.toDp() })
                     .height(32.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(CircleShape)
                     .background(colors.primaryContainer),
             )
         }
@@ -222,7 +223,7 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(start = 6.dp, end = 6.dp, top = if (floating) 8.dp else 6.dp, bottom = 6.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable(
                             indication = null,
                             interactionSource = interactionSource,
@@ -236,7 +237,7 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                     Box(
                         modifier = Modifier
                             .height(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(CircleShape)
                             .onGloballyPositioned {
                                 val pos = it.positionInRoot()
                                 val bounds = Triple(

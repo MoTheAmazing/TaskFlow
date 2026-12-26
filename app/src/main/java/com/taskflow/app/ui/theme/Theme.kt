@@ -300,14 +300,27 @@ private fun taskflowTypography(fontFamily: FontFamily) = Typography(
     labelSmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
 )
 
-/** Corner radii already in use across cards, chips, fields and sheets. */
+/**
+ * Sameer shape scale: 12/16/20/24/32. Intentional exceptions stay raw and
+ * documented at their sites: search pill (28dp = half its 56dp height),
+ * composer sheet top corners (32dp), nav pill geometry, segmented-group
+ * inner corners (4dp).
+ */
 private val TaskflowShapes = Shapes(
-    extraSmall = RoundedCornerShape(7.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(26.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
+
+/** Disabled-content alpha tokens (replaces hand-rolled 0.4-0.55 values). */
+object DisabledAlpha {
+    const val Content = 0.45f
+    const val Supporting = 0.55f
+    const val Accent = 0.4f
+    const val Border = 0.3f
+}
 
 internal fun taskflowColorScheme(
     colorTheme: ColorTheme,
