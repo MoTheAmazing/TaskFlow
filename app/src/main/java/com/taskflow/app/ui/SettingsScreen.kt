@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -103,6 +104,7 @@ import com.taskflow.app.core.update.UpdateCheckResult
 import com.taskflow.app.core.update.PreviewCheckResult
 import com.taskflow.app.core.update.UpdateInfo
 import com.taskflow.app.core.update.UpdatePreferences
+import com.taskflow.app.notifications.NotificationHealth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -512,10 +514,14 @@ private fun NotificationsSettingsPage(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     var notificationsGranted by remember { mutableStateOf(areNotificationsGranted(context)) }
+    var exactAlarmsGranted by remember {
+        mutableStateOf(NotificationHealth.canScheduleExactAlarms(context))
+    }
     var rationaleBeforeRequest by remember { mutableStateOf(false) }
 
     LifecycleResumeEffect(context) {
         notificationsGranted = areNotificationsGranted(context)
+        exactAlarmsGranted = NotificationHealth.canScheduleExactAlarms(context)
         onPauseOrDispose { }
     }
 
@@ -565,9 +571,33 @@ private fun NotificationsSettingsPage(
                                     )
                                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
-                                    openNotificationSettings(context)
+                                    // Permission is granted but a channel is
+                                    // switched off (or app notifications are):
+                                    // deep-link to the offending channel.
+                                    val disabledChannel = NotificationHealth.disabledChannelId(context)
+                                    if (disabledChannel != null) {
+                                        openChannelSettings(context, disabledChannel)
+                                    } else {
+                                        openNotificationSettings(context)
+                                    }
                                 }
                             },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+                AnimatedVisibility(
+                    visible = notificationsGranted && !exactAlarmsGranted &&
+                        (taskRemindersEnabled || dailyBriefEnabled),
+                    enter = fadeIn(Motion.fade(130)) + expandVertically(Motion.standard()),
+                    exit = fadeOut(Motion.fade(100)) + shrinkVertically(Motion.standard()),
+                ) {
+                    Column {
+                        NotificationPermissionWarningCard(
+                            title = "Reminders may arrive late",
+                            body = "Android is batching TaskFlow's alarms. Allow exact alarms so reminders land on time.",
+                            buttonLabel = "Allow exact alarms",
+                            onAllowClick = { openExactAlarmSettings(context) },
                         )
                         Spacer(Modifier.height(8.dp))
                     }
@@ -656,6 +686,9 @@ private fun NotificationsSettingsPage(
 
 @Composable
 private fun NotificationPermissionWarningCard(
+    title: String = "Notifications are off",
+    body: String = "Reminders and daily briefs won't be delivered until you allow notifications.",
+    buttonLabel: String = "Allow notifications",
     onAllowClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -686,12 +719,12 @@ private fun NotificationPermissionWarningCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        "Notifications are off",
+                        title,
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.onErrorContainer,
                     )
                     Text(
-                        "Reminders and daily briefs won't be delivered until you allow notifications.",
+                        body,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onErrorContainer.copy(alpha = 0.9f),
                     )
@@ -704,21 +737,47 @@ private fun NotificationPermissionWarningCard(
                     contentColor = colors.errorContainer,
                 ),
             ) {
-                Text("Allow notifications")
+                Text(buttonLabel)
             }
         }
     }
 }
 
 private fun areNotificationsGranted(context: Context): Boolean {
+    // Includes per-channel importance: a switched-off channel silently
+    // drops notifications even when the app-level permission is granted.
+    val channelOk = NotificationHealth.disabledChannelId(context) == null
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED &&
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
+            NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            channelOk
     } else {
-        NotificationManagerCompat.from(context).areNotificationsEnabled()
+        NotificationManagerCompat.from(context).areNotificationsEnabled() && channelOk
+    }
+}
+
+private fun openChannelSettings(context: Context, channelId: String) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+        }
+        context.startActivity(intent)
+    } else {
+        openNotificationSettings(context)
+    }
+}
+
+private fun openExactAlarmSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val intent = Intent(
+            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.parse("package:${context.packageName}"),
+        )
+        context.startActivity(intent)
     }
 }
 
