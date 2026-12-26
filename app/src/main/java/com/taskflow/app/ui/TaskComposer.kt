@@ -2,7 +2,6 @@ package com.taskflow.app.ui
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -14,13 +13,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -59,7 +53,8 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
@@ -91,7 +86,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -682,174 +676,19 @@ internal fun TaskComposer(
                                     }
                                 }
                             }
-                            // Chip row: project chip takes the remaining width so its
-                            // name shows in full; Schedule is icon-only until a
-                            // date is set, and both side chips are capped so a
-                            // long schedule label ellipsises before the project
-                            // name does.
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .widthIn(max = 128.dp)
-                                        .graphicsLayer {
-                                            scaleX = scheduleChipScale.value
-                                            scaleY = scheduleChipScale.value
-                                        },
-                                ) {
-                                    ComposerChip(
-                                        label = if (effectiveDueAt == null) "" else scheduleChipLabel(effectiveDueAt, effectiveHasDueTime),
-                                        icon = Icons.Rounded.CalendarMonth,
-                                        selected = effectiveDueAt != null,
-                                        expanded = scheduleMenuExpanded,
-                                        contentDescription = "Schedule",
-                                        onClick = {
-                                            view.tickHaptic()
-                                            scheduleTimeMode = false
-                                            scheduleMenuExpanded = true
-                                        },
-                                        onLongClick = if (effectiveDueAt != null) {
-                                            {
-                                                view.tickHaptic()
-                                                clearSchedule()
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                    ScheduleMenu(
-                                        expanded = scheduleMenuExpanded,
-                                        timeMode = scheduleTimeMode,
-                                        effectiveDueAt = effectiveDueAt,
-                                        effectiveHasDueTime = effectiveHasDueTime,
-                                        onDismiss = { scheduleMenuExpanded = false },
-                                        onPickDate = { date ->
-                                            view.tickHaptic()
-                                            pickDate(date)
-                                            scheduleMenuExpanded = false
-                                        },
-                                        onNoDate = {
-                                            view.tickHaptic()
-                                            clearSchedule()
-                                            scheduleMenuExpanded = false
-                                        },
-                                        onChooseDate = {
-                                            scheduleMenuExpanded = false
-                                            showDatePicker = true
-                                        },
-                                        onTimeMode = { scheduleTimeMode = true },
-                                        onBackToDates = { scheduleTimeMode = false },
-                                        onPickTime = { time ->
-                                            view.tickHaptic()
-                                            pickTime(time)
-                                            scheduleMenuExpanded = false
-                                            scheduleTimeMode = false
-                                        },
-                                        onCustomTime = {
-                                            scheduleMenuExpanded = false
-                                            scheduleTimeMode = false
-                                            showTimePicker = true
-                                        },
-                                    )
-                                }
-                                Box(modifier = Modifier.weight(1f)) {
-                                    val pastel = projectColors(category, colors.background)
-                                    ComposerChip(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        label = category,
-                                        dotColor = pastel.content,
-                                        containerOverride = pastel.container,
-                                        contentOverride = pastel.content,
-                                        selected = true,
-                                        expanded = projectMenuExpanded,
-                                        contentDescription = "Project",
-                                        onClick = {
-                                            view.tickHaptic()
-                                            projectMenuExpanded = true
-                                        },
-                                        onLongClick = null,
-                                    )
-                                    SegmentedMenu(
-                                        expanded = projectMenuExpanded,
-                                        onDismiss = { projectMenuExpanded = false },
-                                    ) {
-                                        projectOptions.forEach { project ->
-                                            val projectPastel =
-                                                projectColors(project, colors.background)
-                                            SegmentedMenuItem(
-                                                label = project,
-                                                dotColor = projectPastel.content,
-                                                selected = project == category,
-                                                onClick = {
-                                                    view.tickHaptic()
-                                                    category = project
-                                                    projectMenuExpanded = false
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                                Box(modifier = Modifier.widthIn(max = 118.dp)) {
-                                    ComposerChip(
-                                        label = if (priority == Priority.NONE) {
-                                            "Priority"
-                                        } else {
-                                            priorityLabel(priority)
-                                        },
-                                        dotColor = priorityDotColor(priority),
-                                        selected = priority != Priority.NONE,
-                                        expanded = priorityMenuExpanded,
-                                        contentDescription = "Priority",
-                                        onClick = {
-                                            view.tickHaptic()
-                                            priorityMenuExpanded = true
-                                        },
-                                        onLongClick = if (priority != Priority.NONE) {
-                                            {
-                                                view.tickHaptic()
-                                                priority = Priority.NONE
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                    SegmentedMenu(
-                                        expanded = priorityMenuExpanded,
-                                        onDismiss = { priorityMenuExpanded = false },
-                                    ) {
-                                        listOf(
-                                            Priority.HIGH,
-                                            Priority.MEDIUM,
-                                            Priority.LOW,
-                                            Priority.NONE,
-                                        ).forEach { option ->
-                                            SegmentedMenuItem(
-                                                label = priorityLabel(option),
-                                                dotColor = priorityDotColor(option),
-                                                selected = option == priority,
-                                                onClick = {
-                                                    view.tickHaptic()
-                                                    priority = option
-                                                    priorityMenuExpanded = false
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
-                        // Pinned footer, outside the scroll area.
+                        // Pinned footer / icon toolbar, outside the scroll
+                        // area. TickTick-style icon buttons with visible
+                        // state (filled containers, schedule value pill)
+                        // instead of the old chip row: one row, shorter
+                        // sheet, nothing truncates.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+                                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (!isNew) {
                                 IconButton(
@@ -866,7 +705,185 @@ internal fun TaskComposer(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = scheduleChipScale.value
+                                        scaleY = scheduleChipScale.value
+                                    },
+                            ) {
+                                ComposerToolbarButton(
+                                    icon = Icons.Rounded.CalendarMonth,
+                                    // Date is the key state, so it expands
+                                    // into a labelled pill — in edit mode
+                                    // the delete button takes that space,
+                                    // so it stays a filled icon there.
+                                    label = if (isNew && effectiveDueAt != null) {
+                                        scheduleChipLabel(effectiveDueAt, effectiveHasDueTime)
+                                    } else {
+                                        null
+                                    },
+                                    isSet = effectiveDueAt != null,
+                                    containerColor = if (effectiveDueAt != null) {
+                                        colors.primaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    contentColor = if (effectiveDueAt != null) {
+                                        colors.onPrimaryContainer
+                                    } else {
+                                        colors.onSurfaceVariant
+                                    },
+                                    contentDescription = "Schedule",
+                                    stateDescription = if (effectiveDueAt != null) {
+                                        scheduleChipLabel(effectiveDueAt, effectiveHasDueTime)
+                                    } else {
+                                        "No date"
+                                    },
+                                    onClick = {
+                                        view.tickHaptic()
+                                        scheduleTimeMode = false
+                                        scheduleMenuExpanded = true
+                                    },
+                                    onLongClick = if (effectiveDueAt != null) {
+                                        {
+                                            view.tickHaptic()
+                                            clearSchedule()
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                                ScheduleMenu(
+                                    expanded = scheduleMenuExpanded,
+                                    timeMode = scheduleTimeMode,
+                                    effectiveDueAt = effectiveDueAt,
+                                    effectiveHasDueTime = effectiveHasDueTime,
+                                    onDismiss = { scheduleMenuExpanded = false },
+                                    onPickDate = { date ->
+                                        view.tickHaptic()
+                                        pickDate(date)
+                                        scheduleMenuExpanded = false
+                                    },
+                                    onNoDate = {
+                                        view.tickHaptic()
+                                        clearSchedule()
+                                        scheduleMenuExpanded = false
+                                    },
+                                    onChooseDate = {
+                                        scheduleMenuExpanded = false
+                                        showDatePicker = true
+                                    },
+                                    onTimeMode = { scheduleTimeMode = true },
+                                    onBackToDates = { scheduleTimeMode = false },
+                                    onPickTime = { time ->
+                                        view.tickHaptic()
+                                        pickTime(time)
+                                        scheduleMenuExpanded = false
+                                        scheduleTimeMode = false
+                                    },
+                                    onCustomTime = {
+                                        scheduleMenuExpanded = false
+                                        scheduleTimeMode = false
+                                        showTimePicker = true
+                                    },
+                                )
+                            }
+                            Box {
+                                val pastel = projectColors(category, colors.background)
+                                ComposerToolbarButton(
+                                    icon = Icons.Rounded.Folder,
+                                    // Name shows only when it cannot squeeze
+                                    // anything: short name, no schedule
+                                    // label competing, no delete button.
+                                    // Otherwise pastel identity carries it
+                                    // and the menu checkmark names it.
+                                    label = if (isNew && effectiveDueAt == null && category.length <= 10) {
+                                        category
+                                    } else {
+                                        null
+                                    },
+                                    isSet = true,
+                                    containerColor = pastel.container,
+                                    contentColor = pastel.content,
+                                    contentDescription = "Project",
+                                    stateDescription = category,
+                                    onClick = {
+                                        view.tickHaptic()
+                                        projectMenuExpanded = true
+                                    },
+                                    onLongClick = null,
+                                )
+                                SegmentedMenu(
+                                    expanded = projectMenuExpanded,
+                                    onDismiss = { projectMenuExpanded = false },
+                                ) {
+                                    projectOptions.forEach { project ->
+                                        val projectPastel =
+                                            projectColors(project, colors.background)
+                                        SegmentedMenuItem(
+                                            label = project,
+                                            dotColor = projectPastel.content,
+                                            selected = project == category,
+                                            onClick = {
+                                                view.tickHaptic()
+                                                category = project
+                                                projectMenuExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Box {
+                                ComposerToolbarButton(
+                                    icon = Icons.Rounded.Flag,
+                                    label = null,
+                                    isSet = priority != Priority.NONE,
+                                    containerColor = priorityContainerColor(priority),
+                                    contentColor = priorityContentColor(priority),
+                                    contentDescription = "Priority",
+                                    stateDescription = if (priority == Priority.NONE) {
+                                        "No priority"
+                                    } else {
+                                        priorityLabel(priority)
+                                    },
+                                    onClick = {
+                                        view.tickHaptic()
+                                        priorityMenuExpanded = true
+                                    },
+                                    onLongClick = if (priority != Priority.NONE) {
+                                        {
+                                            view.tickHaptic()
+                                            priority = Priority.NONE
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                                SegmentedMenu(
+                                    expanded = priorityMenuExpanded,
+                                    onDismiss = { priorityMenuExpanded = false },
+                                ) {
+                                    listOf(
+                                        Priority.HIGH,
+                                        Priority.MEDIUM,
+                                        Priority.LOW,
+                                        Priority.NONE,
+                                    ).forEach { option ->
+                                        SegmentedMenuItem(
+                                            label = priorityLabel(option),
+                                            dotColor = priorityDotColor(option),
+                                            selected = option == priority,
+                                            onClick = {
+                                                view.tickHaptic()
+                                                priority = option
+                                                priorityMenuExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f).widthIn(min = 8.dp))
                             Button(
                                 onClick = saveTask,
                                 enabled = canSave,
@@ -1051,48 +1068,35 @@ private fun scheduleChipLabel(dueAt: Long?, hasDueTime: Boolean): String {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ComposerChip(
-    label: String,
+private fun ComposerToolbarButton(
+    icon: ImageVector,
+    label: String?,
+    isSet: Boolean,
+    containerColor: Color,
+    contentColor: Color,
+    contentDescription: String,
+    stateDescription: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    contentDescription: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    dotColor: Color? = null,
-    containerOverride: Color? = null,
-    contentOverride: Color? = null,
-    selected: Boolean = false,
-    expanded: Boolean = false,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val containerColor by animateColorAsState(
-        targetValue = containerOverride
-            ?: if (selected) colors.primaryContainer else colors.surfaceBright,
+    val animatedContainer by animateColorAsState(
+        targetValue = containerColor,
         animationSpec = tween(220),
-        label = "composerChipContainer",
+        label = "composerToolbarContainer",
     )
-    val contentColor by animateColorAsState(
-        targetValue = contentOverride
-            ?: if (selected) colors.onPrimaryContainer else colors.onSurface,
+    val animatedContent by animateColorAsState(
+        targetValue = contentColor,
         animationSpec = tween(220),
-        label = "composerChipContent",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.primary else colors.outlineVariant,
-        animationSpec = tween(220),
-        label = "composerChipBorder",
-    )
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(200),
-        label = "composerChipArrowRotation",
+        label = "composerToolbarContent",
     )
     Box(
         modifier = modifier
             .height(48.dp)
+            .widthIn(min = 48.dp)
+            .animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f))
             .clip(CircleShape)
-            .background(containerColor)
-            .border(BorderStroke(1.dp, borderColor), CircleShape)
+            .background(animatedContainer)
             .combinedClickable(
                 role = Role.Button,
                 onClick = onClick,
@@ -1100,58 +1104,58 @@ private fun ComposerChip(
             )
             .semantics {
                 this.contentDescription = contentDescription
-                stateDescription = label.ifEmpty { contentDescription }
+                this.stateDescription = stateDescription
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = if (label != null) 14.dp else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (dotColor != null) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
-                )
-            } else if (icon != null) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            if (label.isNotEmpty()) AnimatedContent(
-                targetState = label,
-                transitionSpec = {
-                    (fadeIn(tween(150)) + slideInVertically(tween(190)) { it / 3 })
-                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
-                },
-                label = "composerChipLabel",
-            ) { visibleLabel ->
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = animatedContent,
+                modifier = Modifier.size(22.dp),
+            )
+            if (label != null) {
                 Text(
-                    visibleLabel,
+                    label,
                     style = MaterialTheme.typography.labelLarge.copy(
                         lineHeight = 16.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
-                    color = contentColor,
+                    color = animatedContent,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
-                Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier
-                    .size(16.dp)
-                    .rotate(arrowRotation),
-            )
         }
+    }
+}
+
+@Composable
+private fun priorityContainerColor(priority: Priority): Color {
+    val colors = MaterialTheme.colorScheme
+    // Same containers as the task-card priority mark.
+    return when (priority) {
+        Priority.NONE -> Color.Transparent
+        Priority.HIGH -> colors.errorContainer
+        Priority.MEDIUM -> colors.secondaryContainer
+        Priority.LOW -> colors.surfaceVariant
+    }
+}
+
+@Composable
+private fun priorityContentColor(priority: Priority): Color {
+    val colors = MaterialTheme.colorScheme
+    return when (priority) {
+        Priority.NONE -> colors.onSurfaceVariant
+        Priority.HIGH -> colors.onErrorContainer
+        Priority.MEDIUM -> colors.onSecondaryContainer
+        Priority.LOW -> colors.onSurfaceVariant
     }
 }
 
