@@ -185,9 +185,9 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                 val interactionSource = remember { MutableInteractionSource() }
                 val pressed by interactionSource.collectIsPressedAsState()
                 // Press feedback is motion, not a grey highlight: the item
-                // dips to 0.94 while held and springs back on release.
+                // dips to 0.90 while held and springs back on release.
                 val pressScale by animateFloatAsState(
-                    targetValue = if (pressed) 0.94f else 1f,
+                    targetValue = if (pressed) 0.90f else 1f,
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
                     label = "navPressScale",
                 )
