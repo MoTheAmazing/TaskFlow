@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +54,7 @@ internal fun TaskflowNavigation(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val blurEnabled = isBlurEnabled(LocalContext.current)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -66,10 +68,10 @@ internal fun TaskflowNavigation(
                     .fillMaxWidth()
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                     .height(68.dp),
-                color = colors.surface,
+                color = if (blurEnabled) colors.surface.copy(alpha = 0.72f) else colors.surface,
                 shape = RoundedCornerShape(34.dp),
                 shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.25f)),
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = if (blurEnabled) 0.4f else 0.25f)),
             ) {
                 NavigationItems(selected, floating, onSelect)
             }
