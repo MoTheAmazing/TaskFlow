@@ -4,7 +4,6 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -48,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
@@ -248,11 +248,15 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
         val blurEnabled = isBlurEnabled(context)
-        val composerBlurRadius by animateDpAsState(
-            targetValue = if (showComposer) 18.dp else 0.dp,
-            animationSpec = Motion.gentle(),
-            label = "composerBlurRadius",
-        )
+        // Blur radius follows morph progress directly: the old
+        // animateDpAsState retargeted a fresh spring on every
+        // toggle, lagging the sheet and leaving a ghost/double-
+        // exposure of the feed during spam open/close.
+        val composerBlurRadius by remember {
+            derivedStateOf {
+                (18f * morphState.progress.value.coerceIn(0f, 1f)).dp
+            }
+        }
         val showFloatingNav = destination != Destination.SETTINGS &&
             destination != Destination.SEARCH && floatingNavigation
         Box(modifier = Modifier.fillMaxSize()) {
@@ -303,10 +307,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 .padding(bottom = if (floatingNavigation) 100.dp else 8.dp)
                                 .onGloballyPositioned { morphState.fabRect = it.boundsInRoot() }
                                 .graphicsLayer {
-                                    // Morph surface replaces the FAB; no
-                                    // double FAB while progress > 0. Tap
+                                    // Morph surface replaces the FAB.
+                                    // Continuous alpha (the old 0.01
+                                    // threshold snapped the FAB on/off
+                                    // against the morph blob). Tap
                                     // target stays for spam re-open.
-                                    alpha = if (morphState.progress.value > 0.01f) 0f else 1f
+                                    val t = (morphState.progress.value / 0.08f)
+                                        .coerceIn(0f, 1f)
+                                    alpha = 1f - t * t * (3f - 2f * t)
                                 },
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
