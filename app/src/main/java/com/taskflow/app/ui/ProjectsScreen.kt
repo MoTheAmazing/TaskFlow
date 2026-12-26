@@ -65,7 +65,7 @@ internal fun ProjectsScreen(
     LazyColumn(
         state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = FEED_BOTTOM_CLEARANCE),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp + TOP_BAR_HEIGHT, bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
