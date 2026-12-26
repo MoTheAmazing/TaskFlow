@@ -104,7 +104,7 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
         }.forEach { destination ->
             val active = selected == destination
             val pillColor by animateColorAsState(
-                targetValue = if (active) colors.primaryContainer.copy(alpha = 0.72f) else Color.Transparent,
+                targetValue = if (active) colors.primaryContainer else Color.Transparent,
                 animationSpec = tween(200, easing = FastOutSlowInEasing),
                 label = "navPillColor",
             )
