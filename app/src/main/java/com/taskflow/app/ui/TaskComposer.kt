@@ -93,6 +93,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -103,6 +104,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
@@ -226,6 +228,11 @@ internal fun TaskComposer(
     // and Android restored the IME whenever the app regained window
     // focus — keyboard appearing out of nowhere on return to the app.
     var fieldsFocusable by remember { mutableStateOf(false) }
+    var titleFocused by remember { mutableStateOf(false) }
+    // Hoisted so the animation driver can read the latest IME
+    // target without capturing a stale composition value.
+    val imeTargetPxState = WindowInsets.imeAnimationTarget.getBottom(density).toFloat()
+    val imeTargetState = rememberUpdatedState(imeTargetPxState)
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
     val descriptionFocusRequester = remember { FocusRequester() }
@@ -500,15 +507,24 @@ internal fun TaskComposer(
                 dragJob?.cancel()
                 dragJob = launch { dragOffset.animateTo(0f, Motion.morph()) }
                 launch {
-                    // Focus at t=0 so IME rise and morph settle
-                    // together; retry over the next frames in case
-                    // the first request lands before layout. The
-                    // requester may be unattached on frame one;
-                    // requestFocus throws then, hence runCatching.
-                    repeat(4) {
+                    // One deterministic focus+show per open, on the
+                    // next frame, identical on first open and
+                    // grace/spam re-open. The old repeat(4) retry
+                    // loop re-requested focus and called show()
+                    // every 16ms: repeated show() retargets/restarts
+                    // the IME animation on Gboard, and how many
+                    // retries landed before layout varied per open,
+                    // so keyboard speed/timing differed run to run.
+                    // Now: request focus only if not already
+                    // focused, show() only if the IME is not
+                    // already up or rising (target 0), so a
+                    // re-open with keyboard up never retargets it.
+                    withFrameNanos { }
+                    if (!titleFocused) {
                         runCatching { titleFocusRequester.requestFocus() }
+                    }
+                    if (imeTargetState.value == 0f) {
                         keyboardController?.show()
-                        delay(16)
                     }
                 }
                 launch {
@@ -606,10 +622,10 @@ internal fun TaskComposer(
             // on the per-frame ime inset, so it cancelled and
             // relaunched the blend every frame of the IME rise,
             // restarting the spring and jerking the target.
-            val imeTargetPx = WindowInsets.imeAnimationTarget.getBottom(density).toFloat()
+            val imeTargetPx = imeTargetPxState
             SideEffect {
                 if (imeTargetPx > 0f) {
-                    if (imeTargetPx > lastImePx) lastImePx = imeTargetPx
+                    lastImePx = imeTargetPx
                     imeSeenUp = true
                 }
             }
@@ -850,6 +866,7 @@ internal fun TaskComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .focusRequester(titleFocusRequester)
+                                        .onFocusChanged { titleFocused = it.isFocused }
                                         .focusProperties { canFocus = fieldsFocusable }
                                         .semantics { contentDescription = "Task title" }
                                         .pointerInput(highlightRanges) {
