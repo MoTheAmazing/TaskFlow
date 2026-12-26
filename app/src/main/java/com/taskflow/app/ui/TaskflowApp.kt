@@ -198,6 +198,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         composerProject = project
         showComposer = true
     }
+    // Single FAB tap semantics: real FAB and composer exit-phase
+    // re-open taps (intercepted above the FAB) both call this.
+    val fabClick = {
+        selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
+            ?.let(addTaskToProject) ?: addTask()
+    }
     val openSettings = {
         previousDestination = destination.takeUnless { it == Destination.SETTINGS } ?: previousDestination
         settingsPage = SettingsPage.ROOT
@@ -337,10 +343,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         ) + fadeOut(Motion.fade(130)),
                     ) {
                         FloatingActionButton(
-                            onClick = {
-                                selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
-                                    ?.let(addTaskToProject) ?: addTask()
-                            },
+                            onClick = fabClick,
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = MaterialTheme.shapes.large,
@@ -694,6 +697,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 initialCategory = composerProject,
                 projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
                 onDismiss = { showComposer = false },
+                onReopen = fabClick,
                 onDelete = {
                     editingTask?.let(viewModel::delete)
                     showComposer = false
