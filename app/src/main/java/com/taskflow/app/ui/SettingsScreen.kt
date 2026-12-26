@@ -121,7 +121,9 @@ private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
 
 /** Same gap under the top bar on every Settings page, root included. */
-private val SETTINGS_TOP_PADDING = 16.dp
+// Includes TOP_BAR_HEIGHT: content scrolls under the translucent top
+// bar, so rest position must start below it (16dp breathing room).
+private val SETTINGS_TOP_PADDING = 16.dp + TOP_BAR_HEIGHT
 
 @Composable
 fun SettingsScreen(
