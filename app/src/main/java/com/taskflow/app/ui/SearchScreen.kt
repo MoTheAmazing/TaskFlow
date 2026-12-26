@@ -90,7 +90,7 @@ internal fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = FEED_BOTTOM_CLEARANCE),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (projects.isNotEmpty()) {
