@@ -50,12 +50,13 @@ internal val TOP_EDGE_TAIL = 16.dp
 
 /**
  * Top content padding matching the pre-blur layout exactly: status-bar
- * inset + [TOP_BAR_HEIGHT] + [marginBelowBar], where marginBelowBar is
- * the screen's original top padding from before the blur (24dp feeds,
- * 16dp Settings, 0dp Search field). The blur strip is status + bar +
- * [TOP_EDGE_TAIL] (16dp), no longer than the smallest margin, so first
- * content rests at or below the strip end — fully sharp, at the same
- * height as before the blur — and only melts once scrolled under the bar.
+ * inset + [TOP_BAR_HEIGHT] + [marginBelowBar] (16dp feeds, 10dp
+ * Settings, 0dp Search field — a little tighter than the pre-blur
+ * 24/16dp so content sits closer to the bar). The blur strip is
+ * status + bar + [TOP_EDGE_TAIL] (16dp): feeds rest exactly at the
+ * strip end (radius 0) and Settings 6dp inside the tail where radius
+ * is under 1dp, so first content is sharp at rest and only melts
+ * once scrolled under the bar.
  */
 @Composable
 internal fun topContentPadding(marginBelowBar: Dp): Dp {
@@ -72,25 +73,30 @@ internal fun topContentPadding(marginBelowBar: Dp): Dp {
  * Zone confinement is the point: at rest, screen content starts below
  * the strip (see [topContentPadding]), so nothing sits blurred at rest.
  *
- * The top ramp mirrors the bottom nav blur exactly, scaled into the
- * strip: bottom is 0 until 80% height, 0.45x max at 91%, max at the
- * edge — i.e. within its 20% zone, 0.45x at 55% through the zone.
- * Mirrored: max at the status bar, 0.45x at 45% through the strip,
- * 0 at the strip end, same 28dp max, continuous interpolation between
- * stops (no stepped plateaus).
+ * The top ramp is a gentler cousin of the bottom nav blur: the strip
+ * (~112dp) is much shorter than the bottom ramp zone (~170dp), so a
+ * straight mirror read harsh/less progressive. Lower 24dp max and a
+ * long, gradual curve with several intermediate stops spread over the
+ * whole strip (24 -> 15 -> 9 -> 4 -> 1.5 -> 0) so the melt is spread
+ * out instead of concentrated near the bar's bottom edge. Radius is
+ * under 2dp in the last 10% of the strip, so content resting a few dp
+ * inside the fade tail (Settings) still reads sharp.
  */
 internal fun Modifier.edgeProgressiveBlur(
     enabled: Boolean,
     topStripFraction: Float,
     bottomEnabled: Boolean,
-    topMaxRadius: Dp = 28.dp,
+    topMaxRadius: Dp = 24.dp,
     bottomMaxRadius: Dp = 28.dp,
 ): Modifier {
     if (!enabled) return this
     val top = topStripFraction.coerceIn(0.02f, 0.4f)
     val stops = mutableListOf(
         BlurStop(fraction = 0.0f, radius = topMaxRadius),
-        BlurStop(fraction = top * 0.45f, radius = topMaxRadius * 0.45f),
+        BlurStop(fraction = top * 0.25f, radius = topMaxRadius * 0.625f),
+        BlurStop(fraction = top * 0.50f, radius = topMaxRadius * 0.375f),
+        BlurStop(fraction = top * 0.75f, radius = topMaxRadius * 0.167f),
+        BlurStop(fraction = top * 0.90f, radius = topMaxRadius * 0.0625f),
         BlurStop(fraction = top, radius = 0.dp),
     )
     if (bottomEnabled) {
