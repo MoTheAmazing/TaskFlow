@@ -236,7 +236,7 @@ private fun SettingsRootPage(
             SettingsRow(
                 icon = Icons.Outlined.Info,
                 title = "About",
-                subtitle = "Version and links",
+                subtitle = "Version, updates and links",
                 onClick = { onOpenPage(SettingsPage.ABOUT) },
             )
         }
