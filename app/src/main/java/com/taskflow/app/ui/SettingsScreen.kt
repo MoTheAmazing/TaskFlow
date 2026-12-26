@@ -890,6 +890,7 @@ private fun BriefTimeRow(
             is24Hour = false,
         )
         AlertDialog(
+            properties = blurredDialogProperties(),
             onDismissRequest = { showPicker = false },
             title = { Text(title) },
             text = { TimePicker(state = pickerState) },
@@ -1117,6 +1118,7 @@ private fun AboutSettingsPage() {
     }
     updateError?.let { message ->
         AlertDialog(
+            properties = blurredDialogProperties(),
             onDismissRequest = { updateError = null },
             title = { Text("Check for updates") },
             text = { Text(message) },
