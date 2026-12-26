@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
@@ -69,9 +70,11 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +97,15 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.R
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
+import com.taskflow.app.core.update.AppUpdate
+import com.taskflow.app.core.update.UpdateCheckResult
+import com.taskflow.app.core.update.PreviewCheckResult
+import com.taskflow.app.core.update.UpdateInfo
+import com.taskflow.app.core.update.UpdatePreferences
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.launch
 
 enum class SettingsPage(val title: String) {
     ROOT("Settings"),
@@ -224,7 +236,7 @@ private fun SettingsRootPage(
             SettingsRow(
                 icon = Icons.Outlined.Info,
                 title = "About",
-                subtitle = "Version and links",
+                subtitle = "Version, updates and links",
                 onClick = { onOpenPage(SettingsPage.ABOUT) },
             )
         }
@@ -968,6 +980,22 @@ private fun AboutSettingsPage() {
             packageInfo.versionName ?: "Unknown"
         }.getOrDefault("Unknown")
     }
+    val scope = rememberCoroutineScope()
+    val updatePreferences = remember(context) { UpdatePreferences(context) }
+    val lastCheckMs by updatePreferences.lastCheckMs.collectAsState(initial = 0L)
+    val previewBuildsEnabled by updatePreferences.previewBuildsEnabled
+        .collectAsState(initial = false)
+    var checkingForUpdate by remember { mutableStateOf(false) }
+    var updateDialog by remember { mutableStateOf<Pair<UpdateInfo, Boolean>?>(null) }
+    var dialogPreview by remember { mutableStateOf<UpdateInfo?>(null) }
+    var dialogPreviewError by remember { mutableStateOf<String?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    val lastCheckedText = if (lastCheckMs > 0L) {
+        "Last checked " + SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
+            .format(Date(lastCheckMs))
+    } else {
+        "Not checked yet"
+    }
 
     Column(
         modifier = Modifier
@@ -1011,6 +1039,54 @@ private fun AboutSettingsPage() {
         )
         Spacer(Modifier.height(32.dp))
         SettingsRow(
+            icon = Icons.Outlined.Download,
+            title = "Check for updates",
+            subtitle = if (checkingForUpdate) {
+                "Checking…"
+            } else {
+                "Version $versionName · $lastCheckedText"
+            },
+            onClick = {
+                if (!checkingForUpdate) {
+                    view.tickHaptic()
+                    checkingForUpdate = true
+                    scope.launch {
+                        // Dev option: fetch the latest preview alongside the
+                        // official check; either can fail without blocking
+                        // the other.
+                        dialogPreview = null
+                        dialogPreviewError = null
+                        if (previewBuildsEnabled) {
+                            when (val preview = AppUpdate.checkPreview(context)) {
+                                is PreviewCheckResult.Found -> dialogPreview = preview.info
+                                is PreviewCheckResult.Failed ->
+                                    dialogPreviewError = preview.message
+                            }
+                        }
+                        when (val result = AppUpdate.check(context)) {
+                            is UpdateCheckResult.Available ->
+                                updateDialog = result.info to false
+                            is UpdateCheckResult.UpToDate ->
+                                updateDialog = result.info to true
+                            is UpdateCheckResult.Failed -> updateError = result.message
+                        }
+                        checkingForUpdate = false
+                    }
+                }
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+        ToggleCard(
+            title = "Preview builds",
+            subtitle = "Dev option: also check for preview (pre-release) builds",
+            checked = previewBuildsEnabled,
+            onCheckedChange = { enabled ->
+                view.tickHaptic()
+                scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+        SettingsRow(
             icon = Icons.Outlined.Code,
             title = "Source code",
             subtitle = "github.com/MoTheAmazing/TaskFlow",
@@ -1026,6 +1102,27 @@ private fun AboutSettingsPage() {
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(bottom = 16.dp),
+        )
+    }
+
+    updateDialog?.let { (info, isReinstall) ->
+        UpdateDialog(
+            info = info,
+            currentVersion = versionName,
+            isReinstall = isReinstall,
+            onDismiss = { updateDialog = null },
+            previewInfo = dialogPreview,
+            previewError = dialogPreviewError,
+        )
+    }
+    updateError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { updateError = null },
+            title = { Text("Check for updates") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { updateError = null }) { Text("OK") }
+            },
         )
     }
 }
