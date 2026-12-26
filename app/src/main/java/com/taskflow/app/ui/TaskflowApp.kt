@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -233,8 +234,17 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
             }
         }
+        val blurEnabled = isBlurEnabled(context)
+        val composerBlurRadius by animateDpAsState(
+            targetValue = if (showComposer) 18.dp else 0.dp,
+            animationSpec = tween(240, easing = FastOutSlowInEasing),
+            label = "composerBlurRadius",
+        )
+        val showFloatingNav = destination != Destination.SETTINGS &&
+            destination != Destination.SEARCH && floatingNavigation
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
+                modifier = Modifier.uniformBlur(blurEnabled, composerBlurRadius),
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
                 snackbarHost = {
@@ -295,6 +305,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
+                        .bottomProgressiveBlur(blurEnabled && showFloatingNav && !showComposer)
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(innerPadding),
