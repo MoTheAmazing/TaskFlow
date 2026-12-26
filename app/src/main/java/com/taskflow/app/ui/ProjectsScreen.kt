@@ -1,7 +1,5 @@
 package com.taskflow.app.ui
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +93,8 @@ internal fun ProjectsScreen(
                 Card(
                     onClick = { onOpenProject(name) },
                     modifier = Modifier.animateItem(
-                        fadeOutSpec = tween(220, easing = FastOutSlowInEasing),
+                        placementSpec = Motion.gentle(),
+                        fadeOutSpec = Motion.fade(220),
                     ),
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = colors.surface),

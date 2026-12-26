@@ -13,9 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -176,13 +174,13 @@ fun SettingsScreen(
         transitionSpec = {
             val openingSubPage = targetState != SettingsPage.ROOT
             (
-                fadeIn(tween(240)) +
-                    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                fadeIn(Motion.fade(240)) +
+                    slideInHorizontally(Motion.standard()) {
                         if (openingSubPage) it / 4 else -it / 4
                     }
                 ).togetherWith(
-                fadeOut(tween(190)) +
-                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                fadeOut(Motion.fade(190)) +
+                    slideOutHorizontally(Motion.standard()) {
                         if (openingSubPage) -it / 4 else it / 4
                     },
             )
@@ -552,8 +550,8 @@ private fun NotificationsSettingsPage(
             Column {
                 AnimatedVisibility(
                     visible = !notificationsGranted,
-                    enter = fadeIn(tween(130)) + expandVertically(tween(200)),
-                    exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
+                    enter = fadeIn(Motion.fade(130)) + expandVertically(Motion.standard()),
+                    exit = fadeOut(Motion.fade(100)) + shrinkVertically(Motion.standard()),
                 ) {
                     Column {
                         NotificationPermissionWarningCard(
@@ -798,7 +796,7 @@ private fun LeadChoicePill(
             selected -> colors.primaryContainer
             else -> colors.surfaceVariant
         },
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "leadPillContainer",
     )
     Box(
@@ -1079,12 +1077,12 @@ private fun ThemeChoice(
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
         targetValue = if (selected) colors.primaryContainer else colors.surfaceBright,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "themeChoiceContainer",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) colors.primary else Color.Transparent,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "themeChoiceBorder",
     )
     Card(
@@ -1129,12 +1127,12 @@ private fun NavigationChoice(
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
         targetValue = if (selected) colors.primaryContainer else colors.surfaceBright,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "navChoiceContainer",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) colors.primary else Color.Transparent,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "navChoiceBorder",
     )
     Card(
@@ -1208,11 +1206,11 @@ private fun AnimatedSelectionBadge(selected: Boolean) {
             enter = scaleIn(
                 initialScale = 0.6f,
                 animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
-            ) + fadeIn(tween(150)),
+            ) + fadeIn(Motion.fade(150)),
             exit = scaleOut(
                 targetScale = 0.6f,
-                animationSpec = tween(120),
-            ) + fadeOut(tween(120)),
+                animationSpec = Motion.snappy(),
+            ) + fadeOut(Motion.fade(120)),
         ) {
             Box(
                 modifier = Modifier

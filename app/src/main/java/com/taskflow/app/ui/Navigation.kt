@@ -2,10 +2,7 @@ package com.taskflow.app.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -143,8 +140,8 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                 pillPlaced = true
             } else {
                 // Rapid taps retarget the same springs; nothing queues.
-                launch { pillX.animateTo(target.first, spring(dampingRatio = 0.9f, stiffness = 500f)) }
-                pillWidth.animateTo(target.third, spring(dampingRatio = 0.9f, stiffness = 500f))
+                launch { pillX.animateTo(target.first, Motion.standard()) }
+                pillWidth.animateTo(target.third, Motion.standard())
             }
             hadSelection = true
         } else if (selected !in destinations) {
@@ -184,7 +181,7 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                 val active = selected == destination
                 val contentTint by animateColorAsState(
                     targetValue = if (active) colors.primary else colors.onSurfaceVariant,
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    animationSpec = Motion.fade(200),
                     label = "navContentTint",
                 )
                 val interactionSource = remember { MutableInteractionSource() }
@@ -193,12 +190,12 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                 // dips to 0.90 while held and springs back on release.
                 val pressScale by animateFloatAsState(
                     targetValue = if (pressed) 0.90f else 1f,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                    animationSpec = Motion.standard(),
                     label = "navPressScale",
                 )
                 val iconScale by animateFloatAsState(
                     targetValue = if (active) 1.12f else 1f,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                    animationSpec = Motion.standard(),
                     label = "navIconScale",
                 )
                 // Filled glyph for the selected tab, rounded outline otherwise;
