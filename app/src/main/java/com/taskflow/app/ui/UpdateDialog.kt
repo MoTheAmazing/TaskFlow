@@ -1,17 +1,33 @@
 package com.taskflow.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,7 +37,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -40,11 +59,12 @@ private sealed interface UpdatePhase {
 }
 
 /**
- * Shows a release's notes and drives download → verify → install.
- * [isReinstall] is the manual up-to-date path: same flow, different wording.
- * With the preview-builds dev option on, a manual check also passes
- * [previewInfo] (or [previewError]) and the dialog offers that test build
- * underneath the official status, through the same verified install flow.
+ * Update dialog. Release notes sit behind a "What's new" button, collapsed
+ * by default. [isReinstall] is the manual up-to-date path: with the
+ * preview-builds dev option ([devPreviewEnabled]) on it offers reinstalling
+ * the current version to test the flow (plus the preview section when
+ * [previewInfo]/[previewError] are passed); with it off it is a clean
+ * "Latest version installed" notice with no reinstall/test-flow copy.
  * Tapping Later records the version/tag as dismissed so the automatic check
  * stays quiet for it; a manual check can always reopen this.
  */
@@ -56,15 +76,23 @@ fun UpdateDialog(
     onDismiss: () -> Unit,
     previewInfo: UpdateInfo? = null,
     previewError: String? = null,
+    devPreviewEnabled: Boolean = false,
+    lastCheckedLabel: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     var phase by remember { mutableStateOf<UpdatePhase>(UpdatePhase.Idle) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var notesExpanded by remember(info.version) { mutableStateOf(false) }
     // What the download/install flow is currently acting on: the official
     // release, or the preview build if the user picked that instead.
     var target by remember { mutableStateOf(info) }
+
+    val showReinstall = isReinstall && devPreviewEnabled
+    val latestInstalled = isReinstall && !devPreviewEnabled
+    val showPreviewSection = devPreviewEnabled &&
+        (previewInfo != null || previewError != null)
 
     fun install(file: File) {
         if (target.isPreview) {
@@ -106,6 +134,12 @@ fun UpdateDialog(
     }
 
     fun dismissForNow() {
+        // Up-to-date notices dismiss nothing: there is no pending update to
+        // stay quiet about.
+        if (isReinstall) {
+            onDismiss()
+            return
+        }
         scope.launch {
             val preferences = UpdatePreferences(context)
             if (info.isPreview) {
@@ -125,71 +159,105 @@ fun UpdateDialog(
             Text(
                 when {
                     info.isPreview -> "Preview build available"
-                    isReinstall -> "You're up to date"
+                    isReinstall -> "Latest version installed"
                     else -> "Update available"
                 },
             )
         },
         text = {
             Column {
-                Text(
-                    text = when {
-                        info.isPreview ->
-                            "Preview ${info.version}" +
-                                (info.publishedAtLabel?.let { " · $it" } ?: "") +
-                                " is available. Previews are test builds and may " +
-                                "have unfinished changes."
-                        isReinstall ->
-                            "TaskFlow v${info.version} is the latest version. " +
-                                "You can reinstall it to test the update flow."
-                        else ->
-                            "TaskFlow v${info.version} is available (you have v$currentVersion)."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 280.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
+                if (latestInstalled) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "TaskFlow v${info.version}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = lastCheckedLabel ?: "You're up to date",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
                     Text(
-                        text = info.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurface,
+                        text = when {
+                            info.isPreview ->
+                                "Preview ${info.version}" +
+                                    (info.publishedAtLabel?.let { " · $it" } ?: "") +
+                                    " is available. Previews are test builds and may " +
+                                    "have unfinished changes."
+                            showReinstall ->
+                                "TaskFlow v${info.version} is the latest version. " +
+                                    "You can reinstall it to test the update flow."
+                            else ->
+                                "TaskFlow v${info.version} is available " +
+                                    "(you have v$currentVersion)."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
                     )
                 }
-                if (previewInfo != null || previewError != null) {
-                    Spacer(Modifier.height(16.dp))
-                    HorizontalDivider(color = colors.outline.copy(alpha = 0.6f))
+                Spacer(Modifier.height(14.dp))
+                ReleaseNotesSection(
+                    notes = info.notes,
+                    expanded = notesExpanded,
+                    onToggle = { notesExpanded = !notesExpanded },
+                )
+                if (showPreviewSection) {
                     Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Preview builds (dev)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    if (previewInfo != null) {
-                        Text(
-                            text = "Latest preview: ${previewInfo.version}" +
-                                (previewInfo.publishedAtLabel?.let { " · $it" } ?: "") +
-                                ". Previews are test builds and may have unfinished changes.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                        if (phase is UpdatePhase.Idle || phase is UpdatePhase.Error) {
-                            Spacer(Modifier.height(8.dp))
-                            Button(onClick = { startDownload(previewInfo) }) {
-                                Text("Download & install preview")
+                    Surface(
+                        color = colors.surfaceContainer,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Preview builds (dev)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            if (previewInfo != null) {
+                                Text(
+                                    text = "Latest preview: ${previewInfo.version}" +
+                                        (previewInfo.publishedAtLabel?.let { " · $it" } ?: "") +
+                                        ". Previews are test builds and may have " +
+                                        "unfinished changes.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                                if (phase is UpdatePhase.Idle || phase is UpdatePhase.Error) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Button(onClick = { startDownload(previewInfo) }) {
+                                        Text("Download & install preview")
+                                    }
+                                }
+                            } else if (previewError != null) {
+                                Text(
+                                    text = previewError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
                             }
                         }
-                    } else if (previewError != null) {
-                        Text(
-                            text = previewError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
                     }
                 }
                 when (val current = phase) {
@@ -247,21 +315,94 @@ fun UpdateDialog(
                 is UpdatePhase.Error -> Button(onClick = { startDownload(target) }) {
                     Text("Try again")
                 }
-                is UpdatePhase.Idle -> Button(onClick = { startDownload(info) }) {
-                    Text(
-                        when {
-                            info.isPreview -> "Download & install preview"
-                            isReinstall -> "Reinstall v${info.version}"
-                            else -> "Download & install"
-                        },
-                    )
+                is UpdatePhase.Idle -> when {
+                    latestInstalled -> Button(onClick = onDismiss) { Text("Done") }
+                    else -> Button(onClick = { startDownload(info) }) {
+                        Text(
+                            when {
+                                info.isPreview -> "Download & install preview"
+                                showReinstall -> "Reinstall v${info.version}"
+                                else -> "Download & install"
+                            },
+                        )
+                    }
                 }
             }
         },
         dismissButton = {
-            if (phase !is UpdatePhase.Downloading) {
-                TextButton(onClick = { dismissForNow() }) { Text("Later") }
+            if (phase !is UpdatePhase.Downloading && !latestInstalled) {
+                TextButton(onClick = { dismissForNow() }) {
+                    Text(if (isReinstall) "Close" else "Later")
+                }
             }
         },
     )
+}
+
+/** Release notes behind a button: collapsed until pressed, scrollable open. */
+@Composable
+private fun ReleaseNotesSection(
+    notes: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+        label = "releaseNotesChevron",
+    )
+    Surface(
+        color = colors.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+            ),
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    text = "What's new",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = if (expanded) {
+                        "Hide release notes"
+                    } else {
+                        "Show release notes"
+                    },
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .rotate(chevronRotation),
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = colors.outlineVariant)
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
+                    )
+                }
+            }
+        }
+    }
 }

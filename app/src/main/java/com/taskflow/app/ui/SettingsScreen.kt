@@ -1076,16 +1076,6 @@ private fun AboutSettingsPage() {
             },
         )
         Spacer(Modifier.height(12.dp))
-        ToggleCard(
-            title = "Preview builds",
-            subtitle = "Dev option: also check for preview (pre-release) builds",
-            checked = previewBuildsEnabled,
-            onCheckedChange = { enabled ->
-                view.tickHaptic()
-                scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
-            },
-        )
-        Spacer(Modifier.height(12.dp))
         SettingsRow(
             icon = Icons.Outlined.Code,
             title = "Source code",
@@ -1095,13 +1085,30 @@ private fun AboutSettingsPage() {
                 uriHandler.openUri(GITHUB_REPO_URL)
             },
         )
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = "Developer options",
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, bottom = 8.dp),
+        )
+        ToggleCard(
+            title = "Preview builds",
+            subtitle = "Also check for preview (pre-release) builds",
+            checked = previewBuildsEnabled,
+            onCheckedChange = { enabled ->
+                view.tickHaptic()
+                scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
+            },
+        )
         Spacer(Modifier.weight(1f))
         Text(
             text = "MIT licensed · Made by Muhammad Soliman",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 16.dp),
         )
     }
 
@@ -1113,6 +1120,8 @@ private fun AboutSettingsPage() {
             onDismiss = { updateDialog = null },
             previewInfo = dialogPreview,
             previewError = dialogPreviewError,
+            devPreviewEnabled = previewBuildsEnabled,
+            lastCheckedLabel = lastCheckedText,
         )
     }
     updateError?.let { message ->
