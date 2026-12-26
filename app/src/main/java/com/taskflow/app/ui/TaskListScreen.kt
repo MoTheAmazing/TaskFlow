@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,8 +52,9 @@ internal fun TaskListScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
+        state = rememberSaveable(title, saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 12.dp),
     ) {
         item {
@@ -71,36 +74,11 @@ internal fun TaskListScreen(
         if (tasks.isEmpty()) {
             item {
                 val emptyIcon = when {
-                    title == "Coming up" -> Icons.Outlined.CalendarMonth
-                    title == "All caught up" -> Icons.Outlined.CheckCircle
-                    else -> Icons.Outlined.FolderOpen
+                    title == "Coming up" -> Icons.Rounded.CalendarMonth
+                    title == "All caught up" -> Icons.Rounded.CheckCircle
+                    else -> Icons.Rounded.FolderOpen
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(colors.surface)
-                        .padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(colors.primaryContainer.copy(alpha = 0.7f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(emptyIcon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(emptyTitle, fontWeight = FontWeight.SemiBold)
-                        Text(emptyMessage, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+                EmptyState(icon = emptyIcon, title = emptyTitle, message = emptyMessage)
             }
         } else {
             items(tasks, key = { it.id }) { task ->

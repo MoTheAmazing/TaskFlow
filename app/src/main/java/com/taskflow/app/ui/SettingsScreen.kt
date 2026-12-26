@@ -42,18 +42,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -141,6 +143,8 @@ fun SettingsScreen(
     onBriefAfternoonMinutesChange: (Int) -> Unit,
     hapticsEnabled: Boolean,
     onHapticsEnabledChange: (Boolean) -> Unit,
+    useSystemFont: Boolean = false,
+    onUseSystemFontChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
 ) {
@@ -181,6 +185,8 @@ fun SettingsScreen(
                 onFloatingNavigationChange = onFloatingNavigationChange,
                 hapticsEnabled = hapticsEnabled,
                 onHapticsEnabledChange = onHapticsEnabledChange,
+                useSystemFont = useSystemFont,
+                onUseSystemFontChange = onUseSystemFontChange,
             )
             SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
                 taskRemindersEnabled = taskRemindersEnabled,
@@ -206,19 +212,20 @@ private fun SettingsRootPage(
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
+        state = rememberSaveable("settings-list-1", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                Text("Make it yours", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
+                Text("Make it yours", style = MaterialTheme.typography.headlineSmall)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
         item {
             SettingsRow(
-                icon = Icons.Outlined.Palette,
+                icon = Icons.Rounded.Palette,
                 title = "Appearance",
                 subtitle = "Theme and navigation style",
                 onClick = { onOpenPage(SettingsPage.APPEARANCE) },
@@ -226,7 +233,7 @@ private fun SettingsRootPage(
         }
         item {
             SettingsRow(
-                icon = Icons.Outlined.Notifications,
+                icon = Icons.Rounded.Notifications,
                 title = "Notifications",
                 subtitle = "Daily briefs and reminders",
                 onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) },
@@ -234,7 +241,7 @@ private fun SettingsRootPage(
         }
         item {
             SettingsRow(
-                icon = Icons.Outlined.Info,
+                icon = Icons.Rounded.Info,
                 title = "About",
                 subtitle = "Version, updates and links",
                 onClick = { onOpenPage(SettingsPage.ABOUT) },
@@ -266,7 +273,7 @@ private fun SettingsRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(MaterialTheme.shapes.small)
-                    .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                    .background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -292,7 +299,7 @@ private fun SettingsRow(
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = Icons.Outlined.ChevronRight,
+                imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -311,9 +318,12 @@ private fun AppearanceSettingsPage(
     onFloatingNavigationChange: (Boolean) -> Unit,
     hapticsEnabled: Boolean,
     onHapticsEnabledChange: (Boolean) -> Unit,
+    useSystemFont: Boolean,
+    onUseSystemFontChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
+        state = rememberSaveable("settings-list-2", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -400,7 +410,7 @@ private fun AppearanceSettingsPage(
         item {
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
-                color = colors.outline.copy(alpha = 0.6f),
+                color = colors.outlineVariant,
             )
         }
         item {
@@ -440,7 +450,7 @@ private fun AppearanceSettingsPage(
         item {
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
-                color = colors.outline.copy(alpha = 0.6f),
+                color = colors.outlineVariant,
             )
         }
         item {
@@ -450,6 +460,14 @@ private fun AppearanceSettingsPage(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
                 color = colors.onSurfaceVariant,
+            )
+        }
+        item {
+            ToggleCard(
+                title = "System font",
+                subtitle = "Use your phone's original system font instead of Google Sans",
+                checked = useSystemFont,
+                onCheckedChange = onUseSystemFontChange,
             )
         }
         item {
@@ -545,6 +563,7 @@ private fun NotificationsSettingsPage(
     }
 
     LazyColumn(
+        state = rememberSaveable("settings-list-3", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -574,7 +593,7 @@ private fun NotificationsSettingsPage(
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
-                            color = colors.outline.copy(alpha = 0.6f),
+                            color = colors.outlineVariant,
                         )
                     }
                 }
@@ -628,7 +647,7 @@ private fun NotificationsSettingsPage(
         item {
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
-                color = colors.outline.copy(alpha = 0.6f),
+                color = colors.outlineVariant,
             )
         }
         item {
@@ -692,7 +711,7 @@ private fun NotificationPermissionWarningCard(
                 verticalAlignment = Alignment.Top,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.WarningAmber,
+                    imageVector = Icons.Rounded.WarningAmber,
                     contentDescription = null,
                     tint = colors.onErrorContainer,
                     modifier = Modifier.size(22.dp),
@@ -779,7 +798,7 @@ private fun SettingsCardDivider() {
     val colors = MaterialTheme.colorScheme
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
-        color = colors.outline.copy(alpha = 0.35f),
+        color = colors.outlineVariant,
     )
 }
 
@@ -826,8 +845,8 @@ private fun LeadChoicePill(
     val containerColor by animateColorAsState(
         targetValue = when {
             selected && enabled -> colors.primaryContainer
-            selected -> colors.primaryContainer.copy(alpha = 0.4f)
-            else -> colors.surfaceVariant.copy(alpha = 0.5f)
+            selected -> colors.primaryContainer
+            else -> colors.surfaceVariant
         },
         animationSpec = tween(200),
         label = "leadPillContainer",
@@ -839,7 +858,7 @@ private fun LeadChoicePill(
             .background(containerColor)
             .border(
                 1.dp,
-                if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else 0.3f) else colors.outline.copy(alpha = 0.6f),
+                if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else 0.3f) else colors.outlineVariant,
                 CircleShape,
             )
             .clickable(enabled = enabled, onClick = onClick),
@@ -921,44 +940,17 @@ private fun formatMinutesOfDay(minutes: Int): String {
 
 @Composable
 private fun BackupSettingsPage() {
-    val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = SETTINGS_HORIZONTAL_GUTTER),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(colors.primaryContainer.copy(alpha = 0.7f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Backup,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-            Text(
-                text = "Coming soon",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground,
-            )
-            Text(
-                text = "Export and import for your tasks is on the way.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
+        EmptyState(
+            icon = Icons.Rounded.Backup,
+            title = "Coming soon",
+            message = "Export and import for your tasks is on the way.",
+        )
     }
 }
 
@@ -1019,9 +1011,7 @@ private fun AboutSettingsPage() {
         Spacer(Modifier.height(16.dp))
         Text(
             text = "Taskflow",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.6).sp,
+            style = MaterialTheme.typography.headlineSmall,
             color = colors.onBackground,
         )
         Spacer(Modifier.height(4.dp))
@@ -1039,7 +1029,7 @@ private fun AboutSettingsPage() {
         )
         Spacer(Modifier.height(32.dp))
         SettingsRow(
-            icon = Icons.Outlined.Download,
+            icon = Icons.Rounded.Download,
             title = "Check for updates",
             subtitle = if (checkingForUpdate) {
                 "Checking…"
@@ -1077,12 +1067,22 @@ private fun AboutSettingsPage() {
         )
         Spacer(Modifier.height(12.dp))
         SettingsRow(
-            icon = Icons.Outlined.Code,
+            icon = Icons.Rounded.Code,
             title = "Source code",
             subtitle = "github.com/MoTheAmazing/TaskFlow",
             onClick = {
                 view.tickHaptic()
                 uriHandler.openUri(GITHUB_REPO_URL)
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+        SettingsRow(
+            icon = Icons.Rounded.Info,
+            title = "Open-source licences",
+            subtitle = "Google Sans Flex · SIL Open Font License 1.1",
+            onClick = {
+                view.tickHaptic()
+                uriHandler.openUri("https://openfontlicense.org")
             },
         )
         Spacer(Modifier.height(24.dp))
@@ -1105,7 +1105,7 @@ private fun AboutSettingsPage() {
         )
         Spacer(Modifier.weight(1f))
         Text(
-            text = "MIT licensed · Made by Muhammad Soliman",
+            text = "GPL-3.0 licensed · Made by Muhammad Soliman",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -1147,12 +1147,12 @@ private fun ThemeChoice(
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
+        targetValue = if (selected) colors.primaryContainer else colors.surface,
         animationSpec = tween(200),
         label = "themeChoiceContainer",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.45f) else Color.Transparent,
+        targetValue = if (selected) colors.primary else Color.Transparent,
         animationSpec = tween(200),
         label = "themeChoiceBorder",
     )
@@ -1196,12 +1196,12 @@ private fun NavigationChoice(
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
+        targetValue = if (selected) colors.primaryContainer else colors.surface,
         animationSpec = tween(200),
         label = "navChoiceContainer",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.45f) else Color.Transparent,
+        targetValue = if (selected) colors.primary else Color.Transparent,
         animationSpec = tween(200),
         label = "navChoiceBorder",
     )
@@ -1230,7 +1230,7 @@ private fun NavigationChoice(
                         .padding(bottom = if (floating) 5.dp else 0.dp)
                         .height(14.dp)
                         .background(
-                            colors.primary.copy(alpha = 0.85f),
+                            colors.primary,
                             if (floating) {
                                 CircleShape
                             } else {
@@ -1289,7 +1289,7 @@ private fun AnimatedSelectionBadge(selected: Boolean) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Outlined.Check,
+                    Icons.Rounded.Check,
                     contentDescription = "Selected",
                     tint = colors.onPrimary,
                     modifier = Modifier.size(16.dp),

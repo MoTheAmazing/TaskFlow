@@ -33,8 +33,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +96,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val briefMorningMinutes by viewModel.briefMorningMinutes.collectAsState()
     val briefAfternoonMinutes by viewModel.briefAfternoonMinutes.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
+    val useSystemFont by viewModel.useSystemFont.collectAsState()
     HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
@@ -219,7 +220,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         }
     }
 
-    TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme) {
+    TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
             (context as? MainActivity)?.window?.let { window ->
@@ -259,10 +260,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 .widthIn(max = 320.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally),
                             shape = MaterialTheme.shapes.medium,
-                            containerColor = if (darkTheme) Color(0xFF252525) else colors.inverseSurface,
-                            contentColor = if (darkTheme) Color.White else colors.inverseOnSurface,
-                            actionColor = if (darkTheme) colors.primary else colors.inversePrimary,
-                            dismissActionContentColor = if (darkTheme) colors.onSurfaceVariant else colors.inverseOnSurface,
+                            containerColor = colors.inverseSurface,
+                            contentColor = colors.inverseOnSurface,
+                            actionColor = colors.inversePrimary,
+                            dismissActionContentColor = colors.inverseOnSurface,
                         )
                     }
                 },
@@ -288,12 +289,19 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             shape = MaterialTheme.shapes.large,
                             modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 8.dp),
                         ) {
-                            Icon(Icons.Outlined.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
                     }
                 },
                 bottomBar = {
-                    if (destination != Destination.SETTINGS && destination != Destination.SEARCH && !floatingNavigation) {
+                    AnimatedVisibility(
+                        visible = destination != Destination.SETTINGS &&
+                            destination != Destination.SEARCH && !floatingNavigation,
+                        enter = fadeIn(tween(190)) +
+                            slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 3 },
+                        exit = fadeOut(tween(130)) +
+                            slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 },
+                    ) {
                         TaskflowNavigation(
                             selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
                             floating = false,
@@ -367,11 +375,37 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                     } +
                                     scaleOut(targetScale = 0.99f, animationSpec = tween(250, easing = FastOutSlowInEasing)),
                             )
+                        } else if (targetState == Destination.SEARCH || initialState == Destination.SEARCH) {
+                            // Search is modal: fade + scale, no tab slide.
+                            val openingSearch = targetState == Destination.SEARCH
+                            (
+                                fadeIn(tween(200)) +
+                                    scaleIn(
+                                        initialScale = if (openingSearch) 0.97f else 1.01f,
+                                        animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                    )
+                                ).togetherWith(
+                                fadeOut(tween(150)) +
+                                    scaleOut(
+                                        targetScale = if (openingSearch) 1.01f else 0.97f,
+                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    ),
+                            )
                         } else {
-                            (fadeIn(tween(190)) + slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { it / 18 })
-                                .togetherWith(
-                                    fadeOut(tween(120)) + slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 18 },
-                                )
+                            // Direction from tab order: moving right slides
+                            // leftward, moving left slides rightward.
+                            val forward = targetState.ordinal > initialState.ordinal
+                            (
+                                fadeIn(tween(190)) +
+                                    slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) {
+                                        if (forward) it / 18 else -it / 18
+                                    }
+                                ).togetherWith(
+                                fadeOut(tween(120)) +
+                                    slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) {
+                                        if (forward) -it / 18 else it / 18
+                                    },
+                            )
                         }
                     },
                     label = "destination",
@@ -455,6 +489,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onBriefAfternoonMinutesChange = viewModel::setBriefAfternoonMinutes,
                             hapticsEnabled = hapticsEnabled,
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
+                            useSystemFont = useSystemFont,
+                            onUseSystemFontChange = viewModel::setUseSystemFont,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                         )
@@ -515,25 +551,27 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
             }
             }
-            if (showComposer) {
-                TaskComposer(
-                    task = editingTask,
-                    initialCategory = composerProject,
-                    projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                    onDismiss = { showComposer = false },
-                    onDelete = {
-                        editingTask?.let(viewModel::delete)
-                        showComposer = false
-                    },
-                    onSave = { title, description, category, priority, dueAt, hasDueTime ->
-                        viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
-                        if (dueAt != null && taskRemindersEnabled) {
-                            (context as? MainActivity)?.requestReminderPermissionIfNeeded()
-                        }
-                        showComposer = false
-                    },
-                )
-            }
+            // Always composed: the composer animates its own sheet in/out
+            // from `visible`, so rapid open/close reverses one spring
+            // instead of unmount/remount restarting the enter animation.
+            TaskComposer(
+                visible = showComposer,
+                task = editingTask,
+                initialCategory = composerProject,
+                projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
+                onDismiss = { showComposer = false },
+                onDelete = {
+                    editingTask?.let(viewModel::delete)
+                    showComposer = false
+                },
+                onSave = { title, description, category, priority, dueAt, hasDueTime ->
+                    viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
+                    if (dueAt != null && taskRemindersEnabled) {
+                        (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                    }
+                    showComposer = false
+                },
+            )
             autoUpdate?.let { info ->
                 UpdateDialog(
                     info = info,
