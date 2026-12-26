@@ -35,9 +35,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,11 +52,13 @@ internal fun TopBar(
     darkTheme: Boolean,
     canToggleTheme: Boolean,
     settingsPage: Boolean,
+    searchPage: Boolean,
     settingsPageTitle: String = "Settings",
     projectPageTitle: String?,
     onThemeClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onBackClick: () -> Unit,
+    onSearchClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -61,7 +68,11 @@ internal fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedContent(
-            targetState = if (settingsPage) settingsPageTitle else projectPageTitle,
+            targetState = when {
+                searchPage -> "Search"
+                settingsPage -> settingsPageTitle
+                else -> projectPageTitle
+            },
             transitionSpec = {
                 (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { if (targetState != null) 8 else -8 })
                     .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(180)) { if (targetState != null) -5 else 5 })
@@ -105,7 +116,16 @@ internal fun TopBar(
         }
         Spacer(Modifier.weight(1f))
         AnimatedVisibility(
-            visible = !settingsPage && canToggleTheme,
+            visible = !settingsPage && !searchPage && projectPageTitle == null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(130)),
+        ) {
+            IconButton(onClick = onSearchClick) {
+                Icon(Icons.Outlined.Search, contentDescription = "Search", tint = colors.onSurfaceVariant)
+            }
+        }
+        AnimatedVisibility(
+            visible = !settingsPage && !searchPage && canToggleTheme,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(130)),
         ) {
@@ -127,7 +147,7 @@ internal fun TopBar(
             }
         }
         AnimatedVisibility(
-            visible = !settingsPage,
+            visible = !settingsPage && !searchPage,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(130)),
         ) {
@@ -139,12 +159,26 @@ internal fun TopBar(
 }
 
 @Composable
-internal fun SearchBar(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun SearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    autoFocus: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier
+            .focusRequester(focusRequester)
             .fillMaxWidth()
             .height(52.dp),
         singleLine = true,

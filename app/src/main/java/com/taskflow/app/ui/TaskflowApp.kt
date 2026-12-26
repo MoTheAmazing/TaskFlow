@@ -73,6 +73,7 @@ internal enum class Destination(val label: String) {
     PROJECT_TASKS("Project"),
     COMPLETED("Done"),
     SETTINGS("Settings"),
+    SEARCH("Search"),
 }
 
 @Composable
@@ -103,6 +104,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         (loadedAppearance.darkTheme ?: isSystemInDarkTheme())
     var destination by remember { mutableStateOf(Destination.TODAY) }
     var previousDestination by remember { mutableStateOf(Destination.TODAY) }
+    var searchOrigin by remember { mutableStateOf(Destination.TODAY) }
     var settingsPage by remember { mutableStateOf(SettingsPage.ROOT) }
     var selectedProject by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -159,8 +161,25 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         selectedProject = null
         destination = Destination.PROJECTS
     }
-    BackHandler(enabled = destination == Destination.SETTINGS || destination == Destination.PROJECT_TASKS) {
-        if (destination == Destination.SETTINGS) settingsBack() else closeProject()
+    val openSearch = {
+        searchOrigin = destination
+        query = ""
+        destination = Destination.SEARCH
+    }
+    val closeSearch = {
+        query = ""
+        destination = searchOrigin
+    }
+    BackHandler(
+        enabled = destination == Destination.SEARCH ||
+            destination == Destination.SETTINGS ||
+            destination == Destination.PROJECT_TASKS,
+    ) {
+        when (destination) {
+            Destination.SEARCH -> closeSearch()
+            Destination.SETTINGS -> settingsBack()
+            else -> closeProject()
+        }
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme) {
@@ -187,7 +206,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         Snackbar(
                             snackbarData = data,
                             modifier = Modifier
-                                .padding(horizontal = 20.dp, vertical = if (floatingNavigation) 96.dp else 8.dp)
+                                .padding(
+                                    horizontal = 20.dp,
+                                    vertical = if (floatingNavigation && destination != Destination.SEARCH) 96.dp else 8.dp,
+                                )
                                 .widthIn(max = 320.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally),
                             shape = MaterialTheme.shapes.medium,
@@ -200,7 +222,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 },
                 floatingActionButton = {
                     AnimatedVisibility(
-                        visible = destination != Destination.SETTINGS,
+                        visible = destination != Destination.SETTINGS && destination != Destination.SEARCH,
                         enter = scaleIn(
                             initialScale = 0.8f,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
@@ -225,7 +247,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     }
                 },
                 bottomBar = {
-                    if (destination != Destination.SETTINGS && !floatingNavigation) {
+                    if (destination != Destination.SETTINGS && destination != Destination.SEARCH && !floatingNavigation) {
                         TaskflowNavigation(
                             selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
                             floating = false,
@@ -245,27 +267,20 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     darkTheme = darkTheme,
                     canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
                     settingsPage = destination == Destination.SETTINGS,
+                    searchPage = destination == Destination.SEARCH,
                     settingsPageTitle = settingsPage.title,
                     projectPageTitle = "Projects".takeIf { destination == Destination.PROJECT_TASKS },
                     onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
                     onSettingsClick = openSettings,
+                    onSearchClick = openSearch,
                     onBackClick = {
-                        if (destination == Destination.SETTINGS) settingsBack() else closeProject()
+                        when (destination) {
+                            Destination.SEARCH -> closeSearch()
+                            Destination.SETTINGS -> settingsBack()
+                            else -> closeProject()
+                        }
                     },
                 )
-                AnimatedVisibility(
-                    visible = destination != Destination.SETTINGS && destination != Destination.PROJECT_TASKS,
-                    enter = fadeIn(tween(190)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
-                    exit = fadeOut(tween(130)) + shrinkVertically(tween(210, easing = FastOutSlowInEasing)),
-                ) {
-                    SearchBar(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier
-                            .padding(horizontal = 22.dp)
-                            .padding(bottom = 8.dp),
-                    )
-                }
                 AnimatedContent(
                     targetState = destination,
                     transitionSpec = {
@@ -315,18 +330,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     label = "destination",
                     modifier = Modifier.weight(1f),
                 ) { target ->
-                    val matching = tasks.filter { task ->
-                        query.isBlank() || task.title.contains(query, ignoreCase = true) ||
-                            task.description.contains(query, ignoreCase = true) ||
-                            task.category.contains(query, ignoreCase = true)
-                    }
                     when (target) {
                         Destination.TODAY -> TodayScreen(
-                            tasks = matching.filter {
+                            tasks = tasks.filter {
                                 !it.isCompleted &&
                                     (it.dueAt == null || isToday(it.dueAt) || it.dueAt < System.currentTimeMillis())
                             },
-                            allTasks = matching,
+                            allTasks = tasks,
                             onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer = true },
                             onDelete = viewModel::delete,
@@ -335,7 +345,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         Destination.UPCOMING -> TaskListScreen(
                             title = "Coming up",
                             subtitle = "A little preparation goes a long way.",
-                            tasks = matching.filter {
+                            tasks = tasks.filter {
                                 !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
                             },
                             onComplete = completeTask,
@@ -345,7 +355,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         )
                         Destination.PROJECTS -> ProjectsScreen(
                             projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                            tasks = matching.filterNot { it.isCompleted },
+                            tasks = tasks.filterNot { it.isCompleted },
                             onOpenProject = { category ->
                                 selectedProject = category
                                 destination = Destination.PROJECT_TASKS
@@ -368,7 +378,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         Destination.COMPLETED -> TaskListScreen(
                             title = "All caught up",
                             subtitle = "Look at everything you’ve moved forward.",
-                            tasks = matching.filter { it.isCompleted },
+                            tasks = tasks.filter { it.isCompleted },
                             onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer = true },
                             onDelete = viewModel::delete,
@@ -401,11 +411,47 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                         )
+                        Destination.SEARCH -> {
+                            val matchingTasks = if (query.isBlank()) {
+                                emptyList()
+                            } else {
+                                tasks.filter { task ->
+                                    task.title.contains(query, ignoreCase = true) ||
+                                        task.description.contains(query, ignoreCase = true) ||
+                                        task.category.contains(query, ignoreCase = true)
+                                }.sortedBy { it.isCompleted }
+                            }
+                            val matchingProjects = if (query.isBlank()) {
+                                emptyList()
+                            } else {
+                                (savedProjects + tasks.map { it.category })
+                                    .distinct()
+                                    .filter { it.contains(query, ignoreCase = true) }
+                                    .sortedBy { it.lowercase() }
+                            }
+                            SearchScreen(
+                                query = query,
+                                onQueryChange = { query = it },
+                                tasks = matchingTasks,
+                                projects = matchingProjects,
+                                allTasks = tasks,
+                                onComplete = completeTask,
+                                onEdit = { editingTask = it; showComposer = true },
+                                onDelete = viewModel::delete,
+                                onOpenProject = { category ->
+                                    selectedProject = category
+                                    query = ""
+                                    destination = Destination.PROJECT_TASKS
+                                },
+                            )
+                        }
                     }
                 }
                 }
                 AnimatedVisibility(
-                    visible = destination != Destination.SETTINGS && floatingNavigation,
+                    visible = destination != Destination.SETTINGS &&
+                        destination != Destination.SEARCH &&
+                        floatingNavigation,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     enter = fadeIn(tween(190)) +
                         slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 3 } +
