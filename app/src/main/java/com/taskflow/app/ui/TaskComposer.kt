@@ -910,12 +910,19 @@ internal fun TaskComposer(
                                     disabledContentColor = colors.onSurfaceVariant,
                                 ),
                                 contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                // Never shrink: fixed minimum width fits
+                                // "Save changes" on one line; the schedule
+                                // pill ellipsises before this compresses.
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .widthIn(min = 152.dp),
                             ) {
                                 Text(
                                     if (isNew) "Add task" else "Save changes",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
