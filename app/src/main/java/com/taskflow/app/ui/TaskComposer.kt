@@ -158,6 +158,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Retained new-task draft: dismissing the composer (scrim, back, drag)
@@ -434,12 +436,25 @@ internal fun TaskComposer(
     // Single driver, never cancels on toggle: each flip launches
     // animateTo into the same scope; the Animatable mutex interrupts
     // the previous run carrying velocity into the reversal.
-    // Keyboard choreography is symmetric and immediate: open shows
-    // it, close hides it at close START so keyboard and popup leave
-    // together (the old 350ms grace made the keyboard linger long
-    // after the sheet). Spam simply reverses both system IME
-    // animation and progress; imePadding tracks whatever the IME
-    // actually does, so there is nothing to get out of sync.
+    //
+    // Keyboard is decoupled from spam. Hiding/showing the IME on
+    // every toggle restarted the system IME animation each tap, and
+    // imePadding relayouted the sheet bottom up/down against the
+    // reversing clip morph — the OG spam bounce. So a close only
+    // *schedules* the keyboard hide: it fires when progress falls
+    // below 0.25 (sheet mostly gone, ~120ms into a normal close)
+    // or after 160ms, whichever first, and a re-open before then
+    // cancels it — during spam the keyboard/focus never move at
+    // all. A normal close still reads as keyboard-leaves-with-
+    // popup (starts ~120ms in, not the old 350ms+grace linger),
+    // and focus is cleared exactly when the hide actually fires,
+    // so a settled-closed composer never regains the IME.
+    var keyboardJob by remember { mutableStateOf<Job?>(null) }
+    // True once a scheduled hide actually fired; a re-open after
+    // that must show() again even if the IME is still descending
+    // (bottom inset > 0), or the sheet opens keyboardless.
+    var keyboardHideFired by remember { mutableStateOf(false) }
+    val imeInsets = WindowInsets.ime
     val visibleState = rememberUpdatedState(visible)
     LaunchedEffect(Unit) {
         snapshotFlow { visibleState.value }.collect { vis ->
@@ -450,15 +465,28 @@ internal fun TaskComposer(
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
                 }
+                // Cancel any pending keyboard hide: spam re-open
+                // keeps keyboard + focus exactly where they are.
+                keyboardJob?.cancel()
+                keyboardJob = null
                 fieldsFocusable = true
                 dragJob?.cancel()
                 dragJob = launch { dragOffset.animateTo(0f, Motion.morph()) }
                 launch {
                     withFrameNanos { }
+                    if (!visibleState.value) return@launch
                     if (!titleFocused) {
                         runCatching { titleFocusRequester.requestFocus() }
                     }
-                    keyboardController?.show()
+                    // Only show if actually down (settled close or
+                    // manual dismiss); calling show() on an up /
+                    // mid-animation IME retargets its animation.
+                    if (keyboardHideFired ||
+                        imeInsets.getBottom(density) == 0
+                    ) {
+                        keyboardHideFired = false
+                        keyboardController?.show()
+                    }
                 }
                 launch {
                     sheetProgress.animateTo(
@@ -471,10 +499,21 @@ internal fun TaskComposer(
                 scheduleMenuExpanded = false
                 projectMenuExpanded = false
                 priorityMenuExpanded = false
-                // Hide keyboard WITH the popup, immediately.
-                keyboardController?.hide()
-                focusManager.clearFocus(force = true)
-                fieldsFocusable = false
+                // Schedule (don't fire) the keyboard hide — see
+                // driver comment. Re-open cancels this job.
+                keyboardJob?.cancel()
+                keyboardJob = launch {
+                    withTimeoutOrNull(160L) {
+                        snapshotFlow { sheetProgress.value }
+                            .first { it < 0.25f }
+                    }
+                    if (!visibleState.value) {
+                        keyboardHideFired = true
+                        keyboardController?.hide()
+                        focusManager.clearFocus(force = true)
+                        fieldsFocusable = false
+                    }
+                }
                 launch {
                     sheetProgress.animateTo(
                         0f,
