@@ -174,6 +174,7 @@ internal fun ProjectsScreen(
     }
     if (showAddProject) {
         AlertDialog(
+            properties = blurredDialogProperties(),
             onDismissRequest = { showAddProject = false },
             title = { Text("Create a project") },
             text = {
@@ -207,6 +208,7 @@ internal fun ProjectsScreen(
     }
     projectPendingDelete?.let { name ->
         AlertDialog(
+            properties = blurredDialogProperties(),
             onDismissRequest = { projectPendingDelete = null },
             title = { Text("Delete $name?") },
             text = { Text("Its tasks will be kept and moved to Personal.") },
