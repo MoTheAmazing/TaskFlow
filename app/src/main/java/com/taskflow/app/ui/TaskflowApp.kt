@@ -411,22 +411,40 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                         )
-                        Destination.SEARCH -> SearchScreen(
-                            query = query,
-                            onQueryChange = { query = it },
-                            tasks = if (query.isBlank()) {
+                        Destination.SEARCH -> {
+                            val matchingTasks = if (query.isBlank()) {
                                 emptyList()
                             } else {
                                 tasks.filter { task ->
                                     task.title.contains(query, ignoreCase = true) ||
                                         task.description.contains(query, ignoreCase = true) ||
                                         task.category.contains(query, ignoreCase = true)
-                                }
-                            },
-                            onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
-                            onDelete = viewModel::delete,
-                        )
+                                }.sortedBy { it.isCompleted }
+                            }
+                            val matchingProjects = if (query.isBlank()) {
+                                emptyList()
+                            } else {
+                                tasks.map { it.category }
+                                    .distinct()
+                                    .filter { it.contains(query, ignoreCase = true) }
+                                    .sortedBy { it.lowercase() }
+                            }
+                            SearchScreen(
+                                query = query,
+                                onQueryChange = { query = it },
+                                tasks = matchingTasks,
+                                projects = matchingProjects,
+                                allTasks = tasks,
+                                onComplete = completeTask,
+                                onEdit = { editingTask = it; showComposer = true },
+                                onDelete = viewModel::delete,
+                                onOpenProject = { category ->
+                                    selectedProject = category
+                                    query = ""
+                                    destination = Destination.PROJECT_TASKS
+                                },
+                            )
+                        }
                     }
                 }
                 }

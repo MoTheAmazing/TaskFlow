@@ -116,6 +116,15 @@ internal fun TopBar(
         }
         Spacer(Modifier.weight(1f))
         AnimatedVisibility(
+            visible = !settingsPage && !searchPage && projectPageTitle == null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(130)),
+        ) {
+            IconButton(onClick = onSearchClick) {
+                Icon(Icons.Outlined.Search, contentDescription = "Search", tint = colors.onSurfaceVariant)
+            }
+        }
+        AnimatedVisibility(
             visible = !settingsPage && !searchPage && canToggleTheme,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(130)),
@@ -144,15 +153,6 @@ internal fun TopBar(
         ) {
             IconButton(onClick = onSettingsClick) {
                 Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = colors.onSurfaceVariant)
-            }
-        }
-        AnimatedVisibility(
-            visible = !settingsPage && !searchPage && projectPageTitle == null,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(130)),
-        ) {
-            IconButton(onClick = onSearchClick) {
-                Icon(Icons.Outlined.Search, contentDescription = "Search", tint = colors.onSurfaceVariant)
             }
         }
     }
