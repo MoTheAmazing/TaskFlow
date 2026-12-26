@@ -93,7 +93,7 @@ internal fun TaskCard(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)),
-        shape = if (compact) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
         Column(

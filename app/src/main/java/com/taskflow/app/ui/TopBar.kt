@@ -192,7 +192,7 @@ internal fun SearchBar(
             .border(
                 width = 1.5.dp,
                 color = if (focused) colors.primary else Color.Transparent,
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(28.dp), // intentional: pill, half the 56dp field height
             ),
         singleLine = true,
         placeholder = { Text("Find a task or project", style = MaterialTheme.typography.bodyMedium) },
@@ -208,7 +208,7 @@ internal fun SearchBar(
                 }
             }
         },
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(28.dp), // intentional: pill, half the 56dp field height
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = colors.surfaceContainerHigh,
