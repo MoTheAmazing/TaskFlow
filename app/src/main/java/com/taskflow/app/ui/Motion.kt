@@ -24,6 +24,14 @@ object Motion {
     fun <T> snappy(): SpringSpec<T> =
         spring(dampingRatio = 0.85f, stiffness = 650f)
 
+    /**
+     * Composer morph bounds: slightly more damped than standard so the
+     * sheet settles into place instead of overshooting and bouncing,
+     * especially when spam open/close reverses it mid-flight.
+     */
+    fun <T> morph(): SpringSpec<T> =
+        spring(dampingRatio = 0.95f, stiffness = 450f)
+
     /** Alpha/colour tween; duration preserved from the original call site. */
     fun <T> fade(durationMillis: Int): TweenSpec<T> =
         tween(durationMillis, easing = FastOutSlowInEasing)
