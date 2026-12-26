@@ -467,7 +467,10 @@ internal fun TaskComposer(
             // lands before layout.
             fieldsFocusable = true
             repeat(4) {
-                titleFocusRequester.requestFocus()
+                // Surface unmounts while closed, so on the first frame the
+                // requester may not be attached yet; requestFocus throws
+                // IllegalStateException then. Retry next frame instead.
+                runCatching { titleFocusRequester.requestFocus() }
                 keyboardController?.show()
                 delay(16)
             }
@@ -591,8 +594,8 @@ internal fun TaskComposer(
                         IntOffset(morphRect.left.roundToInt(), morphRect.top.roundToInt())
                     }
                     .size(
-                        width = with(density) { morphRect.width.toDp() },
-                        height = with(density) { morphRect.height.toDp() },
+                        width = with(density) { morphRect.width.coerceAtLeast(0f).toDp() },
+                        height = with(density) { morphRect.height.coerceAtLeast(0f).toDp() },
                     )
                     .then(
                         if (visible) Modifier else Modifier.clearAndSetSemantics {},
@@ -604,6 +607,17 @@ internal fun TaskComposer(
                             .align(Alignment.BottomEnd)
                             .requiredWidth(sheetWidthDp)
                             .wrapContentHeight(Alignment.Bottom, unbounded = true)
+                            // Bound the measurement: unbounded alone gives the
+                            // inner verticalScroll column infinite max height,
+                            // which Compose throws on at first layout (crash
+                            // on FAB tap, no animation). Cap at the same
+                            // 640dp/90%-of-root the target rect uses.
+                            .heightIn(
+                                max = minOf(
+                                    640.dp,
+                                    with(density) { (rootHeightPx * 0.9f).toDp() },
+                                ),
+                            )
                             .onSizeChanged { sheetHeightPx = it.height }
                             .graphicsLayer {
                                 alpha = contentFraction
