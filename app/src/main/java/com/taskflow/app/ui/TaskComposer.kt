@@ -603,48 +603,29 @@ internal fun TaskComposer(
                 .then(
                     if (!scrimActive) Modifier
                     else Modifier.pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        var downRoot: Offset? = null
-                        var downInFab = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (sheetProgress.value <= 0.001f ||
-                                event.changes.any { it.isConsumed }
-                            ) {
-                                downRoot = null
-                                continue
-                            }
-                            val change = event.changes.firstOrNull()
-                                ?: continue
-                            val rootPos = change.position + Offset(
+                        // detectTapGestures, not a hand-rolled
+                        // awaitPointerEvent loop: the manual loop
+                        // (preview-188/189) never delivered a
+                        // dismiss on blur-area taps. Tap position
+                        // decides: FAB bounds during exit re-opens,
+                        // any other tap while visible dismisses.
+                        // Sheet sits above scrim, so sheet taps
+                        // never reach here.
+                        detectTapGestures { offset ->
+                            val rootPos = offset + Offset(
                                 scrimBounds?.left ?: 0f,
                                 scrimBounds?.top ?: 0f,
                             )
                             val inFab = morphState?.fabRect
                                 ?.contains(rootPos) == true
-                            event.changes.forEach { it.consume() }
-                            if (change.changedToDown()) {
-                                downRoot = rootPos
-                                downInFab = inFab
-                            } else if (change.changedToUp()) {
-                                val down = downRoot
-                                if (down != null &&
-                                    (rootPos - down).getDistance() <
-                                    48.dp.toPx()
-                                ) {
-                                    when {
-                                        downInFab && inFab &&
-                                            !visibleState.value ->
-                                            onReopenState.value()
-                                        visibleState.value ->
-                                            dismissState.value()
-                                        else -> Unit
-                                    }
-                                }
-                                downRoot = null
+                            when {
+                                inFab && !visibleState.value ->
+                                    onReopenState.value()
+                                visibleState.value ->
+                                    dismissState.value()
+                                else -> Unit
                             }
                         }
-                    }
                     },
                 ),
         )
@@ -1320,13 +1301,31 @@ internal fun TaskComposer(
                     var gateBounds by remember {
                         mutableStateOf<Rect?>(null)
                     }
+                    // CRITICAL: only attach the gate handler while
+                    // morphing in or exiting. The gate is the
+                    // topmost sibling over the sheet content, so an
+                    // always-attached pointerInput hit-tests first
+                    // and starves everything below it even when it
+                    // consumes nothing — preview-189 settled-open
+                    // drag handle (and content) received no
+                    // touches at all, so swipe-down dismiss died.
+                    // Derived boolean flips only on crossings.
+                    val gateActive by remember {
+                        derivedStateOf {
+                            val p = sheetProgress.value
+                            (visibleState.value && p > 0.001f && p <= 0.85f) ||
+                                (!visibleState.value && p > 0.001f)
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .onGloballyPositioned {
                                 gateBounds = it.boundsInRoot()
                             }
-                            .pointerInput(Unit) {
+                            .then(
+                                if (!gateActive) Modifier
+                                else Modifier.pointerInput(Unit) {
                                 awaitPointerEventScope {
                                     var downRoot: Offset? = null
                                     var downInFab = false
@@ -1387,7 +1386,8 @@ internal fun TaskComposer(
                                         }
                                     }
                                 }
-                            },
+                                },
+                            ),
                     )
                 }
             }
