@@ -127,7 +127,7 @@ private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
  * header rests fully below the blur strip.
  */
 @Composable
-private fun settingsTopPadding(): Dp = topContentPadding(extra = 16.dp)
+private fun settingsTopPadding(): Dp = topContentPadding(extra = 6.dp)
 
 @Composable
 fun SettingsScreen(
