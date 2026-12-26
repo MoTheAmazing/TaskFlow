@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -182,6 +182,15 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                     animationSpec = tween(200, easing = FastOutSlowInEasing),
                     label = "navContentTint",
                 )
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                // Press feedback is motion, not a grey highlight: the item
+                // dips to 0.94 while held and springs back on release.
+                val pressScale by animateFloatAsState(
+                    targetValue = if (pressed) 0.94f else 1f,
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                    label = "navPressScale",
+                )
                 val iconScale by animateFloatAsState(
                     targetValue = if (active) 1.12f else 1f,
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
@@ -209,8 +218,8 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                         .padding(start = 6.dp, end = 6.dp, top = if (floating) 8.dp else 6.dp, bottom = 6.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .clickable(
-                            indication = ripple(color = colors.onSurface.copy(alpha = 0.45f)),
-                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            interactionSource = interactionSource,
                         ) {
                             if (destination != selected) view.tickHaptic()
                             onSelect(destination)
@@ -243,8 +252,10 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                             modifier = Modifier
                                 .size(22.dp)
                                 .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
+                                    // Selected pop and press dip multiply so
+                                    // the two springs never fight.
+                                    scaleX = iconScale * pressScale
+                                    scaleY = iconScale * pressScale
                                 },
                         )
                     }
@@ -256,6 +267,10 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                         lineHeight = 12.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = contentTint,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = pressScale
+                            scaleY = pressScale
+                        },
                     )
                 }
             }
