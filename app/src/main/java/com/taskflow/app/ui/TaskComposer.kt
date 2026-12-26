@@ -511,6 +511,7 @@ internal fun TaskComposer(
                 ),
         )
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val sheetWidthDp = maxWidth
             val rootWidthPx = with(density) { maxWidth.toPx() }
             val rootHeightPx = with(density) { maxHeight.toPx() }
             val imeTargetPx = WindowInsets.imeAnimationTarget.getBottom(density).toFloat()
@@ -575,7 +576,7 @@ internal fun TaskComposer(
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .requiredWidth(maxWidth)
+                            .requiredWidth(sheetWidthDp)
                             .onSizeChanged { sheetHeightPx = it.height }
                             .graphicsLayer {
                                 alpha = contentFraction
@@ -1044,7 +1045,7 @@ internal fun TaskComposer(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .requiredWidth(maxWidth)
+                            .requiredWidth(sheetWidthDp)
                             .height(48.dp)
                             .graphicsLayer { alpha = morphFraction(p, 0.7f, 1f) }
                             .background(
