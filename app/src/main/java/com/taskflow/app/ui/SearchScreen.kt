@@ -56,7 +56,7 @@ internal fun SearchScreen(
             onValueChange = onQueryChange,
             modifier = Modifier
                 .padding(horizontal = 22.dp)
-                .padding(bottom = 8.dp),
+                .padding(top = TOP_BAR_HEIGHT, bottom = 8.dp),
             autoFocus = true,
         )
         when {
