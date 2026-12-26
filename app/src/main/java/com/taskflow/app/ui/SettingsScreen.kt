@@ -90,6 +90,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
@@ -120,8 +121,13 @@ enum class SettingsPage(val title: String) {
 private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
 
-/** Same gap under the top bar on every Settings page, root included. */
-private val SETTINGS_TOP_PADDING = 16.dp
+/**
+ * Same gap under the top bar on every Settings page, root included:
+ * the pre-blur 16dp margin below the bar (status inset + bar + 16dp),
+ * resting exactly at the blur strip's end, fully sharp.
+ */
+@Composable
+private fun settingsTopPadding(): Dp = topContentPadding(marginBelowBar = 10.dp)
 
 @Composable
 fun SettingsScreen(
@@ -214,7 +220,7 @@ private fun SettingsRootPage(
     LazyColumn(
         state = rememberSaveable("settings-list-1", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -325,7 +331,7 @@ private fun AppearanceSettingsPage(
     LazyColumn(
         state = rememberSaveable("settings-list-2", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -565,7 +571,7 @@ private fun NotificationsSettingsPage(
     LazyColumn(
         state = rememberSaveable("settings-list-3", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -992,7 +998,7 @@ private fun AboutSettingsPage() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 24.dp),
+            .padding(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
