@@ -578,6 +578,17 @@ internal fun TaskComposer(
         // visible tap dismisses; exit tap is consumed as a no-op
         // EXCEPT in FAB bounds, which re-opens immediately.
         var scrimBounds by remember { mutableStateOf<Rect?>(null) }
+        // CRITICAL: only attach the scrim pointer handler while the
+        // morph is active. A full-screen pointerInput sibling on top
+        // of the feed hit-tests first even when it never consumes,
+        // so an always-attached handler (preview-188) blocked every
+        // tap/swipe in the app while settled closed. Derived
+        // boolean flips only on the crossing, not per frame.
+        val scrimActive by remember {
+            derivedStateOf {
+                visibleState.value || sheetProgress.value > 0.001f
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -589,7 +600,9 @@ internal fun TaskComposer(
                     drawRect(Color.Black.copy(alpha = alpha))
                 }
                 .onGloballyPositioned { scrimBounds = it.boundsInRoot() }
-                .pointerInput(Unit) {
+                .then(
+                    if (!scrimActive) Modifier
+                    else Modifier.pointerInput(Unit) {
                     awaitPointerEventScope {
                         var downRoot: Offset? = null
                         var downInFab = false
@@ -632,7 +645,8 @@ internal fun TaskComposer(
                             }
                         }
                     }
-                },
+                    },
+                ),
         )
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val rootHeightPx = with(density) { maxHeight.toPx() }
