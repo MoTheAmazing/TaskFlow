@@ -45,13 +45,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -321,7 +321,7 @@ internal fun TaskComposer(
                             modifier = Modifier
                                 .size(width = 40.dp, height = 4.dp)
                                 .clip(CircleShape)
-                                .background(colors.outline.copy(alpha = 0.6f)),
+                                .background(colors.outlineVariant),
                         )
                     }
                     Column(
@@ -338,7 +338,6 @@ internal fun TaskComposer(
                     .fillMaxWidth()
                     .focusRequester(titleFocusRequester),
                 textStyle = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 19.sp,
                     color = colors.onSurface,
                 ),
                 cursorBrush = SolidColor(colors.primary),
@@ -359,7 +358,7 @@ internal fun TaskComposer(
                         if (text.isEmpty()) {
                             Text(
                                 "What needs doing?",
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                                style = MaterialTheme.typography.titleLarge,
                                 color = colors.onSurfaceVariant.copy(alpha = 0.65f),
                             )
                         }
@@ -424,7 +423,7 @@ internal fun TaskComposer(
                     ComposerChip(
                         label = scheduleLabel,
                         width = 148.dp,
-                        icon = Icons.Outlined.CalendarMonth,
+                        icon = Icons.Rounded.CalendarMonth,
                         selected = parsedDueAt != null,
                         expanded = scheduleMenuExpanded,
                         onClick = {
@@ -447,7 +446,7 @@ internal fun TaskComposer(
                             DropdownMenuItem(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text(label) },
-                                leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp)) },
                                 onClick = {
                                     view.tickHaptic()
                                     selectedDueAt = LocalDateTime.of(date, LocalTime.MIDNIGHT)
@@ -461,7 +460,7 @@ internal fun TaskComposer(
                         DropdownMenuItem(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             text = { Text("Choose date") },
-                            leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             onClick = {
                                 scheduleMenuExpanded = false
                                 showDatePicker = true
@@ -470,7 +469,7 @@ internal fun TaskComposer(
                         DropdownMenuItem(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             text = { Text(if (parsedHasDueTime) "Change time" else "Add time") },
-                            leadingIcon = { Icon(Icons.Outlined.Schedule, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             onClick = {
                                 scheduleMenuExpanded = false
                                 val existing = if (parsedHasDueTime) {
@@ -502,7 +501,7 @@ internal fun TaskComposer(
                             DropdownMenuItem(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 text = { Text("Remove schedule") },
-                                leadingIcon = { Icon(Icons.Outlined.Close, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp)) },
                                 onClick = {
                                     view.tickHaptic()
                                     text = displayTitle
@@ -519,7 +518,7 @@ internal fun TaskComposer(
                     ComposerChip(
                         label = category,
                         width = 148.dp,
-                        icon = Icons.Outlined.FolderOpen,
+                        icon = Icons.Rounded.FolderOpen,
                         selected = category != initialCategory,
                         expanded = projectMenuExpanded,
                         onClick = {
@@ -597,7 +596,7 @@ internal fun TaskComposer(
                 if (task != null) {
                     IconButton(onClick = deleteTask) {
                         Icon(
-                            Icons.Outlined.Delete,
+                            Icons.Rounded.Delete,
                             contentDescription = "Delete task",
                             tint = colors.error,
                             modifier = Modifier.size(20.dp),
@@ -681,7 +680,7 @@ private fun ComposerChip(
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else colors.surfaceVariant.copy(alpha = 0.55f),
+        targetValue = if (selected) colors.primaryContainer else colors.surfaceVariant,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "composerChipContainer",
     )
@@ -691,7 +690,7 @@ private fun ComposerChip(
         label = "composerChipContent",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.5f) else colors.outline.copy(alpha = 0.5f),
+        targetValue = if (selected) colors.primary else colors.outlineVariant,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "composerChipBorder",
     )
@@ -763,7 +762,7 @@ private fun ComposerChip(
                 )
             }
             Icon(
-                Icons.Outlined.KeyboardArrowDown,
+                Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier

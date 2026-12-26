@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -61,8 +63,9 @@ internal fun ProjectsScreen(
     var projectName by remember { mutableStateOf("") }
     var projectPendingDelete by remember { mutableStateOf<String?>(null) }
     LazyColumn(
+        state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -72,49 +75,19 @@ internal fun ProjectsScreen(
                     Text("Keep different parts of life in view.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
                 IconButton(onClick = { showAddProject = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Create project", tint = colors.primary)
+                    Icon(Icons.Rounded.Add, contentDescription = "Create project", tint = colors.primary, modifier = Modifier.size(24.dp))
                 }
             }
         }
         if (projects.isEmpty()) {
             item {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = colors.surface),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(colors.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text("Your projects will live here", fontWeight = FontWeight.SemiBold)
-                            Text("Create a project to give related tasks a home.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            TextButton(
-                                onClick = { showAddProject = true },
-                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-                            ) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Create project")
-                            }
-                        }
-                    }
-                }
+                EmptyState(
+                    icon = Icons.Rounded.FolderOpen,
+                    title = "Your projects will live here",
+                    message = "Create a project to give related tasks a home.",
+                    ctaLabel = "Create project",
+                    onCta = { showAddProject = true },
+                )
             }
         } else {
             items(projects, key = { it }) { name ->
@@ -141,7 +114,7 @@ internal fun ProjectsScreen(
                                 .background(pastel.container),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = pastel.content)
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = pastel.content, modifier = Modifier.size(20.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -152,7 +125,7 @@ internal fun ProjectsScreen(
                             onClick = { onAddTask(name) },
                             modifier = Modifier.size(44.dp),
                         ) {
-                            Icon(Icons.Outlined.Add, contentDescription = "Add task to $name", tint = colors.primary)
+                            Icon(Icons.Rounded.Add, contentDescription = "Add task to $name", tint = colors.primary, modifier = Modifier.size(20.dp))
                         }
                         if (!name.equals("Personal", ignoreCase = true)) {
                             IconButton(
@@ -160,7 +133,7 @@ internal fun ProjectsScreen(
                                 modifier = Modifier.size(44.dp),
                             ) {
                                 Icon(
-                                    Icons.Outlined.Delete,
+                                    Icons.Rounded.Delete,
                                     contentDescription = "Delete project $name",
                                     tint = colors.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
