@@ -23,13 +23,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.NightsStay
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +92,7 @@ internal fun TopBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(24.dp))
                     }
                     Text(pageTitle, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
                 }
@@ -108,14 +108,12 @@ internal fun TopBar(
                             .background(colors.primary),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
                         "taskflow",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.8).sp,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = colors.onBackground,
                     )
                 }
@@ -128,7 +126,7 @@ internal fun TopBar(
             exit = fadeOut(tween(130)),
         ) {
             IconButton(onClick = onSearchClick) {
-                Icon(Icons.Outlined.Search, contentDescription = "Search", tint = colors.onSurfaceVariant)
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
             }
         }
         AnimatedVisibility(
@@ -146,9 +144,10 @@ internal fun TopBar(
                     label = "themeToggleIcon",
                 ) { isDark ->
                     Icon(
-                        if (isDark) Icons.Outlined.LightMode else Icons.Outlined.NightsStay,
+                        if (isDark) Icons.Rounded.LightMode else Icons.Rounded.NightsStay,
                         contentDescription = if (isDark) "Switch to light theme" else "Switch to dark theme",
                         tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
@@ -159,7 +158,7 @@ internal fun TopBar(
             exit = fadeOut(tween(130)),
         ) {
             IconButton(onClick = onSettingsClick) {
-                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = colors.onSurfaceVariant)
+                Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
             }
         }
     }
@@ -197,7 +196,7 @@ internal fun SearchBar(
             ),
         singleLine = true,
         placeholder = { Text("Find a task or project", style = MaterialTheme.typography.bodyMedium) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
         trailingIcon = {
             AnimatedVisibility(
                 visible = value.isNotEmpty(),
@@ -205,7 +204,7 @@ internal fun SearchBar(
                 exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.7f, animationSpec = tween(120)),
             ) {
                 IconButton(onClick = { onValueChange("") }) {
-                    Icon(Icons.Outlined.Close, "Clear search", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Close, "Clear search", modifier = Modifier.size(18.dp))
                 }
             }
         },

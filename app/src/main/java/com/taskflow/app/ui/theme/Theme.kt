@@ -10,10 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.taskflow.app.R
 import com.taskflow.app.core.preferences.ColorTheme
 
 private val Ink = Color(0xFF202822)
@@ -57,7 +61,16 @@ private val GreenLightColors = lightColorScheme(
     onSecondaryContainer = Color(0xFF5F3120),
     tertiary = Color(0xFF5B7263),
     tertiaryContainer = Color(0xFFDDE8E0),
-    onTertiaryContainer = Color(0xFF2E4236),)
+    onTertiaryContainer = Color(0xFF2E4236),
+    errorContainer = Color(0xFFF6DCD7),
+    onErrorContainer = Color(0xFF6B211B),
+    onSecondary = Color(0xFFFFFFFF),
+    onTertiary = Color(0xFFFFFFFF),
+    inverseSurface = Color(0xFF2E3831),
+    inverseOnSurface = Color(0xFFF0F3EE),
+    inversePrimary = Color(0xFFA8C9B0),
+    scrim = Color(0xFF141A16),
+)
 
 private val GreenDarkColors = darkColorScheme(
     primary = Color(0xFFA8C9B0),
@@ -85,7 +98,16 @@ private val GreenDarkColors = darkColorScheme(
     onSecondaryContainer = Color(0xFFF5D8CB),
     tertiary = Color(0xFFA9C4B5),
     tertiaryContainer = Color(0xFF33473B),
-    onTertiaryContainer = Color(0xFFD7E8DC),)
+    onTertiaryContainer = Color(0xFFD7E8DC),
+    errorContainer = Color(0xFF5C2A26),
+    onErrorContainer = Color(0xFFF6D8D2),
+    onSecondary = Color(0xFF4A2A1D),
+    onTertiary = Color(0xFF21352A),
+    inverseSurface = Color(0xFFE7EAE5),
+    inverseOnSurface = Color(0xFF222A25),
+    inversePrimary = Color(0xFF476856),
+    scrim = Color(0xFF000000),
+)
 
 private val BlueLightColors = lightColorScheme(
     primary = Ocean,
@@ -113,7 +135,16 @@ private val BlueLightColors = lightColorScheme(
     onSecondaryContainer = Color(0xFF5C3524),
     tertiary = Color(0xFF5F7A72),
     tertiaryContainer = Color(0xFFDCEAE4),
-    onTertiaryContainer = Color(0xFF2C443B),)
+    onTertiaryContainer = Color(0xFF2C443B),
+    errorContainer = Color(0xFFF6DCD7),
+    onErrorContainer = Color(0xFF6B211B),
+    onSecondary = Color(0xFFFFFFFF),
+    onTertiary = Color(0xFFFFFFFF),
+    inverseSurface = Color(0xFF2B3944),
+    inverseOnSurface = Color(0xFFF0F4F7),
+    inversePrimary = Color(0xFF88BAD8),
+    scrim = Color(0xFF101820),
+)
 
 private val BlueDarkColors = darkColorScheme(
     primary = Color(0xFF88BAD8),
@@ -141,7 +172,16 @@ private val BlueDarkColors = darkColorScheme(
     onSecondaryContainer = Color(0xFFF2D7C7),
     tertiary = Color(0xFF9FBFB2),
     tertiaryContainer = Color(0xFF2C4239),
-    onTertiaryContainer = Color(0xFFD9EADF),)
+    onTertiaryContainer = Color(0xFFD9EADF),
+    errorContainer = Color(0xFF5C2A26),
+    onErrorContainer = Color(0xFFF6D8D2),
+    onSecondary = Color(0xFF4A2C1E),
+    onTertiary = Color(0xFF1E332B),
+    inverseSurface = Color(0xFFE7EAEC),
+    inverseOnSurface = Color(0xFF1A242C),
+    inversePrimary = Color(0xFF335C78),
+    scrim = Color(0xFF000000),
+)
 
 private val AmoledColors = darkColorScheme(
     primary = Color(0xFF82BFFF),
@@ -154,7 +194,7 @@ private val AmoledColors = darkColorScheme(
     surface = Color(0xFF15181C),
     onSurface = Color(0xFFF2F5F8),
     surfaceVariant = Color(0xFF252A30),
-    onSurfaceVariant = Color(0xFFD0D5DB),
+    onSurfaceVariant = Color(0xFFAEB6BF),
     outline = Color(0xFF626A74),
     error = Color(0xFFFFB4AB),
     surfaceBright = Color(0xFF20262D),
@@ -167,9 +207,18 @@ private val AmoledColors = darkColorScheme(
     outlineVariant = Color(0xFF343B44),
     secondaryContainer = Color(0xFF1D3D5C),
     onSecondaryContainer = Color(0xFFD7E9FF),
-    tertiary = Color(0xFF9ACBFF),
+    tertiary = Color(0xFF7FD1C0),
     tertiaryContainer = Color(0xFF14324D),
-    onTertiaryContainer = Color(0xFFD7E9FF),)
+    onTertiaryContainer = Color(0xFFD7E9FF),
+    errorContainer = Color(0xFF4A2320),
+    onErrorContainer = Color(0xFFF6D8D2),
+    onSecondary = Color(0xFF071B2E),
+    onTertiary = Color(0xFF06231F),
+    inverseSurface = Color(0xFFF2F5F8),
+    inverseOnSurface = Color(0xFF15181C),
+    inversePrimary = Color(0xFF286FAE),
+    scrim = Color(0xFF000000),
+)
 
 
 /**
@@ -220,81 +269,35 @@ fun projectColors(name: String, background: Color): ProjectColors {
 }
 
 /**
- * Type scale matched to the sizes and weights the UI already used, so adopting
- * these styles does not visibly shift the design. Letter spacing is kept tight
- * on headings and neutral elsewhere, mirroring the previous hardcoded values.
+ * Google Sans Flex (SIL OFL 1.1; see About licences), instanced at ROND=100
+ * (fully rounded) with the weight axis retained, so one 172 KB variable file
+ * serves every weight. The system-font opt-out swaps the whole scale to
+ * FontFamily.Default at the same sizes and weights.
  */
-private val TaskflowTypography = Typography(
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-1).sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.5).sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp,
-    ),
+@OptIn(ExperimentalTextApi::class)
+private val GoogleSansFlex = FontFamily(
+    Font(R.font.google_sans_flex, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.google_sans_flex, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.google_sans_flex, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.google_sans_flex, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+)
+
+private fun taskflowTypography(fontFamily: FontFamily) = Typography(
+    displayLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 44.sp, lineHeight = 50.sp, letterSpacing = (-1.5).sp),
+    displayMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-1.2).sp),
+    displaySmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1).sp),
+    headlineLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-1).sp),
+    headlineMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-1).sp),
+    headlineSmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.8).sp),
+    titleLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.5).sp),
+    titleMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
+    titleSmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodyLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodyMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodySmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
+    labelLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    labelMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
+    labelSmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
 )
 
 /** Corner radii already in use across cards, chips, fields and sheets. */
@@ -319,12 +322,13 @@ internal fun taskflowColorScheme(
 fun TaskflowTheme(
     colorTheme: ColorTheme,
     darkTheme: Boolean,
+    useSystemFont: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = taskflowColorScheme(colorTheme = colorTheme, darkTheme = darkTheme)
     MaterialTheme(
         colorScheme = colors,
-        typography = TaskflowTypography,
+        typography = taskflowTypography(if (useSystemFont) FontFamily.Default else GoogleSansFlex),
         shapes = TaskflowShapes,
         content = content,
     )
