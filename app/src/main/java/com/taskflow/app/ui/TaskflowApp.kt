@@ -323,9 +323,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 val statusBarTop = with(density) {
                     WindowInsets.statusBars.getTop(density).toDp()
                 }
-                // Strip the content melts into: status bar + top bar + a
-                // short fade tail. Content padding includes TOP_BAR_HEIGHT
-                // so at rest nothing sits inside the strip.
+                // Strip the content melts into: status bar + top bar +
+                // fade tail. Screen top padding is status + bar + tail +
+                // breathing room (topContentPadding), so at rest nothing
+                // sits inside the strip.
                 // Search keeps its field sharp: no fade tail over it.
                 val topTail = if (destination == Destination.SEARCH) 0.dp else TOP_EDGE_TAIL
                 val topStripHeight = statusBarTop + TOP_BAR_HEIGHT + topTail
@@ -538,13 +539,15 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     }
                 }
                 }
-                // Legibility gradient over the strip: 65% background with
-                // blur doing the softening, near-opaque fade when blur is
-                // unavailable (pre-API 33 progressive / battery saver), so
-                // the cutoff is soft either way. AMOLED background is
+                // Legibility gradient over the strip: with blur on, keep
+                // it light (40% at the status bar fading fast) so the
+                // progressive blur itself does the softening, like the
+                // bottom nav edge which has no overlay at all. Near-opaque
+                // fade only when blur is unavailable (pre-API 33
+                // progressive / battery saver). AMOLED background is
                 // black, so this is a black fade there.
-                val stripBase = if (blurEnabled) 0.65f else 0.97f
-                val stripMid = if (blurEnabled) 0.55f else 0.94f
+                val stripBase = if (blurEnabled) 0.40f else 0.97f
+                val stripMid = if (blurEnabled) 0.18f else 0.94f
                 val tailStart = ((topStripHeight - topTail) / topStripHeight)
                     .coerceIn(0f, 1f)
                 Box(
