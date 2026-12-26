@@ -307,12 +307,9 @@ internal fun TaskComposer(
     // In-window sheet (not ModalBottomSheet): keyboard inset animates in
     // the same window as the sheet, avoiding the dismiss twitch.
     //
-    // The composer stays composed while hidden and ONE Animatable drives
-    // the sheet position (0 = off-screen, 1 = shown). Re-opening mid-exit
-    // therefore reverses the same spring from wherever the sheet currently
-    // is, keeping its velocity — instead of unmounting after a fixed timer
-    // and remounting a fresh enter animation from full height while the
-    // keyboard inset was still mid-flight, which was the spam-toggle jump.
+    // ONE Animatable drives morph progress (0 = origin, 1 = sheet).
+    // Re-opening mid-exit reverses the same spring from wherever it
+    // is, keeping velocity. Sheet unmounts only fully closed.
     val morphState = LocalComposerMorph.current
     val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
     var morphOrigin by remember { mutableStateOf<Rect?>(null) }
@@ -471,6 +468,9 @@ internal fun TaskComposer(
                 }
             } else {
                 dragJob?.cancel()
+                scheduleMenuExpanded = false
+                projectMenuExpanded = false
+                priorityMenuExpanded = false
                 // Hide keyboard WITH the popup, immediately.
                 keyboardController?.hide()
                 focusManager.clearFocus(force = true)
