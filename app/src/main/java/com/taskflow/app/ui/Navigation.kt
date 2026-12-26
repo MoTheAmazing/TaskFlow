@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -119,6 +120,7 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                 Destination.PROJECT_TASKS -> Icons.Outlined.FolderOpen
                 Destination.COMPLETED -> Icons.Outlined.CheckCircle
                 Destination.SETTINGS -> Icons.Outlined.Settings
+                Destination.SEARCH -> Icons.Outlined.Search
             }
             // Optical alignment by measurement, not centring + nudges:
             // pill 32dp (22dp icon, 5dp inset) + 3dp spacer + 12sp label line
