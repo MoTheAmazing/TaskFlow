@@ -424,7 +424,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             val matchingProjects = if (query.isBlank()) {
                                 emptyList()
                             } else {
-                                tasks.map { it.category }
+                                (savedProjects + tasks.map { it.category })
                                     .distinct()
                                     .filter { it.contains(query, ignoreCase = true) }
                                     .sortedBy { it.lowercase() }
