@@ -120,8 +120,12 @@ class NaturalLanguageParser(
             return ParsedTask(source, null, false, false)
         }
 
+        // Only strip a dangling "at" left behind by a consumed time/date
+        // phrase ("Meet at 5pm" -> "Meet"); a real "at" inside the title
+        // ("Meet at the park tomorrow") must survive.
         val title = remainder
-            .replace(boundaryAtPattern, " ")
+            .replace(trailingAtPattern, " ")
+            .replace(leadingAtPattern, " ")
             .replace(whitespacePattern, " ")
             .trim(' ', ',', '.', '-', '—')
             .replace(whitespacePattern, " ")
@@ -227,7 +231,8 @@ class NaturalLanguageParser(
 
     companion object {
         private val whitespacePattern = Regex("\\s+")
-        private val boundaryAtPattern = Regex("(?i)\\bat\\b")
+        private val trailingAtPattern = Regex("(?i)\\s+at\\s*$")
+        private val leadingAtPattern = Regex("(?i)^\\s*at\\s+")
         private val timePattern = Regex(
             "(?i)(?<![\\w:])(?:[01]?\\d|2[0-3]):[0-5]\\d(?!\\d)|(?<!\\w)(?:1[0-2]|0?[1-9])(?::[0-5]\\d)?\\s*[ap]m\\b"
         )
