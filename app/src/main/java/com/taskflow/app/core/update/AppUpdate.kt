@@ -7,7 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -19,16 +21,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
-/** Latest official GitHub release, as offered to the user. */
+/**
+ * A GitHub release offered to the user: an official release, or (dev option)
+ * a preview pre-release. For previews [version] is the full tag
+ * (e.g. "preview-113-abc1234") so dismissal tracking works the same way.
+ */
 data class UpdateInfo(
     val version: String,
     val notes: String,
     val downloadUrl: String,
     val sizeBytes: Long,
     val sha256: String?,
+    val isPreview: Boolean = false,
+    val previewRun: Int = 0,
+    val publishedAtLabel: String? = null,
 )
+
+sealed interface PreviewCheckResult {
+    data class Found(val info: UpdateInfo) : PreviewCheckResult
+    data class Failed(val message: String) : PreviewCheckResult
+}
 
 sealed interface UpdateCheckResult {
     data class Available(val info: UpdateInfo, val currentVersion: String) : UpdateCheckResult
@@ -45,9 +60,20 @@ class UpdatePreferences(context: Context) {
     private val store = context.applicationContext.updateStore
     private val lastCheckKey = longPreferencesKey("last_update_check_ms")
     private val dismissedVersionKey = stringPreferencesKey("dismissed_update_version")
+    private val previewBuildsKey = booleanPreferencesKey("preview_builds_enabled")
+    private val lastPreviewCheckKey = longPreferencesKey("last_preview_check_ms")
+    private val lastInstalledPreviewRunKey = intPreferencesKey("last_installed_preview_run")
+    private val dismissedPreviewKey = stringPreferencesKey("dismissed_preview_tag")
 
     val lastCheckMs: Flow<Long> = store.data.map { it[lastCheckKey] ?: 0L }
     val dismissedVersion: Flow<String?> = store.data.map { it[dismissedVersionKey] }
+
+    /** Dev option: also look for preview (pre-release) builds. Default off. */
+    val previewBuildsEnabled: Flow<Boolean> = store.data.map { it[previewBuildsKey] ?: false }
+    val lastPreviewCheckMs: Flow<Long> = store.data.map { it[lastPreviewCheckKey] ?: 0L }
+    val lastInstalledPreviewRun: Flow<Int> =
+        store.data.map { it[lastInstalledPreviewRunKey] ?: 0 }
+    val dismissedPreviewTag: Flow<String?> = store.data.map { it[dismissedPreviewKey] }
 
     suspend fun setLastCheckMs(value: Long) {
         store.edit { it[lastCheckKey] = value }
@@ -56,11 +82,35 @@ class UpdatePreferences(context: Context) {
     suspend fun setDismissedVersion(version: String) {
         store.edit { it[dismissedVersionKey] = version }
     }
+
+    suspend fun setPreviewBuildsEnabled(enabled: Boolean) {
+        store.edit {
+            it[previewBuildsKey] = enabled
+            // Turning it on should prompt on next launch, not after the
+            // automatic-check interval happens to elapse.
+            if (enabled) it[lastPreviewCheckKey] = 0L
+        }
+    }
+
+    suspend fun setLastPreviewCheckMs(value: Long) {
+        store.edit { it[lastPreviewCheckKey] = value }
+    }
+
+    suspend fun setDismissedPreviewTag(tag: String) {
+        store.edit { it[dismissedPreviewKey] = tag }
+    }
+
+    suspend fun setLastInstalledPreviewRun(run: Int) {
+        store.edit { it[lastInstalledPreviewRunKey] = run }
+    }
 }
 
 object AppUpdate {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/MoTheAmazing/TaskFlow/releases/latest"
+    private const val RELEASES_URL =
+        "https://api.github.com/repos/MoTheAmazing/TaskFlow/releases?per_page=30"
+    private val PREVIEW_TAG = Regex("^preview-(\d+)-[0-9a-fA-F]+$")
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
 
     fun currentVersion(context: Context): String = runCatching {
@@ -162,6 +212,96 @@ object AppUpdate {
         }
     }
 
+
+    /**
+     * Dev option: newest per-build preview pre-release (tag
+     * preview-<run>-<sha>; the rolling "preview" tag is ignored so the run
+     * number identifies the build). Highest run number wins.
+     */
+    suspend fun checkPreview(context: Context): PreviewCheckResult =
+        withContext(Dispatchers.IO) {
+            UpdatePreferences(context).setLastPreviewCheckMs(System.currentTimeMillis())
+            try {
+                val connection =
+                    (URL(RELEASES_URL).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 10_000
+                        readTimeout = 10_000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty(
+                            "User-Agent",
+                            "TaskFlow/${currentVersion(context)} (Android)",
+                        )
+                    }
+                val code = connection.responseCode
+                if (code == 403 || code == 429) {
+                    return@withContext PreviewCheckResult.Failed(
+                        "GitHub is rate-limiting update checks right now. Try again in a bit.",
+                    )
+                }
+                if (code != 200) {
+                    return@withContext PreviewCheckResult.Failed(
+                        "Couldn't check for preview builds (GitHub returned $code).",
+                    )
+                }
+                val releases =
+                    JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                var best: UpdateInfo? = null
+                for (i in 0 until releases.length()) {
+                    val release = releases.optJSONObject(i) ?: continue
+                    val tag = release.optString("tag_name").trim()
+                    val run = PREVIEW_TAG.matchEntire(tag)?.groupValues?.get(1)?.toIntOrNull()
+                        ?: continue
+                    if (best != null && run <= best.previewRun) continue
+                    val apk = apkAsset(release) ?: continue
+                    best = UpdateInfo(
+                        version = tag,
+                        notes = cleanNotes(release.optString("body")),
+                        downloadUrl = apk.optString("browser_download_url"),
+                        sizeBytes = apk.optLong("size", 0L),
+                        sha256 = apkDigest(apk),
+                        isPreview = true,
+                        previewRun = run,
+                        publishedAtLabel = formatPublishedAt(release.optString("published_at")),
+                    )
+                }
+                val found = best
+                if (found == null || found.downloadUrl.isBlank()) {
+                    PreviewCheckResult.Failed("No preview build found.")
+                } else {
+                    PreviewCheckResult.Found(found)
+                }
+            } catch (e: Exception) {
+                PreviewCheckResult.Failed(
+                    "Couldn't check for preview builds. Check your connection and try again.",
+                )
+            }
+        }
+
+    private fun apkAsset(release: JSONObject): JSONObject? {
+        val assets = release.optJSONArray("assets") ?: return null
+        var apk: JSONObject? = null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name")
+            if (name.endsWith(".apk", ignoreCase = true)) {
+                if (apk == null || name.startsWith("TaskFlow-", ignoreCase = true)) apk = asset
+            }
+        }
+        return apk
+    }
+
+    private fun apkDigest(apk: JSONObject): String? = apk.optString("digest")
+        .removePrefix("sha256:")
+        .lowercase()
+        .takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+
+    private fun formatPublishedAt(iso: String): String? = runCatching {
+        val parsed = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .parse(iso) ?: return null
+        java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()).format(parsed)
+    }.getOrNull()
+
     /**
      * Downloads the APK into the app cache and verifies its SHA-256 when the
      * release provides a digest. Throws [UpdateException] with a plain-language
@@ -173,7 +313,7 @@ object AppUpdate {
         onProgress: (Float) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val file = File(dir, "TaskFlow-v${info.version}.apk")
+        val file = File(dir, if (info.isPreview) "TaskFlow-${info.version}.apk" else "TaskFlow-v${info.version}.apk")
         try {
             val connection = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
