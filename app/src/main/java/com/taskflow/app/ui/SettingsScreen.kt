@@ -1085,13 +1085,6 @@ private fun AboutSettingsPage() {
                 uriHandler.openUri(GITHUB_REPO_URL)
             },
         )
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = "MIT licensed · Made by Muhammad Soliman",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
         Spacer(Modifier.height(24.dp))
         Text(
             text = "Developer options",
@@ -1109,6 +1102,13 @@ private fun AboutSettingsPage() {
                 view.tickHaptic()
                 scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
             },
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = "MIT licensed · Made by Muhammad Soliman",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
     }
 
