@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -57,35 +60,37 @@ internal fun SearchScreen(
             autoFocus = true,
         )
         when {
-            query.isBlank() -> Box(
+            query.isBlank() -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .padding(horizontal = 22.dp, vertical = 16.dp),
             ) {
-                Text(
-                    "Search tasks and projects",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
+                // Blank page: unified empty state, room below for recents later.
+                EmptyState(
+                    icon = Icons.Rounded.Search,
+                    title = "Search tasks and projects",
+                    message = "Results appear as you type.",
                 )
             }
-            tasks.isEmpty() && projects.isEmpty() -> Box(
+            tasks.isEmpty() && projects.isEmpty() -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .padding(horizontal = 22.dp, vertical = 16.dp),
             ) {
-                Text(
-                    "No results",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
+                EmptyState(
+                    icon = Icons.Rounded.Search,
+                    title = "No results",
+                    message = "Nothing matches \u201c$query\u201d yet.",
                 )
             }
             else -> LazyColumn(
+                state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = FEED_BOTTOM_CLEARANCE),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (projects.isNotEmpty()) {
@@ -121,9 +126,10 @@ internal fun SearchScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        Icons.Outlined.FolderOpen,
+                                        Icons.Rounded.FolderOpen,
                                         contentDescription = null,
                                         tint = pastel.content,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                                 Spacer(Modifier.width(12.dp))
@@ -149,7 +155,7 @@ internal fun SearchScreen(
                             if (projects.isNotEmpty()) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-                                    color = colors.outlineVariant.copy(alpha = 0.5f),
+                                    color = colors.outlineVariant,
                                 )
                             }
                             Text(

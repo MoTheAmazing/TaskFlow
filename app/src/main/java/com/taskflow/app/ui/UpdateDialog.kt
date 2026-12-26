@@ -162,7 +162,7 @@ fun UpdateDialog(
                 }
                 if (previewInfo != null || previewError != null) {
                     Spacer(Modifier.height(16.dp))
-                    HorizontalDivider(color = colors.outline.copy(alpha = 0.6f))
+                    HorizontalDivider(color = colors.outlineVariant)
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = "Preview builds (dev)",
