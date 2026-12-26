@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.data.Task
+import com.taskflow.app.ui.theme.projectColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -130,13 +131,13 @@ internal fun TaskCard(
                     task.category,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Normal,
-                    color = colors.primary,
+                    color = projectColors(task.category, colors.background).content,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .widthIn(max = 96.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .background(colors.primaryContainer.copy(alpha = 0.62f))
+                        .background(projectColors(task.category, colors.background).container)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 task.dueAt?.let { due ->

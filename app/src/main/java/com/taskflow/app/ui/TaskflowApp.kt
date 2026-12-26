@@ -45,6 +45,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +63,13 @@ import com.taskflow.app.MainActivity
 import com.taskflow.app.TaskViewModel
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.preferences.ColorTheme
+import com.taskflow.app.core.update.AppUpdate
+import com.taskflow.app.core.update.UpdateCheckResult
+import com.taskflow.app.core.update.PreviewCheckResult
+import com.taskflow.app.core.update.UpdateInfo
+import com.taskflow.app.core.update.UpdatePreferences
 import com.taskflow.app.ui.theme.TaskflowTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -112,6 +119,35 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
     var showComposer by remember { mutableStateOf(false) }
+    var autoUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    // Automatic update check: at most once a day, and never for a version the
+    // user already dismissed with "Later". Manual checks live in About.
+    // With the preview-builds dev option on, also prompt for a preview newer
+    // than the last one installed through the app (official update wins).
+    LaunchedEffect(Unit) {
+        val preferences = UpdatePreferences(context)
+        val now = System.currentTimeMillis()
+        if (now - preferences.lastCheckMs.first() >= AppUpdate.AUTO_CHECK_INTERVAL_MS) {
+            val result = AppUpdate.check(context)
+            if (result is UpdateCheckResult.Available &&
+                result.info.version != preferences.dismissedVersion.first()
+            ) {
+                autoUpdate = result.info
+            }
+        }
+        if (autoUpdate == null &&
+            preferences.previewBuildsEnabled.first() &&
+            now - preferences.lastPreviewCheckMs.first() >= AppUpdate.AUTO_CHECK_INTERVAL_MS
+        ) {
+            val preview = AppUpdate.checkPreview(context)
+            if (preview is PreviewCheckResult.Found &&
+                preview.info.previewRun > preferences.lastInstalledPreviewRun.first() &&
+                preview.info.version != preferences.dismissedPreviewTag.first()
+            ) {
+                autoUpdate = preview.info
+            }
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val completeTask: (Task) -> Unit = { task ->
@@ -496,6 +532,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         }
                         showComposer = false
                     },
+                )
+            }
+            autoUpdate?.let { info ->
+                UpdateDialog(
+                    info = info,
+                    currentVersion = AppUpdate.currentVersion(context),
+                    isReinstall = false,
+                    onDismiss = { autoUpdate = null },
                 )
             }
         }
