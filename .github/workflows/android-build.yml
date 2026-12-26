@@ -48,7 +48,13 @@ jobs:
             echo "::notice::CI signing secrets unavailable; release APK will use debug signing."
           fi
       - name: Build debug and release APKs
-        run: bash ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+        run: |
+          set +e
+          bash ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace > build.log 2>&1
+          code=$?
+          grep -E "^e: |error:" build.log | head -20 | while IFS= read -r line; do echo "::error::$line"; done
+          tail -30 build.log
+          exit $code
       - uses: actions/upload-artifact@v4
         if: success()
         with:
