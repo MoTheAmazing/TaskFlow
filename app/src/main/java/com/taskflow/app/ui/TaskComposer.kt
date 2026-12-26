@@ -115,6 +115,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -213,6 +216,9 @@ internal fun TaskComposer(
     initialCategory: String,
     projectOptions: List<String>,
     onDismiss: () -> Unit,
+    // FAB tap semantics, for re-open taps intercepted by the
+    // scrim/gate during exit (they sit above the real FAB).
+    onReopen: () -> Unit = {},
     onDelete: () -> Unit,
     onSave: (String, String, String, Priority, Long?, Boolean) -> Unit,
 ) {
@@ -457,6 +463,8 @@ internal fun TaskComposer(
     var keyboardHideFired by remember { mutableStateOf(false) }
     val imeInsets = WindowInsets.ime
     val visibleState = rememberUpdatedState(visible)
+    val dismissState = rememberUpdatedState(dismissSheet)
+    val onReopenState = rememberUpdatedState(onReopen)
     LaunchedEffect(Unit) {
         snapshotFlow { visibleState.value }.collect { vis ->
             if (vis) {
@@ -560,9 +568,16 @@ internal fun TaskComposer(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Scrim: alpha follows sheet progress. Only clickable while the
-        // sheet is (being) shown — during exit it must not swallow the
-        // FAB tap that re-opens the composer.
+        // Scrim: alpha follows sheet progress. Its tap handler lives
+        // for the whole morph (symmetric open/exit), decided per
+        // event in the pointer phase — the old clickable was removed
+        // the instant close started, while the sheet gate kept
+        // consuming, so fast FAB re-open taps were intercepted
+        // until the exit settled and spam timing went irregular.
+        // Routing: settled closed passes through to FAB/feed;
+        // visible tap dismisses; exit tap is consumed as a no-op
+        // EXCEPT in FAB bounds, which re-opens immediately.
+        var scrimBounds by remember { mutableStateOf<Rect?>(null) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -573,17 +588,51 @@ internal fun TaskComposer(
                         (1f - dragFraction * 0.7f)
                     drawRect(Color.Black.copy(alpha = alpha))
                 }
-                .then(
-                    if (visible) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = dismissSheet,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+                .onGloballyPositioned { scrimBounds = it.boundsInRoot() }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        var downRoot: Offset? = null
+                        var downInFab = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (sheetProgress.value <= 0.001f ||
+                                event.changes.any { it.isConsumed }
+                            ) {
+                                downRoot = null
+                                continue
+                            }
+                            val change = event.changes.firstOrNull()
+                                ?: continue
+                            val rootPos = change.position + Offset(
+                                scrimBounds?.left ?: 0f,
+                                scrimBounds?.top ?: 0f,
+                            )
+                            val inFab = morphState?.fabRect
+                                ?.contains(rootPos) == true
+                            event.changes.forEach { it.consume() }
+                            if (change.changedToDown()) {
+                                downRoot = rootPos
+                                downInFab = inFab
+                            } else if (change.changedToUp()) {
+                                val down = downRoot
+                                if (down != null &&
+                                    (rootPos - down).getDistance() <
+                                    48.dp.toPx()
+                                ) {
+                                    when {
+                                        downInFab && inFab &&
+                                            !visibleState.value ->
+                                            onReopenState.value()
+                                        visibleState.value ->
+                                            dismissState.value()
+                                        else -> Unit
+                                    }
+                                }
+                                downRoot = null
+                            }
+                        }
+                    }
+                },
         )
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val rootHeightPx = with(density) { maxHeight.toPx() }
@@ -1241,28 +1290,86 @@ internal fun TaskComposer(
                         )
                     }
                     // Clip transforms don't gate hit-testing: while
-                    // morphing, invisible footer buttons must not be
-                    // tappable through the small clip rect.
-                    // Always composed (mount toggling at p=0.85
-                    // recomposed the sheet mid-spam); whether it
-                    // consumes is decided per event in the pointer
-                    // phase. Closed (p~0) it must NOT consume: the
-                    // sheet bounds overlap the FAB, and swallowing
-                    // spam re-open taps made toggle timing irregular.
+                    // morphing IN, invisible footer buttons must not
+                    // be tappable through the small clip rect — that
+                    // is the gate's only blocking job. It must never
+                    // block toggle taps: the sheet bounds overlap
+                    // the FAB, and consuming every event during exit
+                    // (the old !visible branch) intercepted fast FAB
+                    // re-open taps until the exit settled. So during
+                    // exit it consumes nothing except a tap in FAB
+                    // bounds, which it turns into an immediate
+                    // re-open; a FAB-bounds tap while morphing in
+                    // toggles closed. Settled open passes everything
+                    // (footer/Add button safe), settled closed is
+                    // zero-size with no area.
+                    var gateBounds by remember {
+                        mutableStateOf<Rect?>(null)
+                    }
                     Box(
                         modifier = Modifier
                             .matchParentSize()
+                            .onGloballyPositioned {
+                                gateBounds = it.boundsInRoot()
+                            }
                             .pointerInput(Unit) {
                                 awaitPointerEventScope {
+                                    var downRoot: Offset? = null
+                                    var downInFab = false
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val p = sheetProgress.value
-                                        val gate = p > 0.001f &&
-                                            (!visibleState.value || p <= 0.85f)
-                                        // settledClosed => zero-size
-                                        // sheet, gate has no area
-                                        if (gate) {
-                                            event.changes.forEach { it.consume() }
+                                        val morphingIn =
+                                            visibleState.value &&
+                                                p > 0.001f && p <= 0.85f
+                                        val exiting =
+                                            !visibleState.value && p > 0.001f
+                                        if (!morphingIn && !exiting) {
+                                            downRoot = null
+                                            continue
+                                        }
+                                        val change =
+                                            event.changes.firstOrNull()
+                                                ?: continue
+                                        val rootPos = change.position +
+                                            Offset(
+                                                gateBounds?.left ?: 0f,
+                                                gateBounds?.top ?: 0f,
+                                            )
+                                        val inFab = morphState?.fabRect
+                                            ?.contains(rootPos) == true
+                                        if (!morphingIn && !inFab) {
+                                            // Exit, outside FAB: pass
+                                            // through to scrim/FAB.
+                                            downRoot = null
+                                            continue
+                                        }
+                                        event.changes.forEach {
+                                            it.consume()
+                                        }
+                                        if (inFab) {
+                                            if (change.changedToDown()) {
+                                                downRoot = rootPos
+                                                downInFab = true
+                                            } else if (
+                                                change.changedToUp()
+                                            ) {
+                                                val down = downRoot
+                                                if (downInFab &&
+                                                    down != null &&
+                                                    (rootPos - down)
+                                                        .getDistance() <
+                                                    48.dp.toPx()
+                                                ) {
+                                                    if (visibleState.value) {
+                                                        dismissState.value()
+                                                    } else {
+                                                        onReopenState.value()
+                                                    }
+                                                }
+                                                downRoot = null
+                                                downInFab = false
+                                            }
                                         }
                                     }
                                 }
