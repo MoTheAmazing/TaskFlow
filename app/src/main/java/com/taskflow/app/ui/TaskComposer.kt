@@ -87,7 +87,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -177,6 +179,13 @@ internal fun TaskComposer(
     val view = LocalView.current
     val density = LocalDensity.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // Fields stay focusable through the exit slide (so a spam re-open
+    // keeps focus + keyboard), then become non-focusable once fully
+    // closed. Without this the hidden title field kept focus forever
+    // and Android restored the IME whenever the app regained window
+    // focus — keyboard appearing out of nowhere on return to the app.
+    var fieldsFocusable by remember { mutableStateOf(false) }
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
     val descriptionFocusRequester = remember { FocusRequester() }
@@ -373,6 +382,7 @@ internal fun TaskComposer(
     // smoothly from wherever the sheet is.
     LaunchedEffect(visible) {
         if (visible) {
+            fieldsFocusable = true
             launch { sheetAlpha.animateTo(1f, tween(200)) }
             launch {
                 dragOffset.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
@@ -386,6 +396,10 @@ internal fun TaskComposer(
             // re-opened mid-exit this effect is cancelled before here, so
             // the keyboard (and inset) simply stays put.
             dragOffset.snapTo(0f)
+            // Clear focus BEFORE hiding: hide() alone left the hidden
+            // field focused, so the IME came back on app resume.
+            focusManager.clearFocus(force = true)
+            fieldsFocusable = false
             keyboardController?.hide()
         }
     }
@@ -535,6 +549,7 @@ internal fun TaskComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .focusRequester(titleFocusRequester)
+                                        .focusProperties { canFocus = fieldsFocusable }
                                         .semantics { contentDescription = "Task title" }
                                         .pointerInput(highlightRanges) {
                                             if (highlightRanges.isEmpty()) return@pointerInput
@@ -643,6 +658,7 @@ internal fun TaskComposer(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .focusRequester(descriptionFocusRequester)
+                                            .focusProperties { canFocus = fieldsFocusable }
                                             .semantics { contentDescription = "Task note" },
                                         textStyle = MaterialTheme.typography.bodyMedium.copy(
                                             color = colors.onSurface,
@@ -669,7 +685,7 @@ internal fun TaskComposer(
                                     )
                                 }
                                 LaunchedEffect(noteExpanded) {
-                                    if (noteExpanded && description.isEmpty()) {
+                                    if (visible && noteExpanded && description.isEmpty()) {
                                         delay(120)
                                         descriptionFocusRequester.requestFocus()
                                         keyboardController?.show()
