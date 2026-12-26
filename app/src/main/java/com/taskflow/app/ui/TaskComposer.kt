@@ -459,7 +459,7 @@ internal fun TaskComposer(
                 ),
         ) {
             Surface(
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), // intentional sheet radius (= extraLarge)
                 color = colors.surfaceContainerHigh,
                 contentColor = colors.onSurface,
                 shadowElevation = 18.dp,
@@ -529,7 +529,7 @@ internal fun TaskComposer(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(MaterialTheme.shapes.medium)
                                     .background(colors.surfaceBright)
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
@@ -608,7 +608,7 @@ internal fun TaskComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(MaterialTheme.shapes.small)
                                         .clickable {
                                             noteExpanded = true
                                         }
@@ -643,7 +643,7 @@ internal fun TaskComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(MaterialTheme.shapes.medium)
                                         .background(colors.surfaceBright)
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                         .animateContentSize(
@@ -1196,7 +1196,7 @@ private fun SegmentedMenu(
         modifier = Modifier
             .widthIn(min = 232.dp, max = 280.dp)
             .background(Color.Transparent),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.small,
         containerColor = Color.Transparent,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
@@ -1225,7 +1225,7 @@ private fun SegmentedMenuItem(
     val contentColor = if (destructive) colors.error else colors.onSurface
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.small,
         color = colors.surfaceContainerHigh,
         contentColor = contentColor,
         modifier = Modifier
