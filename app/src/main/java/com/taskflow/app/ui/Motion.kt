@@ -25,12 +25,17 @@ object Motion {
         spring(dampingRatio = 0.85f, stiffness = 650f)
 
     /**
-     * Composer morph bounds: slightly more damped than standard so the
-     * sheet settles into place instead of overshooting and bouncing,
-     * especially when spam open/close reverses it mid-flight.
+     * Composer morph progress: critically damped (M3 effects spring).
+     * The old 0.95/450 was underdamped: progress overshot past 1 and
+     * below 0, the clip rect clamped at both ends (plateau, then
+     * release), and on close the overshoot crossed the sheet's
+     * mount threshold twice — unmount, then a ghost remount as the
+     * spring oscillated back above it. That oscillation is the spam
+     * "bounce". Damping 1.0 never overshoots; stiffness 500 keeps
+     * the same perceived speed.
      */
     fun <T> morph(): SpringSpec<T> =
-        spring(dampingRatio = 0.95f, stiffness = 450f)
+        spring(dampingRatio = 1f, stiffness = 500f)
 
     /** Alpha/colour tween; duration preserved from the original call site. */
     fun <T> fade(durationMillis: Int): TweenSpec<T> =
