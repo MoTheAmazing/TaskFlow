@@ -47,6 +47,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -173,12 +177,17 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
     }
+    val morphState = remember { ComposerMorphState() }
     val addTask = {
+        morphState.originRect = morphState.fabRect
+        morphState.originIsFab = true
         editingTask = null
         composerProject = "Personal"
         showComposer = true
     }
     val addTaskToProject: (String) -> Unit = { project ->
+        morphState.originRect = morphState.fabRect
+        morphState.originIsFab = true
         editingTask = null
         composerProject = project
         showComposer = true
@@ -225,6 +234,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
+      CompositionLocalProvider(LocalComposerMorph provides morphState) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
             (context as? MainActivity)?.window?.let { window ->
@@ -291,7 +301,15 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 8.dp),
+                            modifier = Modifier
+                                .padding(bottom = if (floatingNavigation) 100.dp else 8.dp)
+                                .onGloballyPositioned { morphState.fabRect = it.boundsInRoot() }
+                                .graphicsLayer {
+                                    // Morph surface replaces the FAB; no
+                                    // double FAB while progress > 0. Tap
+                                    // target stays for spam re-open.
+                                    alpha = if (morphState.progress.value > 0.01f) 0f else 1f
+                                },
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
@@ -593,7 +611,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     visible = destination != Destination.SETTINGS &&
                         destination != Destination.SEARCH &&
                         floatingNavigation,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            val p = morphState.progress.value.coerceIn(0f, 1f)
+                            alpha = 1f - p
+                            translationY = 12.dp.toPx() * p
+                        },
                     enter = fadeIn(tween(190)) +
                         slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 3 } +
                         scaleIn(initialScale = 0.96f, animationSpec = tween(320, easing = FastOutSlowInEasing)),
@@ -640,4 +664,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
     }
+      }
+
 }
