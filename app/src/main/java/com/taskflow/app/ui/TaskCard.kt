@@ -48,6 +48,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -74,6 +76,13 @@ internal fun TaskCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val morphState = LocalComposerMorph.current
+    var cardRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    fun openEdit() {
+        morphState?.originRect = cardRect
+        morphState?.originIsFab = false
+        onClick()
+    }
     var expanded by remember(task.id) { mutableStateOf(false) }
     val cardColor by animateColorAsState(
         if (task.isCompleted) colors.surfaceContainerLow else colors.surface,
@@ -87,9 +96,10 @@ internal fun TaskCard(
     )
     Card(
         onClick = {
-            if (task.description.isNotBlank()) expanded = !expanded else onClick()
+            if (task.description.isNotBlank()) expanded = !expanded else openEdit()
         },
         modifier = modifier
+            .onGloballyPositioned { cardRect = it.boundsInRoot() }
             .fillMaxWidth()
             .animateContentSize(animationSpec = Motion.gentle()),
         shape = MaterialTheme.shapes.large,
@@ -118,7 +128,7 @@ internal fun TaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = { openEdit() }, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
@@ -194,7 +204,7 @@ internal fun TaskCard(
                         modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                     )
                     Row {
-                        TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        TextButton(onClick = { openEdit() }, contentPadding = PaddingValues(horizontal = 0.dp)) {
                             Text("Edit task", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
                         Spacer(Modifier.width(16.dp))
