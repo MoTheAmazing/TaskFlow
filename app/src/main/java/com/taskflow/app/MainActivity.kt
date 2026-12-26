@@ -105,6 +105,11 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         true,
     )
+    val useSystemFont = themePreferences.useSystemFont.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        false,
+    )
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -234,6 +239,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch { themePreferences.setHapticsEnabled(enabled) }
+    }
+
+    fun setUseSystemFont(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setUseSystemFont(enabled) }
     }
 
     fun addProject(name: String) {

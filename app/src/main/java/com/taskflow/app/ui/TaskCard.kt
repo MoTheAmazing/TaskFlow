@@ -3,7 +3,9 @@ package com.taskflow.app.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
@@ -28,10 +30,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,6 +53,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,7 +77,7 @@ internal fun TaskCard(
     val colors = MaterialTheme.colorScheme
     var expanded by remember(task.id) { mutableStateOf(false) }
     val cardColor by animateColorAsState(
-        if (task.isCompleted) colors.surface.copy(alpha = 0.68f) else colors.surface,
+        if (task.isCompleted) colors.surfaceContainerLow else colors.surface,
         animationSpec = tween(220),
         label = "cardColor",
     )
@@ -117,7 +120,7 @@ internal fun TaskCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
             Row(
@@ -135,8 +138,9 @@ internal fun TaskCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .graphicsLayer { alpha = if (task.isCompleted) 0.55f else 1f }
                         .widthIn(max = 96.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
+                        .clip(CircleShape)
                         .background(projectColors(task.category, colors.background).container)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
@@ -148,7 +152,7 @@ internal fun TaskCard(
                         label = "dueColor",
                     )
                     val dueBackground by animateColorAsState(
-                        if (overdue) colors.errorContainer.copy(alpha = 0.55f) else Color.Transparent,
+                        if (overdue) colors.errorContainer else Color.Transparent,
                         animationSpec = tween(200),
                         label = "dueBackground",
                     )
@@ -156,11 +160,11 @@ internal fun TaskCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(MaterialTheme.shapes.extraSmall)
+                            .clip(CircleShape)
                             .background(dueBackground)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = dueColor, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Schedule, contentDescription = null, tint = dueColor, modifier = Modifier.size(14.dp))
                         Text(
                             formatDue(due, task.hasDueTime),
                             style = MaterialTheme.typography.labelSmall,
@@ -174,7 +178,7 @@ internal fun TaskCard(
                 }
                 Spacer(Modifier.weight(1f))
                 if (task.priority != Priority.NONE) {
-                    PriorityMark(task.priority)
+                    PriorityMark(task.priority, faded = task.isCompleted)
                 }
             }
             AnimatedVisibility(
@@ -183,7 +187,7 @@ internal fun TaskCard(
                 exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
             ) {
                 Column(modifier = Modifier.padding(start = 44.dp, top = 12.dp)) {
-                    HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
+                    HorizontalDivider(color = colors.outlineVariant)
                     Text(
                         task.description,
                         style = MaterialTheme.typography.bodySmall,
@@ -204,7 +208,7 @@ internal fun TaskCard(
                             contentPadding = PaddingValues(horizontal = 0.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                         ) {
-                            Icon(Icons.Outlined.Delete, null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Delete", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                         }
@@ -229,11 +233,17 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
         animationSpec = tween(190),
         label = "completionFill",
     )
-    val scale by animateFloatAsState(
-        if (checked) 1.08f else 1f,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
-        label = "checkScale",
-    )
+    // Pop on check, then settle back to exactly 1.0 (never stuck enlarged).
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(checked) {
+        if (checked) {
+            scale.snapTo(0.85f)
+            scale.animateTo(1.12f, spring(dampingRatio = 0.45f, stiffness = 500f))
+            scale.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+        } else {
+            scale.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+        }
+    }
     Box(
         modifier = Modifier
             .size(36.dp)
@@ -247,7 +257,7 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(25.dp)
-                .scale(scale)
+                .scale(scale.value)
                 .clip(CircleShape)
                 .background(fillColor)
                 .border(1.7.dp, borderColor, CircleShape),
@@ -265,7 +275,7 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
                 ) + fadeOut(tween(120)),
             ) {
                 Icon(
-                    Icons.Outlined.Check,
+                    Icons.Rounded.Check,
                     contentDescription = "Mark incomplete",
                     tint = colors.onPrimary,
                     modifier = Modifier.size(16.dp),
@@ -276,18 +286,26 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PriorityMark(priority: Priority) {
+private fun PriorityMark(priority: Priority, faded: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    val (label, color) = when (priority) {
+    // Solid container roles instead of alpha tints; completed tasks fade the
+    // whole chip with the card.
+    val (label, color, container) = when (priority) {
         Priority.NONE -> return
-        Priority.HIGH -> "High" to colors.error
-        Priority.MEDIUM -> "Medium" to colors.secondary
-        Priority.LOW -> "Low" to colors.onSurfaceVariant
+        Priority.HIGH -> Triple("High", colors.onErrorContainer, colors.errorContainer)
+        Priority.MEDIUM -> Triple("Medium", colors.onSecondaryContainer, colors.secondaryContainer)
+        Priority.LOW -> Triple("Low", colors.onSurfaceVariant, colors.surfaceVariant)
     }
+    val chipAlpha by animateFloatAsState(
+        if (faded) 0.55f else 1f,
+        animationSpec = tween(220),
+        label = "priorityChipAlpha",
+    )
     Row(
         modifier = Modifier
-            .clip(MaterialTheme.shapes.extraSmall)
-            .background(color.copy(alpha = 0.12f))
+            .graphicsLayer { alpha = chipAlpha }
+            .clip(CircleShape)
+            .background(container)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -298,7 +316,7 @@ private fun PriorityMark(priority: Priority) {
                 .clip(CircleShape)
                 .background(color),
         )
-        Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = color, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
 }
 

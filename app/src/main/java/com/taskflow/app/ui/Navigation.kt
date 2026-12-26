@@ -30,12 +30,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.filled.CalendarMonth as FilledCalendarMonth
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle as FilledCheckCircle
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.filled.FolderOpen as FilledFolderOpen
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.filled.WbSunny as FilledWbSunny
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -196,14 +200,16 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
                     label = "navIconScale",
                 )
+                // Filled glyph for the selected tab, rounded outline otherwise;
+                // geometry, pill and press motion are unchanged.
                 val icon = when (destination) {
-                    Destination.TODAY -> Icons.Outlined.WbSunny
-                    Destination.UPCOMING -> Icons.Outlined.CalendarMonth
-                    Destination.PROJECTS -> Icons.Outlined.FolderOpen
-                    Destination.PROJECT_TASKS -> Icons.Outlined.FolderOpen
-                    Destination.COMPLETED -> Icons.Outlined.CheckCircle
-                    Destination.SETTINGS -> Icons.Outlined.Settings
-                    Destination.SEARCH -> Icons.Outlined.Search
+                    Destination.TODAY -> if (active) Icons.Filled.FilledWbSunny else Icons.Rounded.WbSunny
+                    Destination.UPCOMING -> if (active) Icons.Filled.FilledCalendarMonth else Icons.Rounded.CalendarMonth
+                    Destination.PROJECTS -> if (active) Icons.Filled.FilledFolderOpen else Icons.Rounded.FolderOpen
+                    Destination.PROJECT_TASKS -> Icons.Rounded.FolderOpen
+                    Destination.COMPLETED -> if (active) Icons.Filled.FilledCheckCircle else Icons.Rounded.CheckCircle
+                    Destination.SETTINGS -> Icons.Rounded.Settings
+                    Destination.SEARCH -> Icons.Rounded.Search
                 }
                 // Optical alignment by measurement, not centring + nudges:
                 // pill 32dp (22dp icon, 5dp inset) + 3dp spacer + 12sp label line
