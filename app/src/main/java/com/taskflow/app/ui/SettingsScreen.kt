@@ -1,17 +1,27 @@
 package com.taskflow.app.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -42,8 +52,11 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -74,6 +87,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.R
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
@@ -484,12 +501,74 @@ private fun NotificationsSettingsPage(
     onBriefAfternoonMinutesChange: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    var notificationsGranted by remember { mutableStateOf(areNotificationsGranted(context)) }
+    var rationaleBeforeRequest by remember { mutableStateOf(false) }
+
+    LifecycleResumeEffect(context) {
+        notificationsGranted = areNotificationsGranted(context)
+        onPauseOrDispose { }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsGranted = granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (granted && !notificationsGranted) {
+            // Permission granted but notifications switched off in system settings.
+            openNotificationSettings(context)
+        }
+        if (!granted) {
+            val rationaleAfterRequest = activity != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+            if (!rationaleBeforeRequest && !rationaleAfterRequest) {
+                openNotificationSettings(context)
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = SETTINGS_TOP_PADDING, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SettingsSectionHeader("TASK REMINDERS") }
+        item {
+            Column {
+                AnimatedVisibility(
+                    visible = !notificationsGranted,
+                    enter = fadeIn(tween(130)) + expandVertically(tween(200)),
+                    exit = fadeOut(tween(100)) + shrinkVertically(tween(170)),
+                ) {
+                    Column {
+                        NotificationPermissionWarningCard(
+                            onAllowClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity != null &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    rationaleBeforeRequest = ActivityCompat.shouldShowRequestPermissionRationale(
+                                        activity,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    openNotificationSettings(context)
+                                }
+                            },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
+                            color = colors.outline.copy(alpha = 0.6f),
+                        )
+                    }
+                }
+                SettingsSectionHeader("TASK REMINDERS")
+            }
+        }
         item {
             Card(
                 shape = MaterialTheme.shapes.large,
@@ -576,6 +655,87 @@ private fun NotificationsSettingsPage(
             }
         }
     }
+}
+
+@Composable
+private fun NotificationPermissionWarningCard(
+    onAllowClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = colors.errorContainer,
+            contentColor = colors.onErrorContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.WarningAmber,
+                    contentDescription = null,
+                    tint = colors.onErrorContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "Notifications are off",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.onErrorContainer,
+                    )
+                    Text(
+                        "Reminders and daily briefs won't be delivered until you allow notifications.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onErrorContainer.copy(alpha = 0.9f),
+                    )
+                }
+            }
+            Button(
+                onClick = onAllowClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.onErrorContainer,
+                    contentColor = colors.errorContainer,
+                ),
+            ) {
+                Text("Allow notifications")
+            }
+        }
+    }
+}
+
+private fun areNotificationsGranted(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+    } else {
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    context.startActivity(intent)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
