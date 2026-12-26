@@ -3,8 +3,12 @@ package com.taskflow.app.ui
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
 import androidx.compose.ui.unit.Dp
@@ -42,7 +46,23 @@ internal fun Modifier.bottomProgressiveBlur(enabled: Boolean, maxRadius: Dp = 28
 internal val TOP_BAR_HEIGHT = 72.dp
 
 /** Extra fade tail below the top bar so the cutoff never reads as a slice. */
-internal val TOP_EDGE_TAIL = 16.dp
+internal val TOP_EDGE_TAIL = 32.dp
+
+/**
+ * Top content padding so the first item rests fully below the blur strip:
+ * status-bar inset + [TOP_BAR_HEIGHT] + [TOP_EDGE_TAIL] fade tail +
+ * [extra] breathing room. The strip height in TaskflowApp is exactly
+ * status + bar + tail, so rest content is never inside the blur (the
+ * previous padding omitted the status inset and tail, leaving the
+ * greeting half-blurred). Search passes includeTail = false because its
+ * strip has no tail over the field.
+ */
+@Composable
+internal fun topContentPadding(extra: Dp, includeTail: Boolean = true): Dp {
+    val density = LocalDensity.current
+    val statusBarTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    return statusBarTop + TOP_BAR_HEIGHT + (if (includeTail) TOP_EDGE_TAIL else 0.dp) + extra
+}
 
 /**
  * One progressive-blur spec for both screen edges: content melts as it
@@ -50,22 +70,27 @@ internal val TOP_EDGE_TAIL = 16.dp
  * confined to the status-bar + top-bar strip, [topStripFraction] of the
  * content height) and, when [bottomEnabled], under the floating nav.
  * Zone confinement is the point: at rest, screen content starts below
- * the strip (top content padding includes [TOP_BAR_HEIGHT]), so nothing
- * sits blurred at rest.
+ * the strip (see [topContentPadding]), so nothing sits blurred at rest.
+ *
+ * The top ramp mirrors the bottom nav blur exactly, scaled into the
+ * strip: bottom is 0 until 80% height, 0.45x max at 91%, max at the
+ * edge — i.e. within its 20% zone, 0.45x at 55% through the zone.
+ * Mirrored: max at the status bar, 0.45x at 45% through the strip,
+ * 0 at the strip end, same 28dp max, continuous interpolation between
+ * stops (no stepped plateaus).
  */
 internal fun Modifier.edgeProgressiveBlur(
     enabled: Boolean,
     topStripFraction: Float,
     bottomEnabled: Boolean,
-    topMaxRadius: Dp = 24.dp,
+    topMaxRadius: Dp = 28.dp,
     bottomMaxRadius: Dp = 28.dp,
 ): Modifier {
     if (!enabled) return this
     val top = topStripFraction.coerceIn(0.02f, 0.4f)
     val stops = mutableListOf(
         BlurStop(fraction = 0.0f, radius = topMaxRadius),
-        BlurStop(fraction = top * 0.55f, radius = topMaxRadius * 0.7f),
-        BlurStop(fraction = top * 0.85f, radius = topMaxRadius * 0.3f),
+        BlurStop(fraction = top * 0.45f, radius = topMaxRadius * 0.45f),
         BlurStop(fraction = top, radius = 0.dp),
     )
     if (bottomEnabled) {
