@@ -7,8 +7,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -383,14 +381,14 @@ internal fun TaskComposer(
     LaunchedEffect(visible) {
         if (visible) {
             fieldsFocusable = true
-            launch { sheetAlpha.animateTo(1f, tween(200)) }
+            launch { sheetAlpha.animateTo(1f, Motion.fade(200)) }
             launch {
-                dragOffset.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+                dragOffset.animateTo(0f, Motion.standard())
             }
-            sheetProgress.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            sheetProgress.animateTo(1f, Motion.standard())
         } else {
-            launch { sheetAlpha.animateTo(0f, tween(180)) }
-            sheetProgress.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            launch { sheetAlpha.animateTo(0f, Motion.fade(180)) }
+            sheetProgress.animateTo(0f, Motion.standard())
             // Only once fully closed: hiding the keyboard earlier made the
             // IME inset animate against the sheet on a quick re-open. If
             // re-opened mid-exit this effect is cancelled before here, so
@@ -416,7 +414,7 @@ internal fun TaskComposer(
     val baseScrim = if (blurOn) 0.20f else 0.32f
     val menuScrim by animateFloatAsState(
         targetValue = if (anyMenuOpen) baseScrim + 0.10f else baseScrim,
-        animationSpec = tween(200),
+        animationSpec = Motion.fade(200),
         label = "composerMenuScrim",
     )
     // Scrim lightens as the sheet is dragged away.
@@ -428,7 +426,7 @@ internal fun TaskComposer(
     LaunchedEffect(effectiveDueAt) {
         if (effectiveDueAt != null) {
             scheduleChipScale.snapTo(1.08f)
-            scheduleChipScale.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f))
+            scheduleChipScale.animateTo(1f, Motion.standard())
         }
     }
 
@@ -506,7 +504,7 @@ internal fun TaskComposer(
                                             composerScope.launch {
                                                 dragOffset.animateTo(
                                                     0f,
-                                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                                    Motion.standard(),
                                                 )
                                             }
                                         }
@@ -599,11 +597,11 @@ internal fun TaskComposer(
                             // Ghost note row: calm until needed.
                             AnimatedVisibility(
                                 visible = !noteExpanded,
-                                enter = fadeIn(tween(160)) + expandVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                enter = fadeIn(Motion.fade(160)) + expandVertically(
+                                    Motion.standard(),
                                 ),
-                                exit = fadeOut(tween(120)) + shrinkVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                exit = fadeOut(Motion.fade(120)) + shrinkVertically(
+                                    Motion.standard(),
                                 ),
                             ) {
                                 Row(
@@ -634,11 +632,11 @@ internal fun TaskComposer(
                             }
                             AnimatedVisibility(
                                 visible = noteExpanded,
-                                enter = fadeIn(tween(180)) + expandVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                enter = fadeIn(Motion.fade(180)) + expandVertically(
+                                    Motion.standard(),
                                 ),
-                                exit = fadeOut(tween(120)) + shrinkVertically(
-                                    spring(dampingRatio = 0.9f, stiffness = 500f),
+                                exit = fadeOut(Motion.fade(120)) + shrinkVertically(
+                                    Motion.standard(),
                                 ),
                             ) {
                                 Box(
@@ -649,7 +647,7 @@ internal fun TaskComposer(
                                         .background(colors.surfaceBright)
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                         .animateContentSize(
-                                            spring(dampingRatio = 0.9f, stiffness = 500f),
+                                            Motion.standard(),
                                         ),
                                 ) {
                                     BasicTextField(
@@ -1105,19 +1103,19 @@ private fun ComposerToolbarButton(
 ) {
     val animatedContainer by animateColorAsState(
         targetValue = containerColor,
-        animationSpec = tween(220),
+        animationSpec = Motion.fade(220),
         label = "composerToolbarContainer",
     )
     val animatedContent by animateColorAsState(
         targetValue = contentColor,
-        animationSpec = tween(220),
+        animationSpec = Motion.fade(220),
         label = "composerToolbarContent",
     )
     Box(
         modifier = modifier
             .height(48.dp)
             .widthIn(min = 48.dp)
-            .animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f))
+            .animateContentSize(Motion.standard())
             .clip(CircleShape)
             .background(animatedContainer)
             .combinedClickable(
