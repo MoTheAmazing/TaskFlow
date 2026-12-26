@@ -1,5 +1,6 @@
 package com.taskflow.app.ui
 
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -7,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,6 +24,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,8 +33,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,27 +77,43 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -116,6 +136,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,7 +153,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -161,6 +184,24 @@ private object ComposerDraft {
     }
 }
 
+
+/** Shared morph state: host (FAB/nav) and composer read one progress. */
+internal class ComposerMorphState {
+    val progress = Animatable(0f)
+    var originRect by mutableStateOf<Rect?>(null)
+    var originIsFab by mutableStateOf(true)
+    var fabRect by mutableStateOf<Rect?>(null)
+}
+internal val LocalComposerMorph = compositionLocalOf<ComposerMorphState?> { null }
+
+private fun morphFraction(p: Float, start: Float, end: Float): Float {
+    // Smoothstep easing: staggered content/colour/corner changes ease
+    // in and out instead of starting/stopping abruptly at the window
+    // edges, which read as kinks in the morph.
+    val t = ((p - start) / (end - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun TaskComposer(
@@ -184,6 +225,7 @@ internal fun TaskComposer(
     // and Android restored the IME whenever the app regained window
     // focus — keyboard appearing out of nowhere on return to the app.
     var fieldsFocusable by remember { mutableStateOf(false) }
+    var titleFocused by remember { mutableStateOf(false) }
     val parser = remember { NaturalLanguageParser() }
     val titleFocusRequester = remember { FocusRequester() }
     val descriptionFocusRequester = remember { FocusRequester() }
@@ -265,15 +307,30 @@ internal fun TaskComposer(
     // In-window sheet (not ModalBottomSheet): keyboard inset animates in
     // the same window as the sheet, avoiding the dismiss twitch.
     //
-    // The composer stays composed while hidden and ONE Animatable drives
-    // the sheet position (0 = off-screen, 1 = shown). Re-opening mid-exit
-    // therefore reverses the same spring from wherever the sheet currently
-    // is, keeping its velocity — instead of unmounting after a fixed timer
-    // and remounting a fresh enter animation from full height while the
-    // keyboard inset was still mid-flight, which was the spam-toggle jump.
-    val sheetProgress = remember { Animatable(0f) }
-    val sheetAlpha = remember { Animatable(0f) }
-    var sheetHeightPx by remember { mutableIntStateOf(0) }
+    // ONE Animatable drives morph progress (0 = origin, 1 = sheet).
+    // Re-opening mid-exit reverses the same spring from wherever it
+    // is, keeping velocity. Sheet unmounts only fully closed.
+    val morphState = LocalComposerMorph.current
+    val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
+    var morphOrigin by remember { mutableStateOf<Rect?>(null) }
+    var morphFromFab by remember { mutableStateOf(true) }
+    val reducedMotion = remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+    // REDO (overnight): ime-anchored layout + clip morph. The sheet
+    // is laid out once at final size, anchored above the keyboard by
+    // imePadding(), so its bottom edge IS the current IME top every
+    // frame by construction. Only drawing animates: a clip rect
+    // lerps origin (FAB/card) -> sheet bounds, colour/content fade
+    // in. No predicted IME height, no target rect, no grace window:
+    // those caused the blue flash, gap above keyboard, keyboard
+    // closing late, and run-to-run inconsistency.
+    var sheetBounds by remember { mutableStateOf<Rect?>(null) }
+    var dragJob by remember { mutableStateOf<Job?>(null) }
     val dragOffset = remember { Animatable(0f) }
     val composerScope = rememberCoroutineScope()
     val dragThresholdPx = with(density) { 72.dp.toPx() }
@@ -374,38 +431,61 @@ internal fun TaskComposer(
         }
     }
 
-    // Single driver for enter/exit. When `visible` flips mid-animation
-    // this effect restarts and animateTo continues from the current value
-    // with the spring's current velocity, so rapid open/close reverses
-    // smoothly from wherever the sheet is.
-    LaunchedEffect(visible) {
-        if (visible) {
-            fieldsFocusable = true
-            launch { sheetAlpha.animateTo(1f, Motion.fade(200)) }
-            launch {
-                dragOffset.animateTo(0f, Motion.standard())
+    // Single driver, never cancels on toggle: each flip launches
+    // animateTo into the same scope; the Animatable mutex interrupts
+    // the previous run carrying velocity into the reversal.
+    // Keyboard choreography is symmetric and immediate: open shows
+    // it, close hides it at close START so keyboard and popup leave
+    // together (the old 350ms grace made the keyboard linger long
+    // after the sheet). Spam simply reverses both system IME
+    // animation and progress; imePadding tracks whatever the IME
+    // actually does, so there is nothing to get out of sync.
+    val visibleState = rememberUpdatedState(visible)
+    LaunchedEffect(Unit) {
+        snapshotFlow { visibleState.value }.collect { vis ->
+            if (vis) {
+                // Capture origin only near closed; mid-flight
+                // re-open keeps the same origin (no teleport).
+                if (sheetProgress.value < 0.05f) {
+                    morphOrigin = morphState?.originRect ?: morphState?.fabRect
+                    morphFromFab = morphState?.originIsFab ?: true
+                }
+                fieldsFocusable = true
+                dragJob?.cancel()
+                dragJob = launch { dragOffset.animateTo(0f, Motion.morph()) }
+                launch {
+                    withFrameNanos { }
+                    if (!titleFocused) {
+                        runCatching { titleFocusRequester.requestFocus() }
+                    }
+                    keyboardController?.show()
+                }
+                launch {
+                    sheetProgress.animateTo(
+                        1f,
+                        if (reducedMotion) tween(120) else Motion.morph(),
+                    )
+                }
+            } else {
+                dragJob?.cancel()
+                scheduleMenuExpanded = false
+                projectMenuExpanded = false
+                priorityMenuExpanded = false
+                // Hide keyboard WITH the popup, immediately.
+                keyboardController?.hide()
+                focusManager.clearFocus(force = true)
+                fieldsFocusable = false
+                launch {
+                    sheetProgress.animateTo(
+                        0f,
+                        if (reducedMotion) tween(120) else Motion.morph(),
+                    )
+                    if (!visibleState.value) {
+                        dragOffset.snapTo(0f)
+                        morphOrigin = null
+                    }
+                }
             }
-            sheetProgress.animateTo(1f, Motion.standard())
-        } else {
-            launch { sheetAlpha.animateTo(0f, Motion.fade(180)) }
-            sheetProgress.animateTo(0f, Motion.standard())
-            // Only once fully closed: hiding the keyboard earlier made the
-            // IME inset animate against the sheet on a quick re-open. If
-            // re-opened mid-exit this effect is cancelled before here, so
-            // the keyboard (and inset) simply stays put.
-            dragOffset.snapTo(0f)
-            // Clear focus BEFORE hiding: hide() alone left the hidden
-            // field focused, so the IME came back on app resume.
-            focusManager.clearFocus(force = true)
-            fieldsFocusable = false
-            keyboardController?.hide()
-        }
-    }
-    LaunchedEffect(visible) {
-        if (visible) {
-            delay(180)
-            titleFocusRequester.requestFocus()
-            keyboardController?.show()
         }
     }
     BackHandler(enabled = visible) { dismissSheet() }
@@ -417,9 +497,8 @@ internal fun TaskComposer(
         animationSpec = Motion.fade(200),
         label = "composerMenuScrim",
     )
-    // Scrim lightens as the sheet is dragged away.
-    val dragFraction = (dragOffset.value / (dragThresholdPx * 4f)).coerceIn(0f, 1f)
-    val scrimAlpha = menuScrim * sheetProgress.value * (1f - dragFraction * 0.7f)
+    // Scrim alpha is computed in the draw phase below (progress read
+    // there does not recompose the sheet every frame).
 
     // Schedule chip pops when a parsed date lands.
     val scheduleChipScale = remember { Animatable(1f) }
@@ -437,7 +516,13 @@ internal fun TaskComposer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
+                .drawBehind {
+                    val dragFraction =
+                        (dragOffset.value / (dragThresholdPx * 4f)).coerceIn(0f, 1f)
+                    val alpha = menuScrim * sheetProgress.value.coerceIn(0f, 1f) *
+                        (1f - dragFraction * 0.7f)
+                    drawRect(Color.Black.copy(alpha = alpha))
+                }
                 .then(
                     if (visible) {
                         Modifier.clickable(
@@ -450,32 +535,109 @@ internal fun TaskComposer(
                     },
                 ),
         )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .imePadding()
-                .then(
-                    if (visible) Modifier else Modifier.clearAndSetSemantics {},
-                ),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), // intentional sheet radius (= extraLarge)
-                color = colors.surfaceContainerHigh,
-                contentColor = colors.onSurface,
-                shadowElevation = 18.dp,
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val rootHeightPx = with(density) { maxHeight.toPx() }
+            // Morph clip rect in sheet-local coords. Target is the
+            // sheet's real laid-out bounds (ime-anchored, so it rides
+            // the keyboard); origin is the FAB/card rect captured at
+            // open. Read only in draw/offset lambdas: no recomposition
+            // per frame, no predicted keyboard height anywhere.
+            fun morphLocalRect(progress: Float, w: Float, h: Float): Rect {
+                val target = Rect(0f, 0f, w, h)
+                val bounds = sheetBounds
+                val origin = morphOrigin?.takeIf {
+                    it.width > 0f && it.height > 0f && bounds != null
+                }?.translate(-bounds!!.left, -bounds.top)
+                    ?: target.translate(0f, h)
+                val p = progress.coerceIn(0f, 1f)
+                fun lerpF(a: Float, b: Float) = a + (b - a) * p
+                return Rect(
+                    lerpF(origin.left, target.left),
+                    lerpF(origin.top, target.top),
+                    lerpF(origin.right, target.right),
+                    lerpF(origin.bottom, target.bottom),
+                )
+            }
+            val progressActive by remember {
+                derivedStateOf { sheetProgress.value > 0.001f }
+            }
+            if (visible || progressActive) {
+            Box(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .heightIn(max = 640.dp)
-                    .onSizeChanged { sheetHeightPx = it.height }
-                    .graphicsLayer { alpha = sheetAlpha.value }
-                    .offset {
-                        val enterOffset =
-                            ((1f - sheetProgress.value) * sheetHeightPx).roundToInt()
-                        IntOffset(0, enterOffset + dragOffset.value.roundToInt())
-                    },
+                    // Bottom edge = IME top by construction. This is
+                    // the whole fix for gap/collision/inconsistency:
+                    // layout tracks the real keyboard, drawing morphs.
+                    .imePadding()
+                    .onGloballyPositioned { sheetBounds = it.boundsInRoot() }
+                    .graphicsLayer {
+                        translationY = dragOffset.value
+                    }
+                    .drawWithContent {
+                        val p = sheetProgress.value.coerceIn(0f, 1f)
+                        val rect = morphLocalRect(p, size.width, size.height)
+                        val cornerFraction = morphFraction(p, 0f, 0.6f)
+                        val originCorner = 24.dp.toPx()
+                        val maxCorner = min(rect.width, rect.height) / 2f
+                        val topCorner = (originCorner +
+                            (32.dp.toPx() - originCorner) * cornerFraction)
+                            .coerceAtMost(maxCorner)
+                        val bottomCorner = (originCorner * (1f - cornerFraction))
+                            .coerceAtMost(maxCorner)
+                        fun morphPath(r: Rect) = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    r,
+                                    topLeft = CornerRadius(topCorner, topCorner),
+                                    topRight = CornerRadius(topCorner, topCorner),
+                                    bottomRight = CornerRadius(bottomCorner, bottomCorner),
+                                    bottomLeft = CornerRadius(bottomCorner, bottomCorner),
+                                ),
+                            )
+                        }
+                        // Soft fake shadow following the morph rect
+                        // (graphicsLayer elevation would shadow the
+                        // full sheet bounds, not the clipped shape).
+                        drawPath(
+                            morphPath(rect.translate(0f, 6.dp.toPx())),
+                            Color.Black.copy(alpha = 0.18f * p),
+                        )
+                        // Colour settles fast (0-18%): the sheet is
+                        // surface-coloured almost immediately, so no
+                        // blue flash/blob while geometry catches up.
+                        drawPath(
+                            morphPath(rect),
+                            lerp(
+                                if (morphFromFab) colors.primary else colors.surface,
+                                colors.surfaceContainerHigh,
+                                morphFraction(p, 0f, 0.18f),
+                            ),
+                        )
+                        clipPath(morphPath(rect)) { this@drawWithContent.drawContent() }
+                    }
+                    .then(
+                        if (visible) Modifier else Modifier.clearAndSetSemantics {},
+                    ),
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(
+                                max = minOf(
+                                    640.dp,
+                                    with(density) { (rootHeightPx * 0.9f).toDp() },
+                                ),
+                            )
+                            .graphicsLayer {
+                                val f = morphFraction(
+                                    sheetProgress.value, 0.08f, 0.4f,
+                                )
+                                alpha = f
+                                translationY = (1f - f) * 8.dp.toPx()
+                            },
+                    ) {
                         // 48dp header zone under the overlaid handle; the
                         // whole zone drags, not just the handle strip.
                         Box(
@@ -499,12 +661,17 @@ internal fun TaskComposer(
                                     onDragStopped = { velocity ->
                                         dragTickFired = false
                                         if (dragOffset.value > dragThresholdPx || velocity > 900f) {
+                                            // Progress + keyboard hide
+                                            // close it; drag translation
+                                            // stays frozen, driver resets
+                                            // it after exit / on re-open.
                                             dismissSheet()
                                         } else {
-                                            composerScope.launch {
+                                            dragJob?.cancel()
+                                            dragJob = composerScope.launch {
                                                 dragOffset.animateTo(
                                                     0f,
-                                                    Motion.standard(),
+                                                    Motion.morph(),
                                                 )
                                             }
                                         }
@@ -547,6 +714,7 @@ internal fun TaskComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .focusRequester(titleFocusRequester)
+                                        .onFocusChanged { titleFocused = it.isFocused }
                                         .focusProperties { canFocus = fieldsFocusable }
                                         .semantics { contentDescription = "Task title" }
                                         .pointerInput(highlightRanges) {
@@ -699,7 +867,12 @@ internal fun TaskComposer(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .navigationBarsPadding()
+                                .graphicsLayer {
+                                    alpha = morphFraction(
+                                        sheetProgress.value, 0.15f, 0.45f,
+                                    )
+                                }
+                                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
                                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -928,8 +1101,14 @@ internal fun TaskComposer(
                     // Overlaid handle + content fade beneath it.
                     Box(
                         modifier = Modifier
+                            .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .height(48.dp)
+                            .graphicsLayer {
+                                alpha = morphFraction(
+                                    sheetProgress.value, 0.3f, 0.6f,
+                                )
+                            }
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
@@ -948,7 +1127,63 @@ internal fun TaskComposer(
                                 .background(colors.outlineVariant),
                         )
                     }
+                    if (morphFromFab) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = colors.onPrimary,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .offset {
+                                    val b = sheetBounds
+                                    val rect = if (b != null) {
+                                        morphLocalRect(
+                                            sheetProgress.value,
+                                            b.width,
+                                            b.height,
+                                        )
+                                    } else {
+                                        Rect.Zero
+                                    }
+                                    IntOffset(
+                                        (rect.center.x - 13.dp.toPx()).roundToInt(),
+                                        (rect.center.y - 13.dp.toPx()).roundToInt(),
+                                    )
+                                }
+                                .size(26.dp)
+                                .graphicsLayer {
+                                    val iconFraction = morphFraction(
+                                        sheetProgress.value, 0f, 0.2f,
+                                    )
+                                    alpha = 1f - iconFraction
+                                    rotationZ = 45f * iconFraction
+                                    scaleX = 1f - 0.2f * iconFraction
+                                    scaleY = 1f - 0.2f * iconFraction
+                                },
+                        )
+                    }
+                    // Clip transforms don't gate hit-testing: while
+                    // morphing, invisible footer buttons must not be
+                    // tappable through the small clip rect.
+                    val settled by remember {
+                        derivedStateOf { sheetProgress.value > 0.85f }
+                    }
+                    if (!settled || !visible) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent().changes
+                                                .forEach { it.consume() }
+                                        }
+                                    }
+                                },
+                        )
+                    }
                 }
+            }
             }
         }
     }
