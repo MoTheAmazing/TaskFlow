@@ -113,6 +113,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -461,7 +462,12 @@ internal fun TaskComposer(
             if (vis) {
                 // Capture origin only near closed; mid-flight
                 // re-open keeps the same origin (no teleport).
-                if (sheetProgress.value < 0.05f) {
+                // Origin frozen for the whole session: captured
+                // once, cleared only after a settled close. The
+                // old <0.05 recapture could grab a FAB rect that
+                // had shifted (nav drop / keyboard) mid-spam and
+                // teleport the clip rect.
+                if (morphOrigin == null) {
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
                 }
@@ -496,9 +502,11 @@ internal fun TaskComposer(
                 }
             } else {
                 dragJob?.cancel()
-                scheduleMenuExpanded = false
-                projectMenuExpanded = false
-                priorityMenuExpanded = false
+                // Menus are NOT reset here: collapsing an expanded
+                // footer pill (animateContentSize) shrinks the sheet
+                // height mid-exit, so the morph target jumps while
+                // it is reversing — a visible bounce on spam. Reset
+                // after the exit settles, below.
                 // Schedule (don't fire) the keyboard hide — see
                 // driver comment. Re-open cancels this job.
                 keyboardJob?.cancel()
@@ -522,6 +530,9 @@ internal fun TaskComposer(
                     if (!visibleState.value) {
                         dragOffset.snapTo(0f)
                         morphOrigin = null
+                        scheduleMenuExpanded = false
+                        projectMenuExpanded = false
+                        priorityMenuExpanded = false
                     }
                 }
             }
@@ -597,14 +608,38 @@ internal fun TaskComposer(
                     lerpF(origin.bottom, target.bottom),
                 )
             }
-            val progressActive by remember {
-                derivedStateOf { sheetProgress.value > 0.001f }
+            // Sheet is ALWAYS composed. Mounting/unmounting at a
+            // progress threshold remeasured content, reset scroll/
+            // focus and — with an underdamped spring crossing the
+            // threshold twice — remounted a ghost sheet after
+            // close. Closed, it draws nothing (draw gate below),
+            // clears semantics, fields are non-focusable and the
+            // input gate passes touches through.
+            val settledClosed by remember {
+                derivedStateOf {
+                    !visibleState.value && sheetProgress.value <= 0.001f
+                }
             }
-            if (visible || progressActive) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    // Settled closed: zero size, so the invisible
+                    // sheet neither draws, hit-tests nor blocks the
+                    // FAB/feed — without unmounting (state, scroll
+                    // and focus survive for the next open). The
+                    // derived boolean only flips on the crossing,
+                    // so this is not a per-frame layout read.
+                    .layout { measurable, constraints ->
+                        if (settledClosed) {
+                            layout(0, 0) {}
+                        } else {
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                placeable.place(0, 0)
+                            }
+                        }
+                    }
                     // Bottom edge = IME top by construction. This is
                     // the whole fix for gap/collision/inconsistency:
                     // layout tracks the real keyboard, drawing morphs.
@@ -615,6 +650,10 @@ internal fun TaskComposer(
                     }
                     .drawWithContent {
                         val p = sheetProgress.value.coerceIn(0f, 1f)
+                        // Settled closed: draw nothing at all. The
+                        // clip rect at p=0 is the FAB rect filled
+                        // primary — a FAB clone ghost.
+                        if (p <= 0.001f) return@drawWithContent
                         val rect = morphLocalRect(p, size.width, size.height)
                         val cornerFraction = morphFraction(p, 0f, 0.6f)
                         val originCorner = 24.dp.toPx()
@@ -1204,25 +1243,32 @@ internal fun TaskComposer(
                     // Clip transforms don't gate hit-testing: while
                     // morphing, invisible footer buttons must not be
                     // tappable through the small clip rect.
-                    val settled by remember {
-                        derivedStateOf { sheetProgress.value > 0.85f }
-                    }
-                    if (!settled || !visible) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            awaitPointerEvent().changes
-                                                .forEach { it.consume() }
+                    // Always composed (mount toggling at p=0.85
+                    // recomposed the sheet mid-spam); whether it
+                    // consumes is decided per event in the pointer
+                    // phase. Closed (p~0) it must NOT consume: the
+                    // sheet bounds overlap the FAB, and swallowing
+                    // spam re-open taps made toggle timing irregular.
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val p = sheetProgress.value
+                                        val gate = p > 0.001f &&
+                                            (!visibleState.value || p <= 0.85f)
+                                        // settledClosed => zero-size
+                                        // sheet, gate has no area
+                                        if (gate) {
+                                            event.changes.forEach { it.consume() }
                                         }
                                     }
-                                },
-                        )
-                    }
+                                }
+                            },
+                    )
                 }
-            }
             }
         }
     }
