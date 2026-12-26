@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Native progressive blur (Compose 1.13 Modifier.blur builder API).
- * Hardware blur needs API 31+ (RenderEffect); skipped in battery saver.
+ * Uniform blur needs API 31+; progressive (spatially-varying) blur needs API 33+ and renders unblurred below that. Skipped in battery saver.
  */
 internal fun isBlurEnabled(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
@@ -27,7 +27,7 @@ internal fun isBlurEnabled(context: Context): Boolean {
 internal fun Modifier.bottomProgressiveBlur(enabled: Boolean, maxRadius: Dp = 28.dp): Modifier {
     if (!enabled) return this
     return this.blur {
-        radius = BlurRadiusSpec.verticalGradient(
+        blurRadiusSpec = BlurRadiusSpec.verticalGradient(
             listOf(
                 BlurStop(fraction = 0.0f, radius = 0.dp),
                 BlurStop(fraction = 0.80f, radius = 0.dp),
