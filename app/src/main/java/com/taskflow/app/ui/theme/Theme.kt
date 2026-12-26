@@ -283,21 +283,21 @@ private val GoogleSansFlex = FontFamily(
 )
 
 private fun taskflowTypography(fontFamily: FontFamily) = Typography(
-    displayLarge = TextStyle(fontFamily, FontWeight.SemiBold, 44.sp, 50.sp, (-1.5).sp),
-    displayMedium = TextStyle(fontFamily, FontWeight.SemiBold, 36.sp, 42.sp, (-1.2).sp),
-    displaySmall = TextStyle(fontFamily, FontWeight.SemiBold, 32.sp, 38.sp, (-1).sp),
-    headlineLarge = TextStyle(fontFamily, FontWeight.SemiBold, 30.sp, 36.sp, (-1).sp),
-    headlineMedium = TextStyle(fontFamily, FontWeight.SemiBold, 28.sp, 34.sp, (-1).sp),
-    headlineSmall = TextStyle(fontFamily, FontWeight.SemiBold, 24.sp, 30.sp, (-0.8).sp),
-    titleLarge = TextStyle(fontFamily, FontWeight.SemiBold, 20.sp, 26.sp, (-0.5).sp),
-    titleMedium = TextStyle(fontFamily, FontWeight.SemiBold, 16.sp, 22.sp, 0.sp),
-    titleSmall = TextStyle(fontFamily, FontWeight.SemiBold, 14.sp, 20.sp, 0.sp),
-    bodyLarge = TextStyle(fontFamily, FontWeight.Normal, 15.sp, 20.sp, 0.sp),
-    bodyMedium = TextStyle(fontFamily, FontWeight.Normal, 14.sp, 20.sp, 0.sp),
-    bodySmall = TextStyle(fontFamily, FontWeight.Normal, 13.sp, 19.sp, 0.sp),
-    labelLarge = TextStyle(fontFamily, FontWeight.Medium, 14.sp, 20.sp, 0.sp),
-    labelMedium = TextStyle(fontFamily, FontWeight.Medium, 12.sp, 16.sp, 0.sp),
-    labelSmall = TextStyle(fontFamily, FontWeight.Medium, 11.sp, 16.sp, 0.sp),
+    displayLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 44.sp, lineHeight = 50.sp, letterSpacing = (-1.5).sp),
+    displayMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-1.2).sp),
+    displaySmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1).sp),
+    headlineLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-1).sp),
+    headlineMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-1).sp),
+    headlineSmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.8).sp),
+    titleLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.5).sp),
+    titleMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
+    titleSmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodyLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodyMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodySmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
+    labelLarge = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    labelMedium = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
+    labelSmall = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
 )
 
 /** Corner radii already in use across cards, chips, fields and sheets. */
