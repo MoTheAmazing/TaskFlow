@@ -91,7 +91,7 @@ fun UpdateDialog(
         onPauseOrDispose { }
     }
 
-    fun startDownload(selected: UpdateInfo = target) {
+    fun startDownload(selected: UpdateInfo) {
         target = selected
         phase = UpdatePhase.Downloading
         progress = 0f
@@ -244,7 +244,7 @@ fun UpdateDialog(
                 is UpdatePhase.NeedsPermission -> Button(
                     onClick = { context.startActivity(AppUpdate.unknownSourcesIntent(context)) },
                 ) { Text("Open settings") }
-                is UpdatePhase.Error -> Button(onClick = { startDownload() }) {
+                is UpdatePhase.Error -> Button(onClick = { startDownload(target) }) {
                     Text("Try again")
                 }
                 is UpdatePhase.Idle -> Button(onClick = { startDownload(info) }) {
