@@ -99,6 +99,7 @@ import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
 import com.taskflow.app.core.update.AppUpdate
 import com.taskflow.app.core.update.UpdateCheckResult
+import com.taskflow.app.core.update.PreviewCheckResult
 import com.taskflow.app.core.update.UpdateInfo
 import com.taskflow.app.core.update.UpdatePreferences
 import java.text.SimpleDateFormat
@@ -982,8 +983,12 @@ private fun AboutSettingsPage() {
     val scope = rememberCoroutineScope()
     val updatePreferences = remember(context) { UpdatePreferences(context) }
     val lastCheckMs by updatePreferences.lastCheckMs.collectAsState(initial = 0L)
+    val previewBuildsEnabled by updatePreferences.previewBuildsEnabled
+        .collectAsState(initial = false)
     var checkingForUpdate by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Pair<UpdateInfo, Boolean>?>(null) }
+    var dialogPreview by remember { mutableStateOf<UpdateInfo?>(null) }
+    var dialogPreviewError by remember { mutableStateOf<String?>(null) }
     var updateError by remember { mutableStateOf<String?>(null) }
     val lastCheckedText = if (lastCheckMs > 0L) {
         "Last checked " + SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
@@ -1046,6 +1051,18 @@ private fun AboutSettingsPage() {
                     view.tickHaptic()
                     checkingForUpdate = true
                     scope.launch {
+                        // Dev option: fetch the latest preview alongside the
+                        // official check; either can fail without blocking
+                        // the other.
+                        dialogPreview = null
+                        dialogPreviewError = null
+                        if (previewBuildsEnabled) {
+                            when (val preview = AppUpdate.checkPreview(context)) {
+                                is PreviewCheckResult.Found -> dialogPreview = preview.info
+                                is PreviewCheckResult.Failed ->
+                                    dialogPreviewError = preview.message
+                            }
+                        }
                         when (val result = AppUpdate.check(context)) {
                             is UpdateCheckResult.Available ->
                                 updateDialog = result.info to false
@@ -1056,6 +1073,16 @@ private fun AboutSettingsPage() {
                         checkingForUpdate = false
                     }
                 }
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+        ToggleCard(
+            title = "Preview builds",
+            subtitle = "Dev option: also check for preview (pre-release) builds",
+            checked = previewBuildsEnabled,
+            onCheckedChange = { enabled ->
+                view.tickHaptic()
+                scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
             },
         )
         Spacer(Modifier.height(12.dp))
@@ -1084,6 +1111,8 @@ private fun AboutSettingsPage() {
             currentVersion = versionName,
             isReinstall = isReinstall,
             onDismiss = { updateDialog = null },
+            previewInfo = dialogPreview,
+            previewError = dialogPreviewError,
         )
     }
     updateError?.let { message ->
