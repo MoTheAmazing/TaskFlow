@@ -8,6 +8,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +45,19 @@ private val GreenLightColors = lightColorScheme(
     onSurfaceVariant = Color(0xFF6D746E),
     outline = Color(0xFFD8D9D2),
     error = Color(0xFFB83F36),
-)
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFDCDAD2),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F2EC),
+    surfaceContainer = Color(0xFFECEBE5),
+    surfaceContainerHigh = Color(0xFFE6E5DE),
+    surfaceContainerHighest = Color(0xFFE0DFD7),
+    outlineVariant = Color(0xFFC9CBC2),
+    secondaryContainer = Color(0xFFF3DCD0),
+    onSecondaryContainer = Color(0xFF5F3120),
+    tertiary = Color(0xFF5B7263),
+    tertiaryContainer = Color(0xFFDDE8E0),
+    onTertiaryContainer = Color(0xFF2E4236),)
 
 private val GreenDarkColors = darkColorScheme(
     primary = Color(0xFFA8C9B0),
@@ -60,7 +73,19 @@ private val GreenDarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFB7BFB8),
     outline = Color(0xFF465149),
     error = Color(0xFFFFB4AB),
-)
+    surfaceBright = Color(0xFF364139),
+    surfaceDim = Night,
+    surfaceContainerLowest = Color(0xFF111613),
+    surfaceContainerLow = Color(0xFF1E2621),
+    surfaceContainer = Color(0xFF252E28),
+    surfaceContainerHigh = Color(0xFF303832),
+    surfaceContainerHighest = Color(0xFF3A443D),
+    outlineVariant = Color(0xFF3E4941),
+    secondaryContainer = Color(0xFF5C3A2C),
+    onSecondaryContainer = Color(0xFFF5D8CB),
+    tertiary = Color(0xFFA9C4B5),
+    tertiaryContainer = Color(0xFF33473B),
+    onTertiaryContainer = Color(0xFFD7E8DC),)
 
 private val BlueLightColors = lightColorScheme(
     primary = Ocean,
@@ -76,7 +101,19 @@ private val BlueLightColors = lightColorScheme(
     onSurfaceVariant = Color(0xFF52616D),
     outline = Color(0xFFBECAD2),
     error = Color(0xFFB83F36),
-)
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFD6DEE5),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF2F6F9),
+    surfaceContainer = Color(0xFFE8EEF2),
+    surfaceContainerHigh = Color(0xFFE1E8EE),
+    surfaceContainerHighest = Color(0xFFD9E2E9),
+    outlineVariant = Color(0xFFC3CED6),
+    secondaryContainer = Color(0xFFF0DCCF),
+    onSecondaryContainer = Color(0xFF5C3524),
+    tertiary = Color(0xFF5F7A72),
+    tertiaryContainer = Color(0xFFDCEAE4),
+    onTertiaryContainer = Color(0xFF2C443B),)
 
 private val BlueDarkColors = darkColorScheme(
     primary = Color(0xFF88BAD8),
@@ -92,7 +129,19 @@ private val BlueDarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFC1CBD1),
     outline = Color(0xFF52616C),
     error = Color(0xFFFFB4AB),
-)
+    surfaceBright = Color(0xFF2E3E4A),
+    surfaceDim = BlueNight,
+    surfaceContainerLowest = Color(0xFF0B1117),
+    surfaceContainerLow = Color(0xFF151E26),
+    surfaceContainer = Color(0xFF1C2731),
+    surfaceContainerHigh = Color(0xFF26333D),
+    surfaceContainerHighest = Color(0xFF31404C),
+    outlineVariant = Color(0xFF3D4B56),
+    secondaryContainer = Color(0xFF59392A),
+    onSecondaryContainer = Color(0xFFF2D7C7),
+    tertiary = Color(0xFF9FBFB2),
+    tertiaryContainer = Color(0xFF2C4239),
+    onTertiaryContainer = Color(0xFFD9EADF),)
 
 private val AmoledColors = darkColorScheme(
     primary = Color(0xFF82BFFF),
@@ -108,7 +157,67 @@ private val AmoledColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFD0D5DB),
     outline = Color(0xFF626A74),
     error = Color(0xFFFFB4AB),
+    surfaceBright = Color(0xFF20262D),
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color.Black,
+    surfaceContainer = Color(0xFF101317),
+    surfaceContainerHigh = Color(0xFF1A1F25),
+    surfaceContainerHighest = Color(0xFF252A30),
+    outlineVariant = Color(0xFF343B44),
+    secondaryContainer = Color(0xFF1D3D5C),
+    onSecondaryContainer = Color(0xFFD7E9FF),
+    tertiary = Color(0xFF9ACBFF),
+    tertiaryContainer = Color(0xFF14324D),
+    onTertiaryContainer = Color(0xFFD7E9FF),)
+
+
+/**
+ * Pastel identity for projects: a project's name hashes deterministically to
+ * one of six container/content pairs, so the same project wears the same
+ * colour in Projects, Search and on task-card category chips, across
+ * launches and devices. Pastel is for projects only; priority and overdue
+ * keep their own signal colours.
+ */
+data class ProjectColors(val container: Color, val content: Color)
+
+private val ProjectPastelsLight = listOf(
+    ProjectColors(Color(0xFFDCEBF7), Color(0xFF2F5D7C)), // blue
+    ProjectColors(Color(0xFFDCEBDD), Color(0xFF35604A)), // green
+    ProjectColors(Color(0xFFF6E7C8), Color(0xFF7A5518)), // amber
+    ProjectColors(Color(0xFFF7DEDD), Color(0xFF8A3D42)), // rose
+    ProjectColors(Color(0xFFE6DEF5), Color(0xFF58407E)), // violet
+    ProjectColors(Color(0xFFD3ECEA), Color(0xFF27635F)), // teal
 )
+
+private val ProjectPastelsDark = listOf(
+    ProjectColors(Color(0xFF24465E), Color(0xFFB9D9EF)),
+    ProjectColors(Color(0xFF2C4A38), Color(0xFFBFE3C8)),
+    ProjectColors(Color(0xFF54431F), Color(0xFFF0D9A0)),
+    ProjectColors(Color(0xFF59343A), Color(0xFFF3C2C6)),
+    ProjectColors(Color(0xFF44365E), Color(0xFFD8C9F2)),
+    ProjectColors(Color(0xFF234B49), Color(0xFFAEE0DA)),
+)
+
+// AMOLED: same hues, containers pulled toward black so they sit on pitch black.
+private val ProjectPastelsAmoled = listOf(
+    ProjectColors(Color(0xFF1B3448), Color(0xFFA9CFEC)),
+    ProjectColors(Color(0xFF21382A), Color(0xFFAFD9BA)),
+    ProjectColors(Color(0xFF403218), Color(0xFFE8CC8F)),
+    ProjectColors(Color(0xFF45272C), Color(0xFFEDB3B8)),
+    ProjectColors(Color(0xFF342A4A), Color(0xFFCCBCEC)),
+    ProjectColors(Color(0xFF1B3836), Color(0xFF9FD3CC)),
+)
+
+fun projectColors(name: String, background: Color): ProjectColors {
+    val palette = when {
+        background == Color.Black -> ProjectPastelsAmoled
+        background.luminance() < 0.5f -> ProjectPastelsDark
+        else -> ProjectPastelsLight
+    }
+    val index = Math.floorMod(name.trim().lowercase().hashCode(), palette.size)
+    return palette[index]
+}
 
 /**
  * Type scale matched to the sizes and weights the UI already used, so adopting
