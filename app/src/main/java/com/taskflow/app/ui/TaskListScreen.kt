@@ -1,7 +1,5 @@
 package com.taskflow.app.ui
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,7 +87,8 @@ internal fun TaskListScreen(
                     { onDelete(task) },
                     compact = compactTasks,
                     modifier = Modifier.animateItem(
-                        fadeOutSpec = tween(240, easing = FastOutSlowInEasing),
+                        placementSpec = Motion.gentle(),
+                        fadeOutSpec = Motion.fade(240),
                     ),
                 )
             }
