@@ -126,6 +126,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.nlp.NaturalLanguageParser
+import com.taskflow.app.ui.theme.projectColors
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
