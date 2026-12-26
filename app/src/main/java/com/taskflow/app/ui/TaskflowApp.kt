@@ -551,25 +551,27 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
             }
             }
-            if (showComposer) {
-                TaskComposer(
-                    task = editingTask,
-                    initialCategory = composerProject,
-                    projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                    onDismiss = { showComposer = false },
-                    onDelete = {
-                        editingTask?.let(viewModel::delete)
-                        showComposer = false
-                    },
-                    onSave = { title, description, category, priority, dueAt, hasDueTime ->
-                        viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
-                        if (dueAt != null && taskRemindersEnabled) {
-                            (context as? MainActivity)?.requestReminderPermissionIfNeeded()
-                        }
-                        showComposer = false
-                    },
-                )
-            }
+            // Always composed: the composer animates its own sheet in/out
+            // from `visible`, so rapid open/close reverses one spring
+            // instead of unmount/remount restarting the enter animation.
+            TaskComposer(
+                visible = showComposer,
+                task = editingTask,
+                initialCategory = composerProject,
+                projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
+                onDismiss = { showComposer = false },
+                onDelete = {
+                    editingTask?.let(viewModel::delete)
+                    showComposer = false
+                },
+                onSave = { title, description, category, priority, dueAt, hasDueTime ->
+                    viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
+                    if (dueAt != null && taskRemindersEnabled) {
+                        (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                    }
+                    showComposer = false
+                },
+            )
             autoUpdate?.let { info ->
                 UpdateDialog(
                     info = info,
