@@ -1610,7 +1610,7 @@ internal fun TaskComposer(
         // rather than painting its own container over it, and its
         // built-in "Select date" title is dropped because the dialog
         // title already says it (the selected-date headline stays).
-        val closeDatePicker = {
+        val closeDatePicker: () -> Unit = {
             showDatePicker = false
             titleFocusRequester.requestFocus()
             keyboardController?.show()
