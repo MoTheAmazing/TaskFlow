@@ -410,7 +410,11 @@ internal fun TodayScreen(
                     // No placement spring: it lagged the momentum card's
                     // height spring and drew over 'Your focus'.
                     // Layout pushes this rigidly with the card.
-                    modifier = Modifier.animateItem(placementSpec = null),
+                    modifier = Modifier.animateItem(
+                        placementSpec = null,
+                        fadeInSpec = Motion.effects(),
+                        fadeOutSpec = Motion.effects(),
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -437,6 +441,7 @@ internal fun TodayScreen(
                     compact = true,
                     modifier = Modifier.animateItem(
                         placementSpec = null,
+                        fadeInSpec = Motion.effects(),
                         fadeOutSpec = Motion.fade(240),
                     ),
                 )
@@ -447,7 +452,11 @@ internal fun TodayScreen(
                     icon = Icons.Rounded.WbSunny,
                     title = "A clear day",
                     message = "Nothing planned for today yet.",
-                    modifier = Modifier.animateItem(placementSpec = null),
+                    modifier = Modifier.animateItem(
+                        placementSpec = null,
+                        fadeInSpec = Motion.effects(),
+                        fadeOutSpec = Motion.effects(),
+                    ),
                     ctaLabel = "Plan a task",
                     onCta = onAdd,
                 )
@@ -456,7 +465,11 @@ internal fun TodayScreen(
         if (upcoming.isNotEmpty()) {
             item(key = "on-horizon") {
                 Column(
-                    modifier = Modifier.animateItem(placementSpec = null),
+                    modifier = Modifier.animateItem(
+                        placementSpec = null,
+                        fadeInSpec = Motion.effects(),
+                        fadeOutSpec = Motion.effects(),
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

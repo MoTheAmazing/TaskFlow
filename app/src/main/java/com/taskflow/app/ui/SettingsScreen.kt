@@ -15,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1305,7 +1304,7 @@ private fun AnimatedSelectionBadge(selected: Boolean) {
             visible = selected,
             enter = scaleIn(
                 initialScale = 0.6f,
-                animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
+                animationSpec = Motion.popIn(),
             ) + fadeIn(Motion.fade(150)),
             exit = scaleOut(
                 targetScale = 0.6f,

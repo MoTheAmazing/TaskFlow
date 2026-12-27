@@ -152,6 +152,7 @@ internal fun SearchScreen(
                             onClick = { onOpenProject(project) },
                             modifier = Modifier.animateItem(
                                 placementSpec = Motion.gentle(),
+                                fadeInSpec = Motion.effects(),
                                 fadeOutSpec = Motion.fade(220),
                             ),
                             shape = MaterialTheme.shapes.large,
