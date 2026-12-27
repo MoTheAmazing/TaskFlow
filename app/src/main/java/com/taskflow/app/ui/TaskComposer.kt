@@ -196,6 +196,9 @@ internal class ComposerMorphState {
     val progress = Animatable(0f)
     var originRect by mutableStateOf<Rect?>(null)
     var originIsFab by mutableStateOf(true)
+    // Exact colour of a non-card origin (momentum next-up row);
+    // morph lerps from/to it so close lands seamlessly.
+    var originColor by mutableStateOf<Color?>(null)
     var fabRect by mutableStateOf<Rect?>(null)
     // Input lockout: true while a morph is animating or the IME
     // inset is still moving. FAB/scrim toggles are ignored while
@@ -349,6 +352,7 @@ internal fun TaskComposer(
     val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
     var morphOrigin by remember { mutableStateOf<Rect?>(null) }
     var morphFromFab by remember { mutableStateOf(true) }
+    var morphOriginColor by remember { mutableStateOf<Color?>(null) }
     val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     // REDO (overnight): ime-anchored layout + clip morph. The sheet
     // is laid out once at final size, anchored above the keyboard by
@@ -553,6 +557,7 @@ internal fun TaskComposer(
                 if (morphOrigin == null) {
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
+                    morphOriginColor = morphState?.originColor
                 }
                 // Pin the sheet bottom at the cached full IME
                 // height (if known) so a keyboard still descending
@@ -857,12 +862,25 @@ internal fun TaskComposer(
                         // Colour settles fast (0-18%): the sheet is
                         // surface-coloured almost immediately, so no
                         // blue flash/blob while geometry catches up.
+                        // Sheet matches task-card colour (surface).
+                        // Momentum origin lerps from/to its row
+                        // colour; card origin already is surface.
+                        // Non-FAB origins fade the surface out over
+                        // the last 15% so the row/card text beneath
+                        // crossfades in instead of popping at p=0.
+                        val sheetColor = lerp(
+                            when {
+                                morphFromFab -> colors.primary
+                                morphOriginColor != null -> morphOriginColor!!
+                                else -> colors.surface
+                            },
+                            colors.surface,
+                            morphFraction(p, 0f, 0.35f),
+                        )
                         drawPath(
                             morphPath(rect),
-                            lerp(
-                                if (morphFromFab) colors.primary else colors.surface,
-                                colors.surfaceContainerHigh,
-                                morphFraction(p, 0f, 0.18f),
+                            if (morphFromFab) sheetColor else sheetColor.copy(
+                                alpha = (p / 0.15f).coerceIn(0f, 1f),
                             ),
                         )
                         clipPath(morphPath(rect)) { this@drawWithContent.drawContent() }
@@ -883,7 +901,7 @@ internal fun TaskComposer(
                             )
                             .graphicsLayer {
                                 val f = morphFraction(
-                                    sheetProgress.value, 0.08f, 0.4f,
+                                    sheetProgress.value, 0.15f, 0.45f,
                                 )
                                 alpha = f
                                 translationY = (1f - f) * 8.dp.toPx()
@@ -1385,8 +1403,8 @@ internal fun TaskComposer(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        colors.surfaceContainerHigh,
-                                        colors.surfaceContainerHigh.copy(alpha = 0f),
+                                        colors.surface,
+                                        colors.surface.copy(alpha = 0f),
                                     ),
                                 ),
                             ),
