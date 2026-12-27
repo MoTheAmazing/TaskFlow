@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
@@ -127,7 +128,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var query by remember { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
-    var showComposer by remember { mutableStateOf(false) }
+    // The composer observes this state in its own restart scope. Reading it
+    // here would recompose Scaffold and relayout the FAB on every toggle.
+    val showComposer = remember { mutableStateOf(false) }
     var autoUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     // Automatic update check: at most once a day, and never for a version the
     // user already dismissed with "Later". Manual checks live in About.
@@ -162,7 +165,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     // underneath it would expire unseen, so opening the composer
     // dismisses any showing toast.
     LaunchedEffect(showComposer) {
-        if (showComposer) snackbarHostState.currentSnackbarData?.dismiss()
+        snapshotFlow { showComposer.value }.collect { visible ->
+            if (visible) snackbarHostState.currentSnackbarData?.dismiss()
+        }
     }
     val coroutineScope = rememberCoroutineScope()
     val completeTask: (Task) -> Unit = { task ->
@@ -189,14 +194,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         morphState.originIsFab = true
         editingTask = null
         composerProject = "Personal"
-        showComposer = true
+        showComposer.value = true
     }
     val addTaskToProject: (String) -> Unit = { project ->
         morphState.originRect = morphState.fabRect
         morphState.originIsFab = true
         editingTask = null
         composerProject = project
-        showComposer = true
+        showComposer.value = true
     }
     // Single FAB tap semantics: real FAB and composer exit-phase
     // re-open taps (intercepted above the FAB) both call this.
@@ -501,7 +506,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             },
                             allTasks = tasks,
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                             onAdd = addTask,
                         )
@@ -512,7 +517,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
                             },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                             compactTasks = true,
                         )
@@ -533,7 +538,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             tasks = tasks.filter { it.category == selectedProject }
                                 .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                             emptyTitle = "No tasks yet",
                             emptyMessage = "Tasks you add to this project will appear here.",
@@ -543,7 +548,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             subtitle = "Look at everything you’ve moved forward.",
                             tasks = tasks.filter { it.isCompleted },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                         )
                         Destination.SETTINGS -> SettingsScreen(
@@ -601,7 +606,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 projects = matchingProjects,
                                 allTasks = tasks,
                                 onComplete = completeTask,
-                                onEdit = { editingTask = it; showComposer = true },
+                                onEdit = { editingTask = it; showComposer.value = true },
                                 onDelete = viewModel::delete,
                                 onOpenProject = { category ->
                                     selectedProject = category
@@ -692,22 +697,22 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             // from `visible`, so rapid open/close reverses one spring
             // instead of unmount/remount restarting the enter animation.
             TaskComposer(
-                visible = showComposer,
+                visibleState = showComposer,
                 task = editingTask,
                 initialCategory = composerProject,
                 projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                onDismiss = { showComposer = false },
+                onDismiss = { showComposer.value = false },
                 onReopen = fabClick,
                 onDelete = {
                     editingTask?.let(viewModel::delete)
-                    showComposer = false
+                    showComposer.value = false
                 },
                 onSave = { title, description, category, priority, dueAt, hasDueTime ->
                     viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
                     if (dueAt != null && taskRemindersEnabled) {
                         (context as? MainActivity)?.requestReminderPermissionIfNeeded()
                     }
-                    showComposer = false
+                    showComposer.value = false
                 },
             )
             autoUpdate?.let { info ->
