@@ -146,7 +146,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupProperties
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.nlp.NaturalLanguageParser
@@ -650,8 +649,11 @@ internal fun TaskComposer(
 
     val blurOn = isBlurEnabled(context)
     val baseScrim = if (blurOn) 0.20f else 0.32f
+    // With dropdown backdrop blur on, the window blur + its light scrim
+    // separate the menu, so the sheet scrim stays put; without blur
+    // (battery saver / pre-API-31) the extra darkening is the fallback.
     val menuScrim by animateFloatAsState(
-        targetValue = if (anyMenuOpen) baseScrim + 0.10f else baseScrim,
+        targetValue = if (anyMenuOpen && !blurOn) baseScrim + 0.10f else baseScrim,
         animationSpec = Motion.fade(200),
         label = "composerMenuScrim",
     )
@@ -1784,7 +1786,7 @@ private fun SegmentedMenu(
         containerColor = Color.Transparent,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        properties = PopupProperties(focusable = false),
+        properties = blurredPopupProperties(),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
