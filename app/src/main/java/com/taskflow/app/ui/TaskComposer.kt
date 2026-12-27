@@ -526,15 +526,27 @@ internal fun TaskComposer(
             // Lock FAB/scrim toggles until this transition is fully
             // done: morph settled AND keyboard inset settled
             // (ime == imeAnimationTarget; while the keyboard is
-            // still rising/descending they differ). 700ms cap so
-            // input can never stick locked. The initiating tap
+            // still rising/descending they differ). 2s cap is a
+            // stuck failsafe only — the old 700ms cap could expire
+            // mid-animation on a slow keyboard, letting a spam tap
+            // reverse a half-finished transition (rare bugged edit
+            // morph). Minimum 500ms hold too: ime == target is
+            // briefly true before the keyboard even starts moving
+            // (hide is scheduled ~160ms into close), so settling
+            // alone can unlock too early. The initiating tap
             // already happened, so a normal single open/close is
             // unaffected; drag dismiss, save, delete and back are
             // not gated by this lock.
             lockJob?.cancel()
+            // Cold start emits vis=false already settled: no lock.
+            val alreadySettledClosed = !vis &&
+                sheetProgress.value <= 0.001f &&
+                imeInsets.getBottom(density) == 0
+            if (!alreadySettledClosed) {
             morphState?.inputLocked = true
+            val lockStartMs = System.currentTimeMillis()
             lockJob = launch {
-                withTimeoutOrNull(700L) {
+                withTimeoutOrNull(2000L) {
                     snapshotFlow {
                         val p = sheetProgress.value
                         val morphSettled =
@@ -544,7 +556,11 @@ internal fun TaskComposer(
                             imeTargetInsets.getBottom(density)
                     }.first { it }
                 }
+                // Minimum hold (see above).
+                val elapsed = System.currentTimeMillis() - lockStartMs
+                if (elapsed < 500L) delay(500L - elapsed)
                 morphState?.inputLocked = false
+            }
             }
             if (vis) {
                 // Capture origin only near closed; mid-flight
