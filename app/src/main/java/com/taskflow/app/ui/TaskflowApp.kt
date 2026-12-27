@@ -221,18 +221,22 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
     val morphState = remember { ComposerMorphState() }
     val addTask = {
+        if (!morphState.inputLocked) {
         morphState.originRect = morphState.fabRect
         morphState.originIsFab = true
         editingTask = null
         composerProject = "Personal"
         showComposer.value = true
+        }
     }
     val addTaskToProject: (String) -> Unit = { project ->
+        if (!morphState.inputLocked) {
         morphState.originRect = morphState.fabRect
         morphState.originIsFab = true
         editingTask = null
         composerProject = project
         showComposer.value = true
+        }
     }
     // Single FAB tap semantics: real FAB and composer exit-phase
     // re-open taps (intercepted above the FAB) both call this.
@@ -605,7 +609,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             },
                             allTasks = tasks,
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             onAdd = addTask,
                         )
@@ -616,7 +620,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
                             },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             compactTasks = true,
                         )
@@ -637,7 +641,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             tasks = tasks.filter { it.category == selectedProject }
                                 .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             emptyTitle = "No tasks yet",
                             emptyMessage = "Tasks you add to this project will appear here.",
@@ -647,7 +651,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             subtitle = "Look at everything you’ve moved forward.",
                             tasks = tasks.filter { it.isCompleted },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                         )
                         Destination.SETTINGS -> SettingsScreen(
@@ -707,7 +711,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 projects = matchingProjects,
                                 allTasks = tasks,
                                 onComplete = completeTask,
-                                onEdit = { editingTask = it; showComposer.value = true },
+                                onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                                 onDelete = deleteTask,
                                 onOpenProject = { category ->
                                     selectedProject = category
