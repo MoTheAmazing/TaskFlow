@@ -338,6 +338,9 @@ internal fun TodayScreen(
                                     // tap (that ghosted horribly).
                                     morphState?.originRect = nextUpRect
                                     morphState?.originIsFab = false
+                                    // Next-up row is extraSmall (12dp, concentric
+                                    // in the momentum card); morph from that corner.
+                                    morphState?.originCornerRadius = 12.dp
                                     morphState?.originColor = lerp(
                                         colors.primaryContainer,
                                         colors.onPrimaryContainer,
@@ -345,7 +348,10 @@ internal fun TodayScreen(
                                     )
                                     onEdit(nextDueTask)
                                 },
-                                shape = MaterialTheme.shapes.large,
+                                // Concentric in the extraLarge (32dp) momentum
+                                // card across its 20dp padding: 32 - 20 = 12
+                                // = extraSmall (was large/24).
+                                shape = MaterialTheme.shapes.extraSmall,
                                 color = colors.onPrimaryContainer.copy(alpha = 0.08f),
                                 contentColor = colors.onPrimaryContainer,
                                 modifier = Modifier.fillMaxWidth()
