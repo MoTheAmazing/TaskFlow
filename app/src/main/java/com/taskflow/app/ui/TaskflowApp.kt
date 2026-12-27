@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import com.taskflow.app.MainActivity
+import com.taskflow.app.ShortcutAction
 import com.taskflow.app.TaskViewModel
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.preferences.ColorTheme
@@ -106,6 +107,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val briefAfternoonMinutes by viewModel.briefAfternoonMinutes.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val useSystemFont by viewModel.useSystemFont.collectAsState()
+    val blurEnabledPref by viewModel.blurEnabled.collectAsState()
     HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
@@ -128,6 +130,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var query by remember { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
+    // Shortcut/deep-link prefill for the composer: set only by a
+    // NEW_TASK request carrying a title/category, keyed by request id
+    // so the composer applies it exactly once. Opening is all it
+    // does — saving still needs the user's Add task tap.
+    var composerPrefillTitle by remember { mutableStateOf<String?>(null) }
+    var composerPrefillCategory by remember { mutableStateOf<String?>(null) }
+    var composerPrefillRequestId by remember { mutableStateOf(0L) }
+    val shortcutRequest by viewModel.shortcutRequest.collectAsState()
     // The composer observes this state in its own restart scope. Reading it
     // here would recompose Scaffold and relayout the FAB on every toggle.
     val showComposer = remember { mutableStateOf(false) }
@@ -264,6 +274,48 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         query = ""
         destination = searchOrigin
     }
+    // Launcher shortcuts / deep links (MainActivity parses the
+    // intent, singleTop delivers repeats via onNewIntent). Each
+    // request id is handled once, then consumed.
+    LaunchedEffect(shortcutRequest?.id) {
+        val request = shortcutRequest ?: return@LaunchedEffect
+        when (request.action) {
+            ShortcutAction.TODAY -> {
+                showComposer.value = false
+                query = ""
+                selectedProject = null
+                destination = Destination.TODAY
+            }
+            ShortcutAction.SEARCH -> {
+                showComposer.value = false
+                if (destination != Destination.SEARCH) {
+                    searchOrigin = destination
+                }
+                query = request.title.orEmpty()
+                destination = Destination.SEARCH
+            }
+            ShortcutAction.NEW_TASK -> {
+                // Land somewhere the FAB/composer belong before
+                // opening, so the morph origin is the real FAB.
+                if (destination == Destination.SETTINGS ||
+                    destination == Destination.SEARCH
+                ) {
+                    destination = Destination.TODAY
+                }
+                morphState.originRect = morphState.fabRect
+                morphState.originIsFab = true
+                editingTask = null
+                composerProject = request.category
+                    ?.takeIf { it in savedProjects } ?: "Personal"
+                composerPrefillTitle = request.title
+                composerPrefillCategory = request.category
+                    ?.takeIf { it in savedProjects }
+                composerPrefillRequestId = request.id
+                showComposer.value = true
+            }
+        }
+        viewModel.consumeShortcutRequest(request.id)
+    }
     BackHandler(
         enabled = destination == Destination.SEARCH ||
             destination == Destination.SETTINGS ||
@@ -277,7 +329,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
-      CompositionLocalProvider(LocalComposerMorph provides morphState) {
+      CompositionLocalProvider(
+        LocalComposerMorph provides morphState,
+        LocalBlurEnabled provides blurEnabledPref,
+      ) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
             (context as? MainActivity)?.window?.let { window ->
@@ -292,7 +347,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
             }
         }
-        val blurEnabled = isBlurEnabled(context)
+        val blurEnabled = rememberBlurEnabled()
         // Composer backdrop blur is applied in the layer phase
         // below (graphicsLayer renderEffect reading progress
         // there). Reading the radius in composition recomposed
@@ -604,6 +659,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
                             useSystemFont = useSystemFont,
                             onUseSystemFontChange = viewModel::setUseSystemFont,
+                            blurEnabled = blurEnabledPref,
+                            onBlurEnabledChange = viewModel::setBlurEnabled,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                         )
@@ -726,6 +783,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 visibleState = showComposer,
                 task = editingTask,
                 initialCategory = composerProject,
+                prefillTitle = composerPrefillTitle,
+                prefillCategory = composerPrefillCategory,
+                prefillRequestId = composerPrefillRequestId,
                 projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
                 onDismiss = { showComposer.value = false },
                 onReopen = fabClick,

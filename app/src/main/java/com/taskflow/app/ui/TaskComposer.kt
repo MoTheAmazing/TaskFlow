@@ -1,6 +1,5 @@
 package com.taskflow.app.ui
 
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -60,7 +59,6 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -146,7 +144,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupProperties
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.nlp.NaturalLanguageParser
@@ -222,6 +219,12 @@ internal fun TaskComposer(
     visibleState: State<Boolean>,
     task: Task?,
     initialCategory: String,
+    // Shortcut/deep-link prefill, applied once per prefillRequestId
+    // in new-task mode only. Prefilling never saves: the user still
+    // reviews and taps Add task (or dismisses, keeping the draft).
+    prefillTitle: String? = null,
+    prefillCategory: String? = null,
+    prefillRequestId: Long = 0L,
     projectOptions: List<String>,
     onDismiss: () -> Unit,
     // FAB tap semantics, for re-open taps intercepted by the
@@ -272,6 +275,19 @@ internal fun TaskComposer(
     }
     var noteExpanded by rememberSaveable(task?.id) {
         mutableStateOf(description.isNotBlank())
+    }
+    // A plain New task shortcut carries no title, so a retained
+    // draft survives it; only an explicit prefill replaces the text.
+    LaunchedEffect(prefillRequestId) {
+        if (prefillRequestId == 0L || !isNew) return@LaunchedEffect
+        prefillTitle?.takeIf { it.isNotBlank() }?.let { title ->
+            text = title
+            ComposerDraft.text = title
+        }
+        prefillCategory?.takeIf { it.isNotBlank() }?.let { project ->
+            category = project
+            ComposerDraft.category = project
+        }
     }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -332,13 +348,7 @@ internal fun TaskComposer(
     val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
     var morphOrigin by remember { mutableStateOf<Rect?>(null) }
     var morphFromFab by remember { mutableStateOf(true) }
-    val reducedMotion = remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     // REDO (overnight): ime-anchored layout + clip morph. The sheet
     // is laid out once at final size, anchored above the keyboard by
     // imePadding(), so its bottom edge IS the current IME top every
@@ -648,10 +658,13 @@ internal fun TaskComposer(
     }
     BackHandler(enabled = visible) { dismissSheet() }
 
-    val blurOn = isBlurEnabled(context)
+    val blurOn = rememberBlurEnabled()
     val baseScrim = if (blurOn) 0.20f else 0.32f
+    // With dropdown backdrop blur on, the window blur + its light scrim
+    // separate the menu, so the sheet scrim stays put; without blur
+    // (battery saver / pre-API-31) the extra darkening is the fallback.
     val menuScrim by animateFloatAsState(
-        targetValue = if (anyMenuOpen) baseScrim + 0.10f else baseScrim,
+        targetValue = if (anyMenuOpen && !blurOn) baseScrim + 0.10f else baseScrim,
         animationSpec = Motion.fade(200),
         label = "composerMenuScrim",
     )
@@ -1602,35 +1615,32 @@ internal fun TaskComposer(
             initialMinute = existing.minute,
             is24Hour = DateFormat.is24HourFormat(context),
         )
-        AlertDialog(
+        TaskflowDialog(
             onDismissRequest = {
                 showTimePicker = false
                 titleFocusRequester.requestFocus()
                 keyboardController?.show()
             },
-            title = { Text("Set time") },
-            text = { TimePicker(state = timePickerState) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        view.tickHaptic()
-                        pickTime(LocalTime.of(timePickerState.hour, timePickerState.minute))
-                        showTimePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Set time") }
+            title = "Set time",
+            confirmLabel = "Set time",
+            onConfirm = {
+                view.tickHaptic()
+                pickTime(LocalTime.of(timePickerState.hour, timePickerState.minute))
+                showTimePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showTimePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Cancel") }
+            dismissLabel = "Cancel",
+            onDismiss = {
+                showTimePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
             },
-        )
+        ) {
+            DialogCenteredContent {
+                TimePicker(state = timePickerState)
+            }
+        }
     }
 }
 
@@ -1784,7 +1794,7 @@ private fun SegmentedMenu(
         containerColor = Color.Transparent,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        properties = PopupProperties(focusable = false),
+        properties = blurredPopupProperties(),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
