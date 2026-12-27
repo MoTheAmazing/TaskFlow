@@ -77,6 +77,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -211,7 +212,7 @@ private fun morphFraction(p: Float, start: Float, end: Float): Float {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun TaskComposer(
-    visible: Boolean,
+    visibleState: State<Boolean>,
     task: Task?,
     initialCategory: String,
     projectOptions: List<String>,
@@ -222,6 +223,7 @@ internal fun TaskComposer(
     onDelete: () -> Unit,
     onSave: (String, String, String, Priority, Long?, Boolean) -> Unit,
 ) {
+    val visible by visibleState
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val view = LocalView.current
