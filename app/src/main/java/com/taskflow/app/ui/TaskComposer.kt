@@ -221,6 +221,12 @@ internal fun TaskComposer(
     visibleState: State<Boolean>,
     task: Task?,
     initialCategory: String,
+    // Shortcut/deep-link prefill, applied once per prefillRequestId
+    // in new-task mode only. Prefilling never saves: the user still
+    // reviews and taps Add task (or dismisses, keeping the draft).
+    prefillTitle: String? = null,
+    prefillCategory: String? = null,
+    prefillRequestId: Long = 0L,
     projectOptions: List<String>,
     onDismiss: () -> Unit,
     // FAB tap semantics, for re-open taps intercepted by the
@@ -271,6 +277,19 @@ internal fun TaskComposer(
     }
     var noteExpanded by rememberSaveable(task?.id) {
         mutableStateOf(description.isNotBlank())
+    }
+    // A plain New task shortcut carries no title, so a retained
+    // draft survives it; only an explicit prefill replaces the text.
+    LaunchedEffect(prefillRequestId) {
+        if (prefillRequestId == 0L || !isNew) return@LaunchedEffect
+        prefillTitle?.takeIf { it.isNotBlank() }?.let { title ->
+            text = title
+            ComposerDraft.text = title
+        }
+        prefillCategory?.takeIf { it.isNotBlank() }?.let { project ->
+            category = project
+            ComposerDraft.category = project
+        }
     }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
