@@ -2,6 +2,58 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 2.0 — 2026-12-27
+
+The UI overhaul: everything since 1.12, in one release. New default colour, blur and spring motion throughout, a composer that morphs out of the + button, and a long list of polish and fixes underneath.
+
+### A new look, blue by default
+
+- **Tide blue is the new default theme** for new installs. If you explicitly picked Forest (green) or AMOLED, your choice is kept exactly as it was; Forest is still one tap away in Settings > Appearance.
+- **Brand aligned to Tide:** launcher and shortcut icons, splash screen and first frame now share the Ocean blue (`#335C78`) family in light and dark, so there's no colour flash on startup. The app's name reads **TaskFlow** everywhere — launcher, top bar, About and widget.
+- **Design tokens:** every theme (Tide, Forest, AMOLED; light and dark) now has a complete tonal colour ladder, so cards, segments and containers sit on solid, deliberate colours instead of translucent tints over grey.
+- **Pastel project identity:** each project gets a stable pastel colour hashed from its name, shown on its icon in Projects and Search and on task-card category chips — the same project wears the same colour everywhere, across launches.
+- **Google Sans Flex** (rounded) is the app font, with a System font option in Appearance; rounded icons, unified empty states and direction-aware screen transitions complete the identity pass.
+- **Segmented Settings:** settings pages are rebuilt as segmented groups with a retuned shape scale (12/16/20/24/32dp corners), matching the rest of the app.
+- Search field is now a filled, borderless pill with a primary-coloured focus ring.
+
+### Blur and motion
+
+- **Native progressive blur:** content melts under the floating bottom nav and the composer scrim, softens under the top bar and status strip, and blurs behind dialogs, composer dropdowns and the search strip. An Appearance toggle and your system's reduced-motion setting gate all of it, with a plain scrim fallback on older Android versions.
+- **The + button morphs into the composer** — tap it and the sheet grows out of the button, flush with the keyboard; closing reverses it, keyboard leaving with the sheet.
+- **Sliding nav pill:** one spring-sliding pill behind the selected tab (both nav styles), with a gentle icon pop. The grey pressed ripple is gone; presses are motion-only, a soft dip.
+- **Motion tokens:** animations across the app share one spring vocabulary, so everything moves with the same feel.
+- **Dialogs all match:** every dialog — date and time pickers included — uses the same segmented style with blur behind it. The date picker was the last stock dialog; it now sits on the same segment as the rest.
+
+### Composer and tasks
+
+- **Composer, rebuilt around an icon toolbar** beside Add task, replacing the old pill row: segmented menus, quick-pick dates, and your draft is kept if you dismiss and reopen. The schedule/project/priority controls no longer jump around when toggled.
+- **Momentum card expands in place** on Today, breaking down what's left, and recolours to match your theme.
+- **"On the horizon"** can show all upcoming tasks, not just the first few, with Show all / Show less.
+- **Delete is undoable:** deleting a task shows an undo toast (themed to match, sitting just above the + button), same as completing one.
+- **Bigger touch targets:** task checkbox, edit button, project add/delete and reminder lead pills are all proper 48dp targets.
+- **Launcher shortcuts:** long-press the app icon for New task, Search and Today.
+- **Widget picker preview:** the Today home-screen widget now shows a real preview (Tide blue, light and dark) in the widget picker instead of a blank tile.
+
+### Notifications, fixed and branded
+
+- **Reminders actually arrive:** date-only tasks no longer have their morning reminders silently cancelled when the app updates, reminders use exact alarms when permitted (with a warning when they can't), notification channels are created eagerly and health-checked, and everything re-arms on launch and time changes.
+- **Permission warning:** if notifications are switched off for TaskFlow, Settings > Notifications now says so at the top, with a button to fix it.
+- **Brand icon and colour:** reminders and daily briefs carry the TaskFlow check in Ocean blue instead of the generic grey bell.
+- **Daily briefs are capped:** the expanded brief lists at most five task titles (one line each) plus a "+N more" line, instead of a wall of text.
+- **Brief time picker respects your 24-hour setting**, dial and label alike.
+
+### Updates and About
+
+- **In-app updates:** Settings > About can check for updates, with a once-daily automatic check. Official releases only by default; What's New notes, download progress and SHA-256 verification before install. A default-off Preview builds toggle for testers also offers the newest preview build.
+- The update screen is calmer: notes sit behind a What's new button, and reinstall/test options only appear with Developer options on.
+- **About page scrolls**, and settings subtitles wrap instead of truncating at large font sizes.
+- **Accessibility:** bottom-nav items announce as tabs with selected state (labels read once, not twice), reminder lead pills announce as radio options, and the composer's "Add a note" row is a full-height target.
+- **Licence:** TaskFlow is now GPL-3.0 (copies received under the earlier MIT licence stay MIT for their recipients).
+
+### Under the hood
+
+- Toolchain jump: Compose BOM 2026.11.01 / Material 3 1.5, Kotlin 2.2.10, AGP 9.3.1, compileSdk 37.1, Room 2.8.5. Your tasks carry over as before; builds remain signed with the same key and install over 1.12.
+
 ## 1.12 — 2026-12-26
 
 - **Search, reworked.** The always-visible search bar is gone; tap the search icon in the top bar (now left of the theme and settings icons) to open a dedicated blank search page with the keyboard ready.
