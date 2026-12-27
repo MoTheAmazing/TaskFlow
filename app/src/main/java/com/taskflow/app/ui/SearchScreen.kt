@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,9 +28,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.taskflow.app.core.data.Task
@@ -48,6 +58,24 @@ internal fun SearchScreen(
     onOpenProject: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val blurEnabled = rememberBlurEnabled()
+    val resultsState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val density = LocalDensity.current
+    var resultsHeightPx by remember { mutableIntStateOf(0) }
+    // Scroll gate: 0 exactly at rest (first heading sharp — never blurred
+    // at rest, the PR #28 lesson), ramping to 1 over the first strip-height
+    // of scroll. Quantised so scrolling recomposes only on gate steps.
+    val scrollGate by remember {
+        derivedStateOf {
+            val stripPx = with(density) { SEARCH_TOP_STRIP.toPx() }
+            val raw = if (resultsState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (resultsState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)
+            }
+            (raw * 20f).toInt() / 20f
+        }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         SearchBar(
             value = query,
@@ -57,6 +85,15 @@ internal fun SearchScreen(
                 .padding(top = topContentPadding(marginBelowBar = 0.dp), bottom = 8.dp),
             autoFocus = true,
         )
+        // Blur-off fallback (toggle / battery saver / pre-API-31 /
+        // reduced motion): no blur, so a hairline
+        // separates scrolled results from the field. Hidden at rest.
+        if (!blurEnabled && scrollGate > 0f) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 22.dp),
+                color = colors.outlineVariant,
+            )
+        }
         when {
             query.isBlank() -> Column(
                 modifier = Modifier
@@ -83,11 +120,21 @@ internal fun SearchScreen(
                     message = "Nothing matches \u201c$query\u201d yet.",
                 )
             }
-            else -> LazyColumn(
-                state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+            else -> Box(modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                state = resultsState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                    .fillMaxSize()
+                    .onSizeChanged { resultsHeightPx = it.height }
+                    .searchTopStripBlur(
+                        enabled = blurEnabled,
+                        gate = scrollGate,
+                        stripFraction = if (resultsHeightPx > 0) {
+                            with(density) { SEARCH_TOP_STRIP.toPx() } / resultsHeightPx
+                        } else {
+                            0.04f
+                        },
+                    ),
                 contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = FEED_BOTTOM_CLEARANCE),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -173,6 +220,28 @@ internal fun SearchScreen(
                         onDelete = { onDelete(task) },
                     )
                 }
+            }
+            // Melt overlay: background gradient over the strip so
+            // scrolled results fade into the field area instead of
+            // slicing at the list's top edge (hard black cutoff).
+            // Alpha follows the scroll gate; at rest it is invisible
+            // and gate is 0 so resting content is fully sharp.
+            if (scrollGate > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SEARCH_TOP_STRIP)
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to colors.background.copy(alpha = 0.92f * scrollGate),
+                                    0.55f to colors.background.copy(alpha = 0.45f * scrollGate),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+            }
             }
         }
     }

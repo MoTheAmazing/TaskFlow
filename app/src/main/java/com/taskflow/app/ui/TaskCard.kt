@@ -85,6 +85,7 @@ internal fun TaskCard(
     fun openEdit() {
         morphState?.originRect = cardRect
         morphState?.originIsFab = false
+        morphState?.originColor = null
         onClick()
     }
     var expanded by remember(task.id) { mutableStateOf(false) }
