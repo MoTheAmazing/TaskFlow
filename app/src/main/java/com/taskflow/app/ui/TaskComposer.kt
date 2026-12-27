@@ -1,6 +1,5 @@
 package com.taskflow.app.ui
 
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -349,13 +348,7 @@ internal fun TaskComposer(
     val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
     var morphOrigin by remember { mutableStateOf<Rect?>(null) }
     var morphFromFab by remember { mutableStateOf(true) }
-    val reducedMotion = remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     // REDO (overnight): ime-anchored layout + clip morph. The sheet
     // is laid out once at final size, anchored above the keyboard by
     // imePadding(), so its bottom edge IS the current IME top every
@@ -665,7 +658,7 @@ internal fun TaskComposer(
     }
     BackHandler(enabled = visible) { dismissSheet() }
 
-    val blurOn = isBlurEnabled(context)
+    val blurOn = rememberBlurEnabled()
     val baseScrim = if (blurOn) 0.20f else 0.32f
     // With dropdown backdrop blur on, the window blur + its light scrim
     // separate the menu, so the sheet scrim stays put; without blur

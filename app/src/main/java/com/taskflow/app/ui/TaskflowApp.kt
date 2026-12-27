@@ -107,6 +107,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val briefAfternoonMinutes by viewModel.briefAfternoonMinutes.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val useSystemFont by viewModel.useSystemFont.collectAsState()
+    val blurEnabledPref by viewModel.blurEnabled.collectAsState()
     HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
@@ -328,7 +329,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
-      CompositionLocalProvider(LocalComposerMorph provides morphState) {
+      CompositionLocalProvider(
+        LocalComposerMorph provides morphState,
+        LocalBlurEnabled provides blurEnabledPref,
+      ) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
             (context as? MainActivity)?.window?.let { window ->
@@ -343,7 +347,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
             }
         }
-        val blurEnabled = isBlurEnabled(context)
+        val blurEnabled = rememberBlurEnabled()
         // Composer backdrop blur is applied in the layer phase
         // below (graphicsLayer renderEffect reading progress
         // there). Reading the radius in composition recomposed
@@ -655,6 +659,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
                             useSystemFont = useSystemFont,
                             onUseSystemFontChange = viewModel::setUseSystemFont,
+                            blurEnabled = blurEnabledPref,
+                            onBlurEnabledChange = viewModel::setBlurEnabled,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                         )

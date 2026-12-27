@@ -164,6 +164,8 @@ fun SettingsScreen(
     onHapticsEnabledChange: (Boolean) -> Unit,
     useSystemFont: Boolean = false,
     onUseSystemFontChange: (Boolean) -> Unit = {},
+    blurEnabled: Boolean = true,
+    onBlurEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
 ) {
@@ -206,6 +208,8 @@ fun SettingsScreen(
                 onHapticsEnabledChange = onHapticsEnabledChange,
                 useSystemFont = useSystemFont,
                 onUseSystemFontChange = onUseSystemFontChange,
+                blurEnabled = blurEnabled,
+                onBlurEnabledChange = onBlurEnabledChange,
             )
             SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
                 taskRemindersEnabled = taskRemindersEnabled,
@@ -341,8 +345,11 @@ private fun AppearanceSettingsPage(
     onHapticsEnabledChange: (Boolean) -> Unit,
     useSystemFont: Boolean,
     onUseSystemFontChange: (Boolean) -> Unit,
+    blurEnabled: Boolean,
+    onBlurEnabledChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     LazyColumn(
         state = rememberSaveable("settings-list-2", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
@@ -445,6 +452,15 @@ private fun AppearanceSettingsPage(
                 subtitle = "Use your phone's original system font instead of Google Sans",
                 checked = useSystemFont,
                 onCheckedChange = onUseSystemFontChange, position = SegmentPosition.FIRST,
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Blur effects",
+                subtitle = blurUnavailableReason(context)
+                    ?: "Soft blur behind the toolbar, composer and top bar",
+                checked = blurEnabled,
+                onCheckedChange = onBlurEnabledChange, position = SegmentPosition.MIDDLE,
             )
         }
         item {
