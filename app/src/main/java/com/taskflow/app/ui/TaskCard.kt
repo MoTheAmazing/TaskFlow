@@ -291,7 +291,10 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
         if (shownChecked) {
             scale.snapTo(0.85f)
             scale.animateTo(1.12f, Motion.pop())
-            scale.animateTo(1f, Motion.standard())
+            // Critically damped settle: standard() is underdamped and
+            // undershot below 1.0, reading as a jump as the circle
+            // finished shrinking.
+            scale.animateTo(1f, Motion.gentle())
         } else {
             scale.animateTo(1f, Motion.standard())
         }
@@ -329,7 +332,11 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                             pendingCheck = true
                             pendingJob = scope.launch {
                                 delay(550)
-                                pendingCheck = false
+                                // Don't clear pendingCheck here: shownChecked
+                                // would flip false until the DB write lands,
+                                // snapping corner/scale back and replaying
+                                // the pop. LaunchedEffect(checked) clears it
+                                // once the real state arrives.
                                 onClick()
                             }
                         }
