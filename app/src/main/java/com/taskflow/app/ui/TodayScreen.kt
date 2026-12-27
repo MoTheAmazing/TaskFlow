@@ -83,16 +83,9 @@ internal fun TodayScreen(
     onAdd: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val today = tasks.filter { task ->
-        task.dueAt == null || task.dueAt.let { due -> isToday(due) || due < System.currentTimeMillis() }
-    }
-    val completedToday = allTasks.count { task ->
-        task.isCompleted && (
-            task.dueAt == null ||
-                task.dueAt.let { due -> isToday(due) || due < System.currentTimeMillis() }
-            )
-    }
-    val totalToday = today.size + completedToday
+    val momentum = momentumCounts(allTasks, System.currentTimeMillis())
+    val completedToday = momentum.completedToday
+    val totalToday = momentum.totalToday
     val progress = if (totalToday == 0) 0f else completedToday.toFloat() / totalToday
     val animatedProgress by animateFloatAsState(progress, animationSpec = Motion.gentle(), label = "progress")
     val upcomingTasks = allTasks.filter {
@@ -119,12 +112,8 @@ internal fun TodayScreen(
     }
     // Momentum breakdown (expanded card). Derived from existing fields
     // only — no schema change, no streaks/history.
-    val overdueCount = allTasks.count { task ->
-        !task.isCompleted && task.dueAt?.let { isOverdue(it, task.hasDueTime, task.isCompleted) } == true
-    }
-    val dueTodayCount = allTasks.count { task ->
-        !task.isCompleted && task.dueAt?.let { isToday(it) } == true
-    }
+    val overdueCount = momentum.overdue
+    val dueTodayCount = momentum.dueToday
     val nextDueTask = allTasks
         .filter { !it.isCompleted && it.dueAt != null }
         .minByOrNull { it.dueAt!! }

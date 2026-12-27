@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Calendar
 
 class DailyBriefScheduler(context: Context) {
     private val appContext = context.applicationContext
@@ -44,14 +43,7 @@ class DailyBriefScheduler(context: Context) {
     }
 
     fun scheduleNext(slot: Int, minutesAfterMidnight: Int) {
-        val triggerAt = Calendar.getInstance().run {
-            set(Calendar.HOUR_OF_DAY, minutesAfterMidnight / 60)
-            set(Calendar.MINUTE, minutesAfterMidnight % 60)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
-            timeInMillis
-        }
+        val triggerAt = nextBriefTrigger(minutesAfterMidnight, System.currentTimeMillis())
         val pendingIntent = PendingIntent.getBroadcast(
             appContext,
             REQUEST_CODE_BASE + slot,
