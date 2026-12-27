@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -198,6 +199,12 @@ internal class ComposerMorphState {
     var originRect by mutableStateOf<Rect?>(null)
     var originIsFab by mutableStateOf(true)
     var fabRect by mutableStateOf<Rect?>(null)
+    // Input lockout: true while a morph is animating or the IME
+    // inset is still moving. FAB/scrim toggles are ignored while
+    // locked (Muhammad's suggestion: FAB should not accept taps
+    // until the animation is done) — spam taps simply do nothing
+    // instead of reversing a half-finished keyboard/morph.
+    var inputLocked by mutableStateOf(false)
 }
 internal val LocalComposerMorph = compositionLocalOf<ComposerMorphState?> { null }
 
@@ -480,6 +487,7 @@ internal fun TaskComposer(
     var cachedImeHeightPx by remember { mutableStateOf(0) }
     var frozenImeAnchorPx by remember { mutableStateOf<Int?>(null) }
     var anchorJob by remember { mutableStateOf<Job?>(null) }
+    var lockJob by remember { mutableStateOf<Job?>(null) }
     // Cache the full IME height while settled open (also tracks
     // keyboard resizes, e.g. emoji panel, while open).
     LaunchedEffect(Unit) {
@@ -499,6 +507,30 @@ internal fun TaskComposer(
     val onReopenState = rememberUpdatedState(onReopen)
     LaunchedEffect(Unit) {
         snapshotFlow { visibleState.value }.collect { vis ->
+            // Lock FAB/scrim toggles until this transition is fully
+            // done: morph settled AND keyboard inset settled
+            // (ime == imeAnimationTarget; while the keyboard is
+            // still rising/descending they differ). 700ms cap so
+            // input can never stick locked. The initiating tap
+            // already happened, so a normal single open/close is
+            // unaffected; drag dismiss, save, delete and back are
+            // not gated by this lock.
+            lockJob?.cancel()
+            morphState?.inputLocked = true
+            lockJob = launch {
+                withTimeoutOrNull(700L) {
+                    snapshotFlow {
+                        val p = sheetProgress.value
+                        val morphSettled =
+                            if (vis) p >= 0.999f else p <= 0.001f
+                        morphSettled &&
+                            imeInsets.getBottom(density) ==
+                            WindowInsets.imeAnimationTarget
+                                .getBottom(density)
+                    }.first { it }
+                }
+                morphState?.inputLocked = false
+            }
             if (vis) {
                 // Capture origin only near closed; mid-flight
                 // re-open keeps the same origin (no teleport).
@@ -687,6 +719,10 @@ internal fun TaskComposer(
                             val inFab = morphState?.fabRect
                                 ?.contains(rootPos) == true
                             when {
+                                // Locked: transition still running,
+                                // ignore toggle taps entirely.
+                                morphState?.inputLocked == true ->
+                                    Unit
                                 inFab && !visibleState.value ->
                                     onReopenState.value()
                                 visibleState.value ->
@@ -1474,7 +1510,14 @@ internal fun TaskComposer(
                                                         .getDistance() <
                                                     48.dp.toPx()
                                                 ) {
-                                                    if (visibleState.value) {
+                                                    if (morphState
+                                                            ?.inputLocked ==
+                                                        true
+                                                    ) {
+                                                        // Locked: ignore.
+                                                    } else if (
+                                                        visibleState.value
+                                                    ) {
                                                         dismissState.value()
                                                     } else {
                                                         onReopenState.value()
