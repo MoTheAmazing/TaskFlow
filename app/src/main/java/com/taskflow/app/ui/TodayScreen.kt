@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,9 +40,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -81,8 +84,13 @@ internal fun TodayScreen(
     val upcomingTasks = allTasks.filter {
         !it.isCompleted && it.dueAt != null && it.dueAt > System.currentTimeMillis() && !isToday(it.dueAt)
     }.sortedBy { it.dueAt }
-    val upcoming = upcomingTasks.take(3)
-    val nextTask = upcoming.firstOrNull()
+    // "On the horizon" shows the next three by default; Show all
+    // reveals the rest in place. rememberSaveable keeps the choice
+    // across tab switches and rotation instead of snapping back to
+    // three every time Today is revisited.
+    var horizonExpanded by rememberSaveable { mutableStateOf(false) }
+    val upcoming = if (horizonExpanded) upcomingTasks else upcomingTasks.take(3)
+    val nextTask = upcomingTasks.firstOrNull()
     val nextTaskTime = nextTask?.dueAt?.let { formatDue(it, nextTask.hasDueTime) }
     val momentumTitle = when {
         totalToday > 0 -> "$completedToday of $totalToday done"
@@ -282,6 +290,36 @@ internal fun TodayScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("On the horizon", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        if (upcomingTasks.size > 3) {
+                            // Chevron springs round as the list opens;
+                            // items below fade/place in on the same
+                            // Motion springs, so expanding and
+                            // collapsing retarget smoothly mid-flight.
+                            val chevronRotation by animateFloatAsState(
+                                targetValue = if (horizonExpanded) 180f else 0f,
+                                animationSpec = Motion.standard(),
+                                label = "horizonChevron",
+                            )
+                            TextButton(onClick = { horizonExpanded = !horizonExpanded }) {
+                                Text(
+                                    if (horizonExpanded) {
+                                        "Show less"
+                                    } else {
+                                        "Show all (${upcomingTasks.size})"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer { rotationZ = chevronRotation },
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
                         Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -292,7 +330,11 @@ internal fun TodayScreen(
                     onComplete = { onComplete(task) },
                     onClick = { onEdit(task) },
                     modifier = Modifier.animateItem(
-                        placementSpec = Motion.gentle(),
+                        // Spring placement + fade both ways so Show
+                        // all/less grows and shrinks the section
+                        // instead of items popping in and out.
+                        placementSpec = Motion.standard(),
+                        fadeInSpec = Motion.fade(240),
                         fadeOutSpec = Motion.fade(240),
                     ),
                 )
