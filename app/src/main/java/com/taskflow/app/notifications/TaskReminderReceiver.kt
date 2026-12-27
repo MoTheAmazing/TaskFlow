@@ -21,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 class TaskReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -124,24 +123,15 @@ class TaskReminderScheduler(context: Context) {
         cancel(task.id)
         if (!themePreferences.taskRemindersEnabled.first()) return
         val dueAt = task.dueAt ?: return
-        // Date-only tasks remind at 9 am wall-clock on the due date (not
-        // midnight + 9h, which lands at 8/10 am across a DST change).
-        val reminderAt = if (task.hasDueTime) dueAt else dueAt.atHour(DATE_ONLY_REMINDER_HOUR)
-        val now = System.currentTimeMillis()
-        val twoDayReminderAt = reminderAt.calendarDaysBefore(TWO_DAY_LEAD_DAYS)
-        if (twoDayReminderAt > now) schedule(task, twoDayReminderAt, REMINDER_TWO_DAYS)
-
         val leadMinutes = themePreferences.reminderLead.first().minutes
-        val finalReminderAt = reminderAt - leadMinutes * 60_000L
-        when {
-            finalReminderAt > now -> schedule(task, finalReminderAt, REMINDER_BEFORE_DUE)
-            // Timed task created/edited inside its lead window (e.g. due in
-            // 10 minutes with a 30-minute lead): remind almost immediately
-            // instead of never. Date-only tasks created after 8:30 am stay
-            // quiet; the daily brief covers those.
-            task.hasDueTime && dueAt > now ->
-                schedule(task, now + IMMEDIATE_REMINDER_DELAY_MILLIS, REMINDER_BEFORE_DUE)
-        }
+        val instants = reminderInstants(
+            dueAt = dueAt,
+            hasDueTime = task.hasDueTime,
+            leadMinutes = leadMinutes,
+            now = System.currentTimeMillis(),
+        )
+        instants.twoDaysBefore?.let { schedule(task, it, REMINDER_TWO_DAYS) }
+        instants.beforeDue?.let { schedule(task, it, REMINDER_BEFORE_DUE) }
     }
 
     fun cancel(id: String) {
@@ -200,23 +190,6 @@ class TaskReminderScheduler(context: Context) {
         const val ACTION_SHOW_REMINDER = "com.taskflow.app.notifications.SHOW_TASK_REMINDER"
         const val REMINDER_TWO_DAYS = "two-days"
         const val REMINDER_BEFORE_DUE = "before-due"
-        const val TWO_DAY_LEAD_DAYS = 2
-        const val DATE_ONLY_REMINDER_HOUR = 9
-        const val IMMEDIATE_REMINDER_DELAY_MILLIS = 5_000L
     }
 }
 
-private fun Long.atHour(hour: Int): Long =
-    Calendar.getInstance().apply {
-        timeInMillis = this@atHour
-        set(Calendar.HOUR_OF_DAY, hour)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
-private fun Long.calendarDaysBefore(days: Int): Long =
-    Calendar.getInstance().apply {
-        timeInMillis = this@calendarDaysBefore
-        add(Calendar.DAY_OF_YEAR, -days)
-    }.timeInMillis
