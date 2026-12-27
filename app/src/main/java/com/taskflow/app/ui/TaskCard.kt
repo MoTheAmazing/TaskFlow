@@ -69,6 +69,10 @@ import com.taskflow.app.core.data.Task
 import com.taskflow.app.ui.theme.projectColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun TaskCard(
@@ -248,13 +252,26 @@ internal fun TaskCard(
 private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val view = LocalView.current
+    // Optimistic check: completing removes the card from the list, so
+    // writing immediately killed the square->circle morph before it
+    // played. Show the checked state locally first, then commit after
+    // the morph/pop settle; the removal + Undo toast follow as before.
+    // Tapping again during the wait cancels the completion. Unchecking
+    // stays immediate (nothing disappears).
+    var pendingCheck by remember { mutableStateOf(false) }
+    var pendingJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val shownChecked = checked || pendingCheck
+    LaunchedEffect(checked) {
+        if (checked) pendingCheck = false
+    }
     val borderColor by animateColorAsState(
-        if (checked) colors.primary else colors.outline,
+        if (shownChecked) colors.primary else colors.outline,
         animationSpec = Motion.fade(190),
         label = "completionBorder",
     )
     val fillColor by animateColorAsState(
-        if (checked) colors.primary else Color.Transparent,
+        if (shownChecked) colors.primary else Color.Transparent,
         animationSpec = Motion.fade(190),
         label = "completionFill",
     )
@@ -264,15 +281,15 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
     // overshoot clamps visually instead of distorting. Colour/fill stay
     // on the effects fades above.
     val cornerRadius by animateFloatAsState(
-        targetValue = if (checked) 12.5f else 8f,
+        targetValue = if (shownChecked) 12.5f else 8f,
         animationSpec = Motion.snappy(),
         label = "completionCorner",
     )
     val buttonShape = RoundedCornerShape(cornerRadius.dp)
     // Pop on check, then settle back to exactly 1.0 (never stuck enlarged).
     val scale = remember { Animatable(1f) }
-    LaunchedEffect(checked) {
-        if (checked) {
+    LaunchedEffect(shownChecked) {
+        if (shownChecked) {
             scale.snapTo(0.85f)
             scale.animateTo(1.12f, Motion.pop())
             scale.animateTo(1f, Motion.standard())
@@ -295,11 +312,29 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                 .clip(CircleShape)
                 .semantics {
                     contentDescription =
-                        if (checked) "Mark $taskTitle incomplete" else "Mark $taskTitle complete"
+                        if (shownChecked) "Mark $taskTitle incomplete" else "Mark $taskTitle complete"
                 }
-                .toggleable(value = checked, role = Role.Checkbox) {
-                    if (checked) view.tickHaptic() else view.confirmHaptic()
-                    onClick()
+                .toggleable(value = shownChecked, role = Role.Checkbox) {
+                    when {
+                        pendingCheck -> {
+                            pendingJob?.cancel()
+                            pendingCheck = false
+                            view.tickHaptic()
+                        }
+                        checked -> {
+                            view.tickHaptic()
+                            onClick()
+                        }
+                        else -> {
+                            view.confirmHaptic()
+                            pendingCheck = true
+                            pendingJob = scope.launch {
+                                delay(550)
+                                pendingCheck = false
+                                onClick()
+                            }
+                        }
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -313,7 +348,7 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedVisibility(
-                    visible = checked,
+                    visible = shownChecked,
                     enter = scaleIn(
                         initialScale = 0.4f,
                         animationSpec = Motion.popIn(),
