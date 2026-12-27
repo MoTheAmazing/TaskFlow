@@ -193,7 +193,10 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     .fillMaxWidth()
                     .defaultWeight()
                     .background(palette.surface)
-                    .cornerRadius(16.dp)
+                    // Concentric in the 24dp widget shell across its
+                    // 14dp padding: 24 - 14 = 10 (was 16). Glance
+                    // cornerRadius is circular-only, no squircle here.
+                    .cornerRadius(10.dp)
                     .clickable(openApp)
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -275,7 +278,8 @@ private fun WidgetTaskRow(
         modifier = GlanceModifier
             .fillMaxWidth()
             .background(palette.surface)
-            .cornerRadius(12.dp)
+            // Concentric: 24dp shell - 14dp padding = 10 (was 12).
+            .cornerRadius(10.dp)
             .clickable(actionStartActivity<MainActivity>())
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
