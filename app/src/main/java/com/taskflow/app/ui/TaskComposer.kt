@@ -471,6 +471,7 @@ internal fun TaskComposer(
     // (bottom inset > 0), or the sheet opens keyboardless.
     var keyboardHideFired by remember { mutableStateOf(false) }
     val imeInsets = WindowInsets.ime
+    val imeTargetInsets = WindowInsets.imeAnimationTarget
     val visibleState = rememberUpdatedState(visible)
     // Frozen bottom anchor (px), null = follow the real IME inset.
     // Muhammad pinpointed the spam bounce: re-opening while the
@@ -525,8 +526,7 @@ internal fun TaskComposer(
                             if (vis) p >= 0.999f else p <= 0.001f
                         morphSettled &&
                             imeInsets.getBottom(density) ==
-                            WindowInsets.imeAnimationTarget
-                                .getBottom(density)
+                            imeTargetInsets.getBottom(density)
                     }.first { it }
                 }
                 morphState?.inputLocked = false
