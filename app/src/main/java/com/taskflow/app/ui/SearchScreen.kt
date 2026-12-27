@@ -33,7 +33,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +55,7 @@ internal fun SearchScreen(
     onOpenProject: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val blurEnabled = isBlurEnabled(LocalContext.current)
+    val blurEnabled = rememberBlurEnabled()
     val resultsState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val density = LocalDensity.current
     var resultsHeightPx by remember { mutableIntStateOf(0) }
@@ -83,7 +82,8 @@ internal fun SearchScreen(
                 .padding(top = topContentPadding(marginBelowBar = 0.dp), bottom = 8.dp),
             autoFocus = true,
         )
-        // Battery-saver / pre-API-31 fallback: no blur, so a hairline
+        // Blur-off fallback (toggle / battery saver / pre-API-31 /
+        // reduced motion): no blur, so a hairline
         // separates scrolled results from the field. Hidden at rest.
         if (!blurEnabled && scrollGate > 0f) {
             HorizontalDivider(

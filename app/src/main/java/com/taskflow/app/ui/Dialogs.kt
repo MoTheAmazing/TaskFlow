@@ -25,7 +25,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -40,8 +39,10 @@ import androidx.compose.ui.window.DialogProperties
  * errorContainer for destructive actions).
  *
  * Behind the dialog, a tasteful blur where the platform supports it:
- * DialogProperties blurBehindRadius on API 31+ outside battery saver
- * (see [isBlurEnabled]), with a light scrim. Where blur is unavailable
+ * DialogProperties blurBehindRadius behind the same gate as every
+ * other blur ([rememberBlurEnabled]: Appearance toggle, API 31+,
+ * battery saver and reduced motion), with a light scrim. Where blur
+ * is unavailable
  * the radius is 0 and the scrim deepens instead, so the dialog still
  * separates cleanly from the screen behind it.
  *
@@ -63,7 +64,7 @@ internal fun TaskflowDialog(
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val blurOn = isBlurEnabled(LocalContext.current)
+    val blurOn = rememberBlurEnabled()
     val hasActions = confirmLabel != null || dismissLabel != null
     Dialog(
         onDismissRequest = onDismissRequest,

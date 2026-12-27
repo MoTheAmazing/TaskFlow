@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
@@ -208,8 +207,9 @@ internal val SEARCH_TOP_STRIP = 28.dp
  * zero radii at rest so its structure never flips mid-scroll.
  *
  * [stripFraction] is [SEARCH_TOP_STRIP] as a fraction of the list
- * height. Callers pass enabled=false in battery saver / below API 31
- * (see [isBlurEnabled]) and show a plain divider instead.
+ * height. Callers pass enabled=false whenever the blur gate is off
+ * ([rememberBlurEnabled]: toggle, battery saver, below API 31 or
+ * reduced motion) and show a plain divider instead.
  */
 internal fun Modifier.searchTopStripBlur(
     enabled: Boolean,
@@ -237,13 +237,14 @@ internal fun Modifier.searchTopStripBlur(
 /**
  * Backdrop blur for composer dropdown menus (Compose 1.13 popup window
  * blur): the sheet and page behind the menu soften so the segmented
- * cards separate without a heavy scrim. Battery saver / below API 31:
- * radius 0 and no window scrim — the composer keeps its existing
+ * cards separate without a heavy scrim. Behind the same gate as
+ * every other blur ([rememberBlurEnabled]); when it is off the
+ * radius is 0 with no window scrim — the composer keeps its existing
  * menu-open scrim darkening as the fallback separation.
  */
 @Composable
 internal fun blurredPopupProperties(): PopupProperties {
-    val enabled = isBlurEnabled(LocalContext.current)
+    val enabled = rememberBlurEnabled()
     return PopupProperties(
         focusable = false,
         blurBehindRadius = if (enabled) 12.dp else 0.dp,
