@@ -94,6 +94,15 @@ class MainActivity : ComponentActivity() {
         viewModel.onShortcutRequest(request)
     }
 
+    fun requestReminderPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     companion object {
         const val ACTION_NEW_TASK = "com.taskflow.app.action.NEW_TASK"
         const val ACTION_SEARCH = "com.taskflow.app.action.SEARCH"
@@ -141,16 +150,6 @@ internal fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
         title = title,
         category = category,
     )
-}
-
-    fun requestReminderPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
 }
 
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
