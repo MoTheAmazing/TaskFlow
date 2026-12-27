@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.room.Room
 import com.taskflow.app.MainActivity
 import com.taskflow.app.R
@@ -70,6 +71,9 @@ class TaskReminderReceiver : BroadcastReceiver() {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            // Brand colour: same blue as the launcher icon background, so
+            // the status-bar check and shade accent match the app icon.
+            .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
             .setContentTitle("Coming up")
             .setContentText(title)
             .setContentIntent(openApp)
