@@ -1,6 +1,5 @@
 package com.taskflow.app.ui
 
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -60,7 +59,6 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -93,6 +91,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -146,7 +145,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupProperties
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.nlp.NaturalLanguageParser
@@ -198,6 +196,9 @@ internal class ComposerMorphState {
     val progress = Animatable(0f)
     var originRect by mutableStateOf<Rect?>(null)
     var originIsFab by mutableStateOf(true)
+    // Exact colour of a non-card origin (momentum next-up row);
+    // morph lerps from/to it so close lands seamlessly.
+    var originColor by mutableStateOf<Color?>(null)
     var fabRect by mutableStateOf<Rect?>(null)
     // Input lockout: true while a morph is animating or the IME
     // inset is still moving. FAB/scrim toggles are ignored while
@@ -222,6 +223,12 @@ internal fun TaskComposer(
     visibleState: State<Boolean>,
     task: Task?,
     initialCategory: String,
+    // Shortcut/deep-link prefill, applied once per prefillRequestId
+    // in new-task mode only. Prefilling never saves: the user still
+    // reviews and taps Add task (or dismisses, keeping the draft).
+    prefillTitle: String? = null,
+    prefillCategory: String? = null,
+    prefillRequestId: Long = 0L,
     projectOptions: List<String>,
     onDismiss: () -> Unit,
     // FAB tap semantics, for re-open taps intercepted by the
@@ -272,6 +279,19 @@ internal fun TaskComposer(
     }
     var noteExpanded by rememberSaveable(task?.id) {
         mutableStateOf(description.isNotBlank())
+    }
+    // A plain New task shortcut carries no title, so a retained
+    // draft survives it; only an explicit prefill replaces the text.
+    LaunchedEffect(prefillRequestId) {
+        if (prefillRequestId == 0L || !isNew) return@LaunchedEffect
+        prefillTitle?.takeIf { it.isNotBlank() }?.let { title ->
+            text = title
+            ComposerDraft.text = title
+        }
+        prefillCategory?.takeIf { it.isNotBlank() }?.let { project ->
+            category = project
+            ComposerDraft.category = project
+        }
     }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -332,13 +352,8 @@ internal fun TaskComposer(
     val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
     var morphOrigin by remember { mutableStateOf<Rect?>(null) }
     var morphFromFab by remember { mutableStateOf(true) }
-    val reducedMotion = remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
+    var morphOriginColor by remember { mutableStateOf<Color?>(null) }
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     // REDO (overnight): ime-anchored layout + clip morph. The sheet
     // is laid out once at final size, anchored above the keyboard by
     // imePadding(), so its bottom edge IS the current IME top every
@@ -511,15 +526,27 @@ internal fun TaskComposer(
             // Lock FAB/scrim toggles until this transition is fully
             // done: morph settled AND keyboard inset settled
             // (ime == imeAnimationTarget; while the keyboard is
-            // still rising/descending they differ). 700ms cap so
-            // input can never stick locked. The initiating tap
+            // still rising/descending they differ). 2s cap is a
+            // stuck failsafe only — the old 700ms cap could expire
+            // mid-animation on a slow keyboard, letting a spam tap
+            // reverse a half-finished transition (rare bugged edit
+            // morph). Minimum 500ms hold too: ime == target is
+            // briefly true before the keyboard even starts moving
+            // (hide is scheduled ~160ms into close), so settling
+            // alone can unlock too early. The initiating tap
             // already happened, so a normal single open/close is
             // unaffected; drag dismiss, save, delete and back are
             // not gated by this lock.
             lockJob?.cancel()
+            // Cold start emits vis=false already settled: no lock.
+            val alreadySettledClosed = !vis &&
+                sheetProgress.value <= 0.001f &&
+                imeInsets.getBottom(density) == 0
+            if (!alreadySettledClosed) {
             morphState?.inputLocked = true
+            val lockStartMs = System.currentTimeMillis()
             lockJob = launch {
-                withTimeoutOrNull(700L) {
+                withTimeoutOrNull(2000L) {
                     snapshotFlow {
                         val p = sheetProgress.value
                         val morphSettled =
@@ -529,7 +556,11 @@ internal fun TaskComposer(
                             imeTargetInsets.getBottom(density)
                     }.first { it }
                 }
+                // Minimum hold (see above).
+                val elapsed = System.currentTimeMillis() - lockStartMs
+                if (elapsed < 500L) delay(500L - elapsed)
                 morphState?.inputLocked = false
+            }
             }
             if (vis) {
                 // Capture origin only near closed; mid-flight
@@ -539,9 +570,10 @@ internal fun TaskComposer(
                 // old <0.05 recapture could grab a FAB rect that
                 // had shifted (nav drop / keyboard) mid-spam and
                 // teleport the clip rect.
-                if (morphOrigin == null) {
+                if (morphOrigin == null || sheetProgress.value < 0.05f) {
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
+                    morphOriginColor = morphState?.originColor
                 }
                 // Pin the sheet bottom at the cached full IME
                 // height (if known) so a keyboard still descending
@@ -648,8 +680,12 @@ internal fun TaskComposer(
     }
     BackHandler(enabled = visible) { dismissSheet() }
 
-    val blurOn = isBlurEnabled(context)
+    val blurOn = rememberBlurEnabled()
     val baseScrim = if (blurOn) 0.20f else 0.32f
+    // Menu separation is this animated scrim deepening only. The
+    // popup window blurBehind/scrim used before applied to the
+    // whole window behind the menu — including the sheet itself —
+    // and snapped off on selection, flashing the popup shade.
     val menuScrim by animateFloatAsState(
         targetValue = if (anyMenuOpen) baseScrim + 0.10f else baseScrim,
         animationSpec = Motion.fade(200),
@@ -667,7 +703,7 @@ internal fun TaskComposer(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
         // Scrim: alpha follows sheet progress. Its tap handler lives
         // for the whole morph (symmetric open/exit), decided per
         // event in the pointer phase — the old clickable was removed
@@ -842,12 +878,25 @@ internal fun TaskComposer(
                         // Colour settles fast (0-18%): the sheet is
                         // surface-coloured almost immediately, so no
                         // blue flash/blob while geometry catches up.
+                        // Sheet matches task-card colour (surface).
+                        // Momentum origin lerps from/to its row
+                        // colour; card origin already is surface.
+                        // Non-FAB origins fade the surface out over
+                        // the last 15% so the row/card text beneath
+                        // crossfades in instead of popping at p=0.
+                        val sheetColor = lerp(
+                            when {
+                                morphFromFab -> colors.primary
+                                morphOriginColor != null -> morphOriginColor!!
+                                else -> colors.surface
+                            },
+                            colors.surface,
+                            morphFraction(p, 0f, 0.35f),
+                        )
                         drawPath(
                             morphPath(rect),
-                            lerp(
-                                if (morphFromFab) colors.primary else colors.surface,
-                                colors.surfaceContainerHigh,
-                                morphFraction(p, 0f, 0.18f),
+                            if (morphFromFab) sheetColor else sheetColor.copy(
+                                alpha = (p / 0.15f).coerceIn(0f, 1f),
                             ),
                         )
                         clipPath(morphPath(rect)) { this@drawWithContent.drawContent() }
@@ -868,7 +917,7 @@ internal fun TaskComposer(
                             )
                             .graphicsLayer {
                                 val f = morphFraction(
-                                    sheetProgress.value, 0.08f, 0.4f,
+                                    sheetProgress.value, 0.15f, 0.45f,
                                 )
                                 alpha = f
                                 translationY = (1f - f) * 8.dp.toPx()
@@ -1370,8 +1419,8 @@ internal fun TaskComposer(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        colors.surfaceContainerHigh,
-                                        colors.surfaceContainerHigh.copy(alpha = 0f),
+                                        colors.surface,
+                                        colors.surface.copy(alpha = 0f),
                                     ),
                                 ),
                             ),
@@ -1602,35 +1651,32 @@ internal fun TaskComposer(
             initialMinute = existing.minute,
             is24Hour = DateFormat.is24HourFormat(context),
         )
-        AlertDialog(
+        TaskflowDialog(
             onDismissRequest = {
                 showTimePicker = false
                 titleFocusRequester.requestFocus()
                 keyboardController?.show()
             },
-            title = { Text("Set time") },
-            text = { TimePicker(state = timePickerState) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        view.tickHaptic()
-                        pickTime(LocalTime.of(timePickerState.hour, timePickerState.minute))
-                        showTimePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Set time") }
+            title = "Set time",
+            confirmLabel = "Set time",
+            onConfirm = {
+                view.tickHaptic()
+                pickTime(LocalTime.of(timePickerState.hour, timePickerState.minute))
+                showTimePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showTimePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Cancel") }
+            dismissLabel = "Cancel",
+            onDismiss = {
+                showTimePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
             },
-        )
+        ) {
+            DialogCenteredContent {
+                TimePicker(state = timePickerState)
+            }
+        }
     }
 }
 
@@ -1784,7 +1830,7 @@ private fun SegmentedMenu(
         containerColor = Color.Transparent,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        properties = PopupProperties(focusable = false),
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),

@@ -3,10 +3,14 @@ package com.taskflow.app.ui
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
@@ -16,13 +20,78 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Native progressive blur (Compose 1.13 Modifier.blur builder API).
- * Uniform blur needs API 31+; progressive (spatially-varying) blur needs API 33+ and renders unblurred below that. Skipped in battery saver.
+ * Uniform blur needs API 31+; progressive (spatially-varying) blur needs API 33+ and renders unblurred below that.
+ *
+ * Every blur in the app (floating nav translucency, composer backdrop,
+ * top/bottom edge melt) goes through the one gate in [blurGate]: the
+ * user's Appearance toggle AND API 31+ AND battery saver off AND
+ * reduced motion off. Any one of them turns all blur off, and the
+ * opaque/scrim fallbacks at each call site take over.
  */
-internal fun isBlurEnabled(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+
+/** The user's Appearance > Blur effects toggle, provided by TaskflowApp. */
+internal val LocalBlurEnabled = staticCompositionLocalOf { true }
+
+/** Pure gate, split out so the four-way AND is unit-testable. */
+internal fun blurGate(
+    userEnabled: Boolean,
+    sdkInt: Int,
+    powerSaveMode: Boolean,
+    reducedMotion: Boolean,
+): Boolean =
+    userEnabled &&
+        sdkInt >= Build.VERSION_CODES.S &&
+        !powerSaveMode &&
+        !reducedMotion
+
+/**
+ * Reduced motion = the system animator duration scale is 0 (the same
+ * signal the composer morph already uses to shorten its animation).
+ */
+internal fun isReducedMotionEnabled(context: Context): Boolean =
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    ) == 0f
+
+internal fun isPowerSaveMode(context: Context): Boolean {
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    return powerManager?.isPowerSaveMode != true
+    return powerManager?.isPowerSaveMode == true
 }
+
+internal fun isBlurEnabled(context: Context, userEnabled: Boolean = true): Boolean =
+    blurGate(
+        userEnabled = userEnabled,
+        sdkInt = Build.VERSION.SDK_INT,
+        powerSaveMode = isPowerSaveMode(context),
+        reducedMotion = isReducedMotionEnabled(context),
+    )
+
+/**
+ * Why blur is currently unavailable regardless of the toggle, for the
+ * Appearance subtitle; null when blur can actually run. Battery saver
+ * is checked first as the most likely transient cause.
+ */
+internal fun blurUnavailableReason(context: Context): String? = when {
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
+        "Needs Android 12 or newer"
+    isPowerSaveMode(context) ->
+        "Paused while battery saver is on"
+    isReducedMotionEnabled(context) ->
+        "Paused while reduced motion is on"
+    else -> null
+}
+
+/**
+ * The gated blur state for composables: reads the toggle from
+ * [LocalBlurEnabled] and re-checks the system gates on every
+ * recomposition, so flipping battery saver or the toggle takes
+ * effect without restarting the app.
+ */
+@Composable
+internal fun rememberBlurEnabled(): Boolean =
+    isBlurEnabled(LocalContext.current, LocalBlurEnabled.current)
 
 /**
  * Progressive blur that ramps up toward the bottom edge, so content
@@ -124,6 +193,70 @@ internal fun Modifier.edgeProgressiveBlur(
  * so every feed scrolls the same.
  */
 internal val FEED_BOTTOM_CLEARANCE = 192.dp
+
+/** Height of the search-results melt strip under the search field. */
+internal val SEARCH_TOP_STRIP = 64.dp
+
+/**
+ * Scroll-gated top strip blur for the search results list: results melt
+ * as they pass under the search field, but ONLY in proportion to how far
+ * the list has actually scrolled ([gate] 0 at rest -> 1 once scrolled a
+ * strip-height). At rest every stop is 0dp, so the first heading is
+ * fully sharp — the blur-everywhere prototype (PR #28) blurred it at
+ * rest, which is why it was parked. The modifier stays attached with
+ * zero radii at rest so its structure never flips mid-scroll.
+ *
+ * [stripFraction] is [SEARCH_TOP_STRIP] as a fraction of the list
+ * height. Callers pass enabled=false whenever the blur gate is off
+ * ([rememberBlurEnabled]: toggle, battery saver, below API 31 or
+ * reduced motion) and show a plain divider instead.
+ */
+internal fun Modifier.searchTopStripBlur(
+    enabled: Boolean,
+    gate: Float,
+    stripFraction: Float,
+    maxRadius: Dp = 24.dp,
+): Modifier {
+    if (!enabled) return this
+    val g = gate.coerceIn(0f, 1f)
+    val strip = stripFraction.coerceIn(0.01f, 0.25f)
+    val max = maxRadius * g
+    return this.blur {
+        blurRadiusSpec = BlurRadiusSpec.verticalGradient(
+            // Same long gradual curve as the top-bar melt
+            // (24 -> 15 -> 9 -> 4 -> 1.5 -> 0), scaled to max:
+            // the old 3-stop ramp over a 28dp strip read as a
+            // blurred band under a hard black cutoff.
+            listOf(
+                BlurStop(fraction = 0.0f, radius = max),
+                BlurStop(fraction = strip * 0.25f, radius = max * 0.625f),
+                BlurStop(fraction = strip * 0.50f, radius = max * 0.375f),
+                BlurStop(fraction = strip * 0.75f, radius = max * 0.167f),
+                BlurStop(fraction = strip * 0.90f, radius = max * 0.0625f),
+                BlurStop(fraction = strip, radius = 0.dp),
+                BlurStop(fraction = 1.0f, radius = 0.dp),
+            ),
+        )
+    }
+}
+
+/**
+ * Backdrop blur for composer dropdown menus (Compose 1.13 popup window
+ * blur): the sheet and page behind the menu soften so the segmented
+ * cards separate without a heavy scrim. Behind the same gate as
+ * every other blur ([rememberBlurEnabled]); when it is off the
+ * radius is 0 with no window scrim — the composer keeps its existing
+ * menu-open scrim darkening as the fallback separation.
+ */
+@Composable
+internal fun blurredPopupProperties(): PopupProperties {
+    val enabled = rememberBlurEnabled()
+    return PopupProperties(
+        focusable = false,
+        blurBehindRadius = if (enabled) 12.dp else 0.dp,
+        scrimAlpha = if (enabled) 0.08f else 0f,
+    )
+}
 
 /** Uniform blur for the page behind the composer sheet. */
 internal fun Modifier.uniformBlur(enabled: Boolean, radius: Dp): Modifier {

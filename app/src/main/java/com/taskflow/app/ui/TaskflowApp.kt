@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import com.taskflow.app.MainActivity
+import com.taskflow.app.ShortcutAction
 import com.taskflow.app.TaskViewModel
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.preferences.ColorTheme
@@ -106,6 +107,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val briefAfternoonMinutes by viewModel.briefAfternoonMinutes.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val useSystemFont by viewModel.useSystemFont.collectAsState()
+    val blurEnabledPref by viewModel.blurEnabled.collectAsState()
     HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
@@ -128,6 +130,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var query by remember { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
+    // Shortcut/deep-link prefill for the composer: set only by a
+    // NEW_TASK request carrying a title/category, keyed by request id
+    // so the composer applies it exactly once. Opening is all it
+    // does — saving still needs the user's Add task tap.
+    var composerPrefillTitle by remember { mutableStateOf<String?>(null) }
+    var composerPrefillCategory by remember { mutableStateOf<String?>(null) }
+    var composerPrefillRequestId by remember { mutableStateOf(0L) }
+    val shortcutRequest by viewModel.shortcutRequest.collectAsState()
     // The composer observes this state in its own restart scope. Reading it
     // here would recompose Scaffold and relayout the FAB on every toggle.
     val showComposer = remember { mutableStateOf(false) }
@@ -211,18 +221,22 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
     val morphState = remember { ComposerMorphState() }
     val addTask = {
+        if (!morphState.inputLocked) {
         morphState.originRect = morphState.fabRect
         morphState.originIsFab = true
         editingTask = null
         composerProject = "Personal"
         showComposer.value = true
+        }
     }
     val addTaskToProject: (String) -> Unit = { project ->
+        if (!morphState.inputLocked) {
         morphState.originRect = morphState.fabRect
         morphState.originIsFab = true
         editingTask = null
         composerProject = project
         showComposer.value = true
+        }
     }
     // Single FAB tap semantics: real FAB and composer exit-phase
     // re-open taps (intercepted above the FAB) both call this.
@@ -264,6 +278,48 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         query = ""
         destination = searchOrigin
     }
+    // Launcher shortcuts / deep links (MainActivity parses the
+    // intent, singleTop delivers repeats via onNewIntent). Each
+    // request id is handled once, then consumed.
+    LaunchedEffect(shortcutRequest?.id) {
+        val request = shortcutRequest ?: return@LaunchedEffect
+        when (request.action) {
+            ShortcutAction.TODAY -> {
+                showComposer.value = false
+                query = ""
+                selectedProject = null
+                destination = Destination.TODAY
+            }
+            ShortcutAction.SEARCH -> {
+                showComposer.value = false
+                if (destination != Destination.SEARCH) {
+                    searchOrigin = destination
+                }
+                query = request.title.orEmpty()
+                destination = Destination.SEARCH
+            }
+            ShortcutAction.NEW_TASK -> {
+                // Land somewhere the FAB/composer belong before
+                // opening, so the morph origin is the real FAB.
+                if (destination == Destination.SETTINGS ||
+                    destination == Destination.SEARCH
+                ) {
+                    destination = Destination.TODAY
+                }
+                morphState.originRect = morphState.fabRect
+                morphState.originIsFab = true
+                editingTask = null
+                composerProject = request.category
+                    ?.takeIf { it in savedProjects } ?: "Personal"
+                composerPrefillTitle = request.title
+                composerPrefillCategory = request.category
+                    ?.takeIf { it in savedProjects }
+                composerPrefillRequestId = request.id
+                showComposer.value = true
+            }
+        }
+        viewModel.consumeShortcutRequest(request.id)
+    }
     BackHandler(
         enabled = destination == Destination.SEARCH ||
             destination == Destination.SETTINGS ||
@@ -277,7 +333,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
-      CompositionLocalProvider(LocalComposerMorph provides morphState) {
+      CompositionLocalProvider(
+        LocalComposerMorph provides morphState,
+        LocalBlurEnabled provides blurEnabledPref,
+      ) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
             (context as? MainActivity)?.window?.let { window ->
@@ -292,7 +351,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
             }
         }
-        val blurEnabled = isBlurEnabled(context)
+        val blurEnabled = rememberBlurEnabled()
         // Composer backdrop blur is applied in the layer phase
         // below (graphicsLayer renderEffect reading progress
         // there). Reading the radius in composition recomposed
@@ -387,7 +446,25 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                     // threshold snapped the FAB on/off
                                     // against the morph blob). Tap
                                     // target stays for spam re-open.
-                                    val t = (morphState.progress.value / 0.08f)
+                                    // Edit-origin morph shrinks to a
+                                    // card that may sit behind the
+                                    // FAB: fading the FAB back in at
+                                    // 8% progress flashed it over the
+                                    // still-visible morph surface.
+                                    // Non-FAB origins keep the FAB
+                                    // hidden until the final 2%, when
+                                    // the morph is card-sized; the
+                                    // composer root also z-orders
+                                    // above the Scaffold FAB.
+                                    // Wide gradual span both ways: the
+                                    // 0.02 card-origin span popped the
+                                    // FAB back in the final 2% (flash
+                                    // on every card close). Composer
+                                    // z-orders above the FAB, so a
+                                    // gradual fade under the morph is
+                                    // safe even card-behind-FAB.
+                                    val span = 0.18f
+                                    val t = (morphState.progress.value / span)
                                         .coerceIn(0f, 1f)
                                     alpha = 1f - t * t * (3f - 2f * t)
                                 },
@@ -532,7 +609,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             },
                             allTasks = tasks,
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             onAdd = addTask,
                         )
@@ -543,7 +620,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
                             },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             compactTasks = true,
                         )
@@ -564,7 +641,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             tasks = tasks.filter { it.category == selectedProject }
                                 .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             emptyTitle = "No tasks yet",
                             emptyMessage = "Tasks you add to this project will appear here.",
@@ -574,7 +651,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             subtitle = "Look at everything you’ve moved forward.",
                             tasks = tasks.filter { it.isCompleted },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer.value = true },
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                         )
                         Destination.SETTINGS -> SettingsScreen(
@@ -604,6 +681,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
                             useSystemFont = useSystemFont,
                             onUseSystemFontChange = viewModel::setUseSystemFont,
+                            blurEnabled = blurEnabledPref,
+                            onBlurEnabledChange = viewModel::setBlurEnabled,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                         )
@@ -632,7 +711,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 projects = matchingProjects,
                                 allTasks = tasks,
                                 onComplete = completeTask,
-                                onEdit = { editingTask = it; showComposer.value = true },
+                                onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                                 onDelete = deleteTask,
                                 onOpenProject = { category ->
                                     selectedProject = category
@@ -675,13 +754,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 )
                 Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                 TopBar(
-                    darkTheme = darkTheme,
-                    canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
                     settingsPage = destination == Destination.SETTINGS,
                     searchPage = destination == Destination.SEARCH,
                     settingsPageTitle = settingsPage.title,
                     projectPageTitle = "Projects".takeIf { destination == Destination.PROJECT_TASKS },
-                    onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
                     onSettingsClick = openSettings,
                     onSearchClick = openSearch,
                     onBackClick = {
@@ -726,6 +802,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 visibleState = showComposer,
                 task = editingTask,
                 initialCategory = composerProject,
+                prefillTitle = composerPrefillTitle,
+                prefillCategory = composerPrefillCategory,
+                prefillRequestId = composerPrefillRequestId,
                 projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
                 onDismiss = { showComposer.value = false },
                 onReopen = fabClick,
