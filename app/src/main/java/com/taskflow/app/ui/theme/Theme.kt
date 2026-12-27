@@ -1,6 +1,5 @@
 package com.taskflow.app.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taskflow.app.R
 import com.taskflow.app.core.preferences.ColorTheme
+import com.taskflow.app.ui.SquircleShape
 
 private val Ink = Color(0xFF202822)
 private val Moss = Color(0xFF476856)
@@ -301,17 +301,36 @@ private fun taskflowTypography(fontFamily: FontFamily) = Typography(
 )
 
 /**
- * Sameer shape scale: 12/16/20/24/32. Intentional exceptions stay raw and
- * documented at their sites: search pill (28dp = half its 56dp height),
- * composer sheet top corners (32dp), nav pill geometry, segmented-group
- * inner corners (4dp).
+ * Sameer shape scale: 12/16/20/24/32, now as continuous-curvature
+ * squircles (see SquircleShape) instead of circular arcs: same nominal
+ * radii, curvature ramping in from the straight edge. Every surface
+ * reading MaterialTheme.shapes (cards, momentum, dialogs shell, FAB,
+ * menus, snackbar, fields) picks this up from here. Intentional
+ * exceptions stay raw and documented at their sites: search pill
+ * (28dp = half its 56dp height), nav pill geometry, chips/buttons/
+ * icon discs (CircleShape semicircles), segmented-group inner
+ * corners (4dp squircle in SettingsScreen/Dialogs).
+ *
+ * Concentric audit (inner = outer - padding, where the inner surface
+ * sits in the outer corner zone):
+ *  - Dialog segments: 32 shell - 12 padding = 20 (was 24, fixed).
+ *  - Momentum next-up row: 32 card - 20 padding = 12 = extraSmall
+ *    (was large/24, fixed).
+ *  - Composer fields: 32 sheet top - 20 horizontal inset = 12 =
+ *    extraSmall (was 20/16/20 across the three fields, fixed).
+ *  - Widget rows: 24 shell - 14 padding = 10 (was 12/16, fixed;
+ *    Glance only does circular corners, so no squircle there).
+ *  - Segmented groups have no outer shell/padding (rows form the
+ *    group, 2dp gaps), so 24 outer / 4 inner is the group geometry,
+ *    not a nesting violation. Chips in cards and the nav/search
+ *    pills are semicircles, exempt by design.
  */
 private val TaskflowShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = SquircleShape(12.dp),
+    small = SquircleShape(16.dp),
+    medium = SquircleShape(20.dp),
+    large = SquircleShape(24.dp),
+    extraLarge = SquircleShape(32.dp),
 )
 
 /** Disabled-content alpha tokens (replaces hand-rolled 0.4-0.55 values). */

@@ -15,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -127,11 +126,15 @@ private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
  * 4dp inner corners, 2dp gaps between surfaceBright rows, no dividers). */
 private enum class SegmentPosition { SINGLE, FIRST, MIDDLE, LAST }
 
+// Squircle outer corners to match the card scale; the 4dp inner
+// corners stay near-square so stacked rows read as one group. No
+// outer shell or padding wraps a group, so there is no concentric
+// inset to subtract here.
 private fun segmentShape(position: SegmentPosition) = when (position) {
-    SegmentPosition.SINGLE -> RoundedCornerShape(24.dp)
-    SegmentPosition.FIRST -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-    SegmentPosition.MIDDLE -> RoundedCornerShape(4.dp)
-    SegmentPosition.LAST -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+    SegmentPosition.SINGLE -> SquircleShape(24.dp)
+    SegmentPosition.FIRST -> SquircleShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+    SegmentPosition.MIDDLE -> SquircleShape(4.dp)
+    SegmentPosition.LAST -> SquircleShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
 }
 
 @Composable
@@ -1301,7 +1304,7 @@ private fun AnimatedSelectionBadge(selected: Boolean) {
             visible = selected,
             enter = scaleIn(
                 initialScale = 0.6f,
-                animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
+                animationSpec = Motion.popIn(),
             ) + fadeIn(Motion.fade(150)),
             exit = scaleOut(
                 targetScale = 0.6f,

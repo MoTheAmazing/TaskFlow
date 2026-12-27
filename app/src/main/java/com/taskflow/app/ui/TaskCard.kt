@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -29,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
@@ -89,6 +89,7 @@ internal fun TaskCard(
         if (morphState?.inputLocked == true) return
         morphState?.originRect = cardRect
         morphState?.originIsFab = false
+        morphState?.originCornerRadius = 24.dp
         morphState?.originColor = null
         onClick()
     }
@@ -257,12 +258,23 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
         animationSpec = Motion.fade(190),
         label = "completionFill",
     )
+    // Shape morph (spatial, so it may overshoot): unchecked is a rounded
+    // square, checked rounds all the way into a circle as the check pops
+    // in. Radius past half the 25dp box is just a circle, so the spring
+    // overshoot clamps visually instead of distorting. Colour/fill stay
+    // on the effects fades above.
+    val cornerRadius by animateFloatAsState(
+        targetValue = if (checked) 12.5f else 8f,
+        animationSpec = Motion.snappy(),
+        label = "completionCorner",
+    )
+    val buttonShape = RoundedCornerShape(cornerRadius.dp)
     // Pop on check, then settle back to exactly 1.0 (never stuck enlarged).
     val scale = remember { Animatable(1f) }
     LaunchedEffect(checked) {
         if (checked) {
             scale.snapTo(0.85f)
-            scale.animateTo(1.12f, spring(dampingRatio = 0.45f, stiffness = 500f))
+            scale.animateTo(1.12f, Motion.pop())
             scale.animateTo(1f, Motion.standard())
         } else {
             scale.animateTo(1f, Motion.standard())
@@ -271,7 +283,7 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
     // Layout slot stays 36dp (card height/alignment unchanged) while
     // the toggleable hit area is the full 48dp minimum, overflowing
     // 6dp a side into the card padding and title gap. The visible
-    // circle stays 25dp. toggleable gives TalkBack the checkbox role
+    // shape stays 25dp. toggleable gives TalkBack the checkbox role
     // and checked state; the label names the task and the action.
     Box(
         modifier = Modifier.size(36.dp),
@@ -295,16 +307,16 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                 modifier = Modifier
                     .size(25.dp)
                     .scale(scale.value)
-                    .clip(CircleShape)
+                    .clip(buttonShape)
                     .background(fillColor)
-                    .border(1.7.dp, borderColor, CircleShape),
+                    .border(1.7.dp, borderColor, buttonShape),
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedVisibility(
                     visible = checked,
                     enter = scaleIn(
                         initialScale = 0.4f,
-                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                        animationSpec = Motion.popIn(),
                     ) + fadeIn(Motion.fade(150)),
                     exit = scaleOut(
                         targetScale = 0.4f,

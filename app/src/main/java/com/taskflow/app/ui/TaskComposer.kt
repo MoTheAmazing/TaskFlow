@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,9 +94,6 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.navigationBars
@@ -196,6 +192,10 @@ internal class ComposerMorphState {
     val progress = Animatable(0f)
     var originRect by mutableStateOf<Rect?>(null)
     var originIsFab by mutableStateOf(true)
+    // Nominal corner radius of the origin surface (FAB/card 24dp,
+    // momentum next-up row 12dp) so the morph clip starts from the
+    // exact squircle the tapped surface was wearing.
+    var originCornerRadius by mutableStateOf(24.dp)
     // Exact colour of a non-card origin (momentum next-up row);
     // morph lerps from/to it so close lands seamlessly.
     var originColor by mutableStateOf<Color?>(null)
@@ -352,6 +352,7 @@ internal fun TaskComposer(
     val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
     var morphOrigin by remember { mutableStateOf<Rect?>(null) }
     var morphFromFab by remember { mutableStateOf(true) }
+    var morphOriginCornerRadius by remember { mutableStateOf(24.dp) }
     var morphOriginColor by remember { mutableStateOf<Color?>(null) }
     val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     // REDO (overnight): ime-anchored layout + clip morph. The sheet
@@ -573,6 +574,7 @@ internal fun TaskComposer(
                 if (morphOrigin == null || sheetProgress.value < 0.05f) {
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
+                    morphOriginCornerRadius = morphState?.originCornerRadius ?: 24.dp
                     morphOriginColor = morphState?.originColor
                 }
                 // Pin the sheet bottom at the cached full IME
@@ -850,24 +852,23 @@ internal fun TaskComposer(
                         if (p <= 0.001f) return@drawWithContent
                         val rect = morphLocalRect(p, size.width, size.height)
                         val cornerFraction = morphFraction(p, 0f, 0.6f)
-                        val originCorner = 24.dp.toPx()
+                        val originCorner = morphOriginCornerRadius.toPx()
                         val maxCorner = min(rect.width, rect.height) / 2f
                         val topCorner = (originCorner +
                             (32.dp.toPx() - originCorner) * cornerFraction)
                             .coerceAtMost(maxCorner)
                         val bottomCorner = (originCorner * (1f - cornerFraction))
                             .coerceAtMost(maxCorner)
-                        fun morphPath(r: Rect) = Path().apply {
-                            addRoundRect(
-                                RoundRect(
-                                    r,
-                                    topLeft = CornerRadius(topCorner, topCorner),
-                                    topRight = CornerRadius(topCorner, topCorner),
-                                    bottomRight = CornerRadius(bottomCorner, bottomCorner),
-                                    bottomLeft = CornerRadius(bottomCorner, bottomCorner),
-                                ),
-                            )
-                        }
+                        // Same squircle language as the FAB/card and
+                        // the sheet's 32dp top corners, so the clip
+                        // never pops between corner styles mid-morph.
+                        fun morphPath(r: Rect) = squirclePath(
+                            rect = r,
+                            topLeftRadiusPx = topCorner,
+                            topRightRadiusPx = topCorner,
+                            bottomRightRadiusPx = bottomCorner,
+                            bottomLeftRadiusPx = bottomCorner,
+                        )
                         // Soft fake shadow following the morph rect
                         // (graphicsLayer elevation would shadow the
                         // full sheet bounds, not the clipped shape).
@@ -977,11 +978,14 @@ internal fun TaskComposer(
                                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                                 )
                             }
-                            // Filled title field, same language as search.
+                            // Filled title field. Concentric in the
+                            // sheet: 32dp top corners - 20dp horizontal
+                            // inset = 12dp = extraSmall (was medium/20;
+                            // the note field below matches).
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.medium)
+                                    .clip(MaterialTheme.shapes.extraSmall)
                                     .background(colors.surfaceBright)
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
@@ -1064,7 +1068,7 @@ internal fun TaskComposer(
                                         // 48dp minimum touch target; the
                                         // padded row alone measured ~44dp.
                                         .heightIn(min = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
+                                        .clip(MaterialTheme.shapes.extraSmall)
                                         .clickable {
                                             noteExpanded = true
                                         }
@@ -1099,7 +1103,7 @@ internal fun TaskComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp)
-                                        .clip(MaterialTheme.shapes.medium)
+                                        .clip(MaterialTheme.shapes.extraSmall)
                                         .background(colors.surfaceBright)
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                         .animateContentSize(
