@@ -35,6 +35,13 @@ jobs:
           yes | "$sdkmanager" --licenses >/dev/null || true
           "$sdkmanager" --install "platforms;android-37.1" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          if ! bash ./gradlew :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/test.log; then
+            grep -E "FAILED|What went wrong|Exception|Caused by|error:" /tmp/test.log | grep -v "^> Task" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
       - name: Set up CI signing keystore
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
@@ -51,13 +58,6 @@ jobs:
             echo "CI signing configured."
           else
             echo "::notice::CI signing secrets unavailable; release APK will use debug signing."
-          fi
-      - name: Run unit tests
-        run: |
-          set -o pipefail
-          if ! bash ./gradlew :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/test.log; then
-            grep -E "FAILED|What went wrong|Exception|Caused by|error:" /tmp/test.log | grep -v "^> Task" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
-            exit 1
           fi
       - name: Build debug and release APKs
         env:
