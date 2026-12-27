@@ -55,6 +55,9 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -84,6 +87,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -314,12 +318,13 @@ private fun SettingsRow(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
+                // No maxLines: at large font scales the subtitle wraps
+                // onto a second line instead of truncating.
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Normal,
                     color = colors.onSurfaceVariant,
-                    maxLines = 1,
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -872,25 +877,39 @@ private fun LeadChoicePill(
         animationSpec = Motion.fade(200),
         label = "leadPillContainer",
     )
+    // 48dp touch target around the unchanged 40dp visual pill;
+    // selectable gives TalkBack the radio role and selected state.
     Box(
         modifier = modifier
-            .height(40.dp)
-            .clip(CircleShape)
-            .background(containerColor)
-            .border(
-                1.dp,
-                if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else DisabledAlpha.Border) else colors.outlineVariant,
-                CircleShape,
-            )
-            .clickable(enabled = enabled, onClick = onClick),
+            .height(48.dp)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurface.copy(alpha = if (enabled) 1f else DisabledAlpha.Content),
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(CircleShape)
+                .background(containerColor)
+                .border(
+                    1.dp,
+                    if (selected) colors.primary.copy(alpha = if (enabled) 0.6f else DisabledAlpha.Border) else colors.outlineVariant,
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurface.copy(alpha = if (enabled) 1f else DisabledAlpha.Content),
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -992,9 +1011,12 @@ private fun AboutSettingsPage() {
         "Not checked yet"
     }
 
+    // Scrollable: at large font scales (or short windows) the rows and
+    // footer used to overflow/clip instead of scrolling into reach.
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1102,7 +1124,7 @@ private fun AboutSettingsPage() {
                 scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
             },
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(40.dp))
         Text(
             text = "GPL-3.0 licensed · Made by Muhammad Soliman",
             style = MaterialTheme.typography.bodySmall,
