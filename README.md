@@ -6,11 +6,11 @@ A local-first Android task planner in native Kotlin — type tasks the way you'd
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84)
 ![Kotlin](https://img.shields.io/badge/Kotlin-native-7F52FF)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
-![Version](https://img.shields.io/badge/version-1.6-blue)
+![Version](https://img.shields.io/badge/version-2.0-335C78)
 ![Min SDK](https://img.shields.io/badge/minSdk-26-orange)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-TaskFlow pairs a restrained Material 3 interface with on-device storage and deterministic natural-language date recognition. No account, no sync, no tracking — your tasks stay on your phone.
+TaskFlow 2.0 pairs a Material 3 interface — Tide blue by default, progressive blur, spring motion — with on-device storage and deterministic natural-language date recognition. No account, no sync, no tracking — your tasks stay on your phone. The only network call the app makes is checking GitHub Releases for updates, and only if you leave that on.
 
 ## Download
 
@@ -19,17 +19,29 @@ TaskFlow pairs a restrained Material 3 interface with on-device storage and dete
 
 Requires Android 8.0 (API 26) or newer.
 
+## Screenshots
+
+<!-- TODO(Muhammad): drop screenshots here (Today, composer, Search, widget)
+     and replace the line below. Placeholder pending Muhammad's screenshots. -->
+
+_Screenshots coming soon._
+
 ## Features
 
 - **Natural-language dates** — write `Revise mechanics tue 5pm` and TaskFlow recognises the due date and time as you type, highlighting the recognised words right in the title field so you can see exactly what will be parsed. The date words are stripped from the saved title.
-- **Bottom-sheet composer** — add or edit tasks in a sheet that rides the keyboard: title first, an optional note, and schedule / project / priority chips. Press Enter (keyboard Done) to save.
-- **Projects and priorities** — organise tasks into projects (categories) and mark them Low, Medium, or High priority.
-- **Today view with progress ring** — see what's due today, what's upcoming, and how much of today you've cleared at a glance.
-- **Reminders** — a notification two days before a task is due and another 30 minutes before the due time, with a **Complete** action right in the notification. Reminders are rescheduled after a reboot or app update.
-- **Daily briefs** — optional morning (7am) and afternoon (4pm) notifications summarising what's left today, toggleable in Settings.
-- **Themes** — Forest (green), Tide (blue), and AMOLED black, with light/dark support.
+- **Composer that morphs out of the + button** — add or edit tasks in a sheet that grows from the button and rides the keyboard: title first, an optional note, and an icon toolbar for schedule / project / priority. Segmented date and time pickers match every other dialog. Press Enter (keyboard Done) to save; dismissing keeps your draft.
+- **Projects and priorities** — organise tasks into projects (categories), each with a stable pastel colour hashed from its name, and mark tasks Low, Medium, or High priority.
+- **Today view with momentum card** — see what's due today, what's on the horizon (Show all / Show less), and how much of today you've cleared; tap the momentum card to expand the breakdown in place.
+- **Search** — a dedicated blank search page from the top-bar icon, grouping matching Projects (empty ones included) and Tasks, active before completed.
+- **Reminders that arrive** — exact-alarm notifications with a configurable lead time (at due time, 30 minutes, 1 hour or 1 day before) plus a two-days-before heads-up, a **Complete** action in the notification, and rescheduling after reboot, app update or time change. Settings warns you if notification permission is off.
+- **Daily briefs** — optional morning and afternoon notifications summarising what's left today (capped at five titles plus "+N more"), at times you choose, respecting your 12/24-hour setting.
+- **Undo** — completing or deleting a task shows an undo toast, so a stray tap is never final.
+- **Themes** — Tide (blue, the default), Forest (green), and AMOLED black, with light/dark support, a complete tonal colour ladder per theme, and Google Sans Flex (or your system font).
+- **Blur and spring motion** — native progressive blur under the nav, top bar, dialogs and composer, gated by an Appearance toggle and the system reduced-motion setting; a sliding nav pill with motion-only press feedback.
 - **Navigation styles** — choose a full-width bottom bar or a floating pill toolbar in Settings.
-- **Local-first storage** — tasks are stored on-device in a Room database; settings and projects live in DataStore. Nothing leaves the phone.
+- **Home-screen widget and shortcuts** — a Today widget (Jetpack Glance) with a real picker preview, and long-press launcher shortcuts for New task, Search and Today.
+- **In-app updates** — check for new releases in Settings > About (once-daily automatic check, official releases by default, SHA-256-verified downloads), with an opt-in Preview builds toggle for testers.
+- **Local-first storage** — tasks are stored on-device in a Room database; settings and projects live in DataStore. Nothing leaves the phone except the update check.
 
 ## Natural-language examples
 
@@ -46,24 +58,28 @@ Recognised phrases include weekdays (full or abbreviated — `tue`, `tues`, `thu
 
 ## Tech stack
 
-- **Language:** Kotlin (JVM target 17)
-- **UI:** Jetpack Compose with Material 3 (Compose BOM 2025.02.00), single-activity
-- **Storage:** Room 2.6.1 for tasks, DataStore Preferences for settings/projects
+- **Language:** Kotlin 2.2.10 (JVM target 17)
+- **UI:** Jetpack Compose (BOM 2026.11.01) with Material 3, single-activity; Google Sans Flex bundled under the SIL Open Font License
+- **Storage:** Room 2.8.5 for tasks, DataStore Preferences for settings/projects
 - **Async:** Kotlin coroutines + Flow, Lifecycle ViewModel
-- **Notifications:** AlarmManager-scheduled reminders and daily briefs via broadcast receivers
-- **SDKs:** compileSdk 36, targetSdk 35, minSdk 26
-- **CI:** GitHub Actions builds debug and release APKs on every push/PR, publishes the rolling preview pre-release, and publishes full releases from version tags or a manual workflow run
+- **Notifications:** AlarmManager exact-alarm reminders and daily briefs via broadcast receivers
+- **Widget:** Jetpack Glance 1.1.1 (Today widget)
+- **Updates:** GitHub Releases API, SHA-256-verified APK downloads
+- **SDKs:** compileSdk 37.1, targetSdk 35, minSdk 26; AGP 9.3.1, Gradle 9.5.0, KSP 2.3.6
+- **CI:** GitHub Actions builds debug and release APKs on every push to `main` and every PR, publishes a per-build preview pre-release (`preview-<run>-<sha>`) plus a rolling `preview` post, and publishes full releases from version tags or a manual workflow run. CI builds are signed with one persistent key, so they install over each other.
 
 ## Architecture
 
 TaskFlow is a single Gradle module (`:app`) with a deliberately small footprint:
 
 - `MainActivity` hosts the Compose UI and wires the repository, preferences, and reminder scheduling together.
-- `ui/TaskflowApp.kt` contains the main screens (today/upcoming/projects), the task composer sheet, and navigation; `ui/SettingsScreen.kt` covers themes, navigation style, and daily briefs; `ui/theme/Theme.kt` defines the colour schemes, typography, and shapes.
+- `ui/` holds the screens and shared pieces: `TaskflowApp.kt` (shell, navigation host), `TodayScreen.kt`, `TaskListScreen.kt`, `ProjectsScreen.kt`, `SearchScreen.kt`, `SettingsScreen.kt` (Appearance / Notifications / About sub-pages), `TaskComposer.kt` (the morphing composer sheet), `TaskCard.kt`, `Navigation.kt`, `TopBar.kt`, `Dialogs.kt` (segmented dialogs), `ProgressiveBlur.kt`, `Motion.kt` (spring tokens), `Haptics.kt`, `EmptyState.kt`, `UpdateDialog.kt`, and `ui/theme/Theme.kt` (colour schemes, typography, shapes).
 - `core/data/` holds the Room entity, DAO, database, and repository.
 - `core/nlp/NaturalLanguageParser.kt` is a self-contained, deterministic parser (no ML, no network) that returns the cleaned title, due date/time, and the exact character ranges it consumed — which is what powers the in-field highlighting. It has unit tests under `app/src/test/`.
 - `core/preferences/` wraps DataStore for theme, navigation, daily-brief, and project settings.
-- `notifications/` schedules and delivers task reminders and daily briefs.
+- `core/update/` checks GitHub Releases for in-app updates.
+- `notifications/` schedules and delivers task reminders and daily briefs, including channel/exact-alarm health checks.
+- `widget/` is the Glance Today home-screen widget and its data layer.
 
 ## Project structure
 
@@ -85,18 +101,25 @@ TaskFlow/
 │       │   │   ├── notifications/     # Reminders + daily briefs
 │       │   │   └── ui/
 │       │   │       ├── TaskflowApp.kt
-│       │   │       ├── SettingsScreen.kt
+│       │   │       ├── TodayScreen.kt / TaskListScreen.kt
+│       │   │       ├── ProjectsScreen.kt / SearchScreen.kt
+│       │   │       ├── TaskComposer.kt / TaskCard.kt
+│       │   │       ├── SettingsScreen.kt / UpdateDialog.kt
+│       │   │       ├── Navigation.kt / TopBar.kt / Dialogs.kt
+│       │   │       ├── ProgressiveBlur.kt / Motion.kt / Haptics.kt
 │       │   │       └── theme/Theme.kt
 │       │   └── res/
 │       └── test/                      # Unit tests (parser)
 ├── build.gradle.kts
 ├── settings.gradle.kts
+├── CHANGELOG.md
+├── LICENSE
 └── gradlew
 ```
 
 ## Build from source
 
-Requirements: JDK 17 and the Android SDK (Android Studio recommended), with SDK platform 36 installed.
+Requirements: JDK 17 and the Android SDK (Android Studio recommended), with SDK platform 37.1 installed.
 
 ```bash
 git clone https://github.com/MoTheAmazing/TaskFlow.git
@@ -127,7 +150,7 @@ Note that Android only installs an APK as an update when the application ID (`co
 
 ## Contributing
 
-Issues and pull requests are welcome. Changes are usually developed on a branch, tested via the preview APK that CI publishes for the PR, and merged once verified. Please keep the app local-first: no accounts, no network calls, no analytics.
+Issues and pull requests are welcome. Changes are usually developed on a branch, tested via the preview APK that CI publishes for the PR, and merged once verified. Please keep the app local-first: no accounts, no analytics, and no network calls beyond the GitHub Releases update check.
 
 ## License
 
