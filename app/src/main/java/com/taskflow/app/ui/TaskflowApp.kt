@@ -4,7 +4,6 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -45,14 +44,22 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -121,7 +128,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     var query by remember { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var composerProject by remember { mutableStateOf("Personal") }
-    var showComposer by remember { mutableStateOf(false) }
+    // The composer observes this state in its own restart scope. Reading it
+    // here would recompose Scaffold and relayout the FAB on every toggle.
+    val showComposer = remember { mutableStateOf(false) }
     var autoUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
     // Automatic update check: at most once a day, and never for a version the
     // user already dismissed with "Later". Manual checks live in About.
@@ -156,7 +165,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     // underneath it would expire unseen, so opening the composer
     // dismisses any showing toast.
     LaunchedEffect(showComposer) {
-        if (showComposer) snackbarHostState.currentSnackbarData?.dismiss()
+        snapshotFlow { showComposer.value }.collect { visible ->
+            if (visible) snackbarHostState.currentSnackbarData?.dismiss()
+        }
     }
     val coroutineScope = rememberCoroutineScope()
     val completeTask: (Task) -> Unit = { task ->
@@ -177,15 +188,26 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
     }
+    val morphState = remember { ComposerMorphState() }
     val addTask = {
+        morphState.originRect = morphState.fabRect
+        morphState.originIsFab = true
         editingTask = null
         composerProject = "Personal"
-        showComposer = true
+        showComposer.value = true
     }
     val addTaskToProject: (String) -> Unit = { project ->
+        morphState.originRect = morphState.fabRect
+        morphState.originIsFab = true
         editingTask = null
         composerProject = project
-        showComposer = true
+        showComposer.value = true
+    }
+    // Single FAB tap semantics: real FAB and composer exit-phase
+    // re-open taps (intercepted above the FAB) both call this.
+    val fabClick = {
+        selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
+            ?.let(addTaskToProject) ?: addTask()
     }
     val openSettings = {
         previousDestination = destination.takeUnless { it == Destination.SETTINGS } ?: previousDestination
@@ -229,6 +251,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     }
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
+      CompositionLocalProvider(LocalComposerMorph provides morphState) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
             (context as? MainActivity)?.window?.let { window ->
@@ -244,16 +267,30 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
         val blurEnabled = isBlurEnabled(context)
-        val composerBlurRadius by animateDpAsState(
-            targetValue = if (showComposer) 18.dp else 0.dp,
-            animationSpec = Motion.gentle(),
-            label = "composerBlurRadius",
-        )
+        // Composer backdrop blur is applied in the layer phase
+        // below (graphicsLayer renderEffect reading progress
+        // there). Reading the radius in composition recomposed
+        // the whole Scaffold every animation frame, and
+        // uniformBlur dropping its modifier at radius 0 changed
+        // the modifier chain structure on every toggle — both
+        // read as jank/ghosting during spam.
         val showFloatingNav = destination != Destination.SETTINGS &&
             destination != Destination.SEARCH && floatingNavigation
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-                modifier = Modifier.uniformBlur(blurEnabled, composerBlurRadius),
+                modifier = if (blurEnabled) {
+                    Modifier.graphicsLayer {
+                        val r = 18.dp.toPx() *
+                            morphState.progress.value.coerceIn(0f, 1f)
+                        renderEffect = if (r > 0.5f) {
+                            BlurEffect(r, r, TileMode.Decal)
+                        } else {
+                            null
+                        }
+                    }
+                } else {
+                    Modifier
+                },
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
                 snackbarHost = {
@@ -311,14 +348,23 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         ) + fadeOut(Motion.fade(130)),
                     ) {
                         FloatingActionButton(
-                            onClick = {
-                                selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
-                                    ?.let(addTaskToProject) ?: addTask()
-                            },
+                            onClick = fabClick,
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.padding(bottom = if (floatingNavigation) 100.dp else 8.dp),
+                            modifier = Modifier
+                                .padding(bottom = if (floatingNavigation) 100.dp else 8.dp)
+                                .onGloballyPositioned { morphState.fabRect = it.boundsInRoot() }
+                                .graphicsLayer {
+                                    // Morph surface replaces the FAB.
+                                    // Continuous alpha (the old 0.01
+                                    // threshold snapped the FAB on/off
+                                    // against the morph blob). Tap
+                                    // target stays for spam re-open.
+                                    val t = (morphState.progress.value / 0.08f)
+                                        .coerceIn(0f, 1f)
+                                    alpha = 1f - t * t * (3f - 2f * t)
+                                },
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "Add task", modifier = Modifier.size(26.dp))
                         }
@@ -366,7 +412,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 Box(
                     modifier = Modifier
                         .edgeProgressiveBlur(
-                            enabled = blurEnabled && !showComposer,
+                            // NOT gated on showComposer: flipping
+                            // this boolean added/removed the whole
+                            // progressive-blur modifier instantly on
+                            // every toggle, snapping top/bottom edge
+                            // blur on/off against the morph.
+                            enabled = blurEnabled,
                             topStripFraction = topStripFraction,
                             bottomEnabled = showFloatingNav,
                         )
@@ -455,7 +506,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             },
                             allTasks = tasks,
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                             onAdd = addTask,
                         )
@@ -466,7 +517,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
                             },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                             compactTasks = true,
                         )
@@ -487,7 +538,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             tasks = tasks.filter { it.category == selectedProject }
                                 .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                             emptyTitle = "No tasks yet",
                             emptyMessage = "Tasks you add to this project will appear here.",
@@ -497,7 +548,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             subtitle = "Look at everything you’ve moved forward.",
                             tasks = tasks.filter { it.isCompleted },
                             onComplete = completeTask,
-                            onEdit = { editingTask = it; showComposer = true },
+                            onEdit = { editingTask = it; showComposer.value = true },
                             onDelete = viewModel::delete,
                         )
                         Destination.SETTINGS -> SettingsScreen(
@@ -555,7 +606,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 projects = matchingProjects,
                                 allTasks = tasks,
                                 onComplete = completeTask,
-                                onEdit = { editingTask = it; showComposer = true },
+                                onEdit = { editingTask = it; showComposer.value = true },
                                 onDelete = viewModel::delete,
                                 onOpenProject = { category ->
                                     selectedProject = category
@@ -620,7 +671,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     visible = destination != Destination.SETTINGS &&
                         destination != Destination.SEARCH &&
                         floatingNavigation,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            val p = morphState.progress.value.coerceIn(0f, 1f)
+                            alpha = 1f - p
+                            translationY = 12.dp.toPx() * p
+                        },
                     enter = fadeIn(Motion.fade(190)) +
                         slideInVertically(Motion.standard()) { it / 3 } +
                         scaleIn(initialScale = 0.96f, animationSpec = Motion.snappy()),
@@ -640,21 +697,22 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             // from `visible`, so rapid open/close reverses one spring
             // instead of unmount/remount restarting the enter animation.
             TaskComposer(
-                visible = showComposer,
+                visibleState = showComposer,
                 task = editingTask,
                 initialCategory = composerProject,
                 projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                onDismiss = { showComposer = false },
+                onDismiss = { showComposer.value = false },
+                onReopen = fabClick,
                 onDelete = {
                     editingTask?.let(viewModel::delete)
-                    showComposer = false
+                    showComposer.value = false
                 },
                 onSave = { title, description, category, priority, dueAt, hasDueTime ->
                     viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
                     if (dueAt != null && taskRemindersEnabled) {
                         (context as? MainActivity)?.requestReminderPermissionIfNeeded()
                     }
-                    showComposer = false
+                    showComposer.value = false
                 },
             )
             autoUpdate?.let { info ->
@@ -667,4 +725,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
     }
+      }
+
 }
