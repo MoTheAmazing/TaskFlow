@@ -436,7 +436,7 @@ private fun AppearanceSettingsPage(
         item {
             NavigationChoice(
                 title = "Full-width",
-                subtitle = "Keep the current bottom bar",
+                subtitle = "A classic bottom bar, edge to edge",
                 floating = false,
                 selected = !floatingNavigation,
                 onClick = { onFloatingNavigationChange(false) }, position = SegmentPosition.FIRST,
@@ -445,7 +445,7 @@ private fun AppearanceSettingsPage(
         item {
             NavigationChoice(
                 title = "Floating",
-                subtitle = "A compact toolbar above the edge",
+                subtitle = "The default — a compact toolbar above the edge",
                 floating = true,
                 selected = floatingNavigation,
                 onClick = { onFloatingNavigationChange(true) }, position = SegmentPosition.LAST,
