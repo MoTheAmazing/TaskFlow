@@ -206,8 +206,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     // Single FAB tap semantics: real FAB and composer exit-phase
     // re-open taps (intercepted above the FAB) both call this.
     val fabClick = {
-        selectedProject?.takeIf { destination == Destination.PROJECT_TASKS }
-            ?.let(addTaskToProject) ?: addTask()
+        // Input lockout: ignore FAB taps while the composer morph
+        // or keyboard animation is still running.
+        if (!morphState.inputLocked) {
+            selectedProject
+                ?.takeIf { destination == Destination.PROJECT_TASKS }
+                ?.let(addTaskToProject) ?: addTask()
+        }
     }
     val openSettings = {
         previousDestination = destination.takeUnless { it == Destination.SETTINGS } ?: previousDestination
