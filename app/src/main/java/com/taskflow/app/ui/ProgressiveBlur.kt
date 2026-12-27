@@ -195,7 +195,7 @@ internal fun Modifier.edgeProgressiveBlur(
 internal val FEED_BOTTOM_CLEARANCE = 192.dp
 
 /** Height of the search-results melt strip under the search field. */
-internal val SEARCH_TOP_STRIP = 28.dp
+internal val SEARCH_TOP_STRIP = 64.dp
 
 /**
  * Scroll-gated top strip blur for the search results list: results melt
@@ -215,7 +215,7 @@ internal fun Modifier.searchTopStripBlur(
     enabled: Boolean,
     gate: Float,
     stripFraction: Float,
-    maxRadius: Dp = 18.dp,
+    maxRadius: Dp = 24.dp,
 ): Modifier {
     if (!enabled) return this
     val g = gate.coerceIn(0f, 1f)
@@ -223,10 +223,16 @@ internal fun Modifier.searchTopStripBlur(
     val max = maxRadius * g
     return this.blur {
         blurRadiusSpec = BlurRadiusSpec.verticalGradient(
+            // Same long gradual curve as the top-bar melt
+            // (24 -> 15 -> 9 -> 4 -> 1.5 -> 0), scaled to max:
+            // the old 3-stop ramp over a 28dp strip read as a
+            // blurred band under a hard black cutoff.
             listOf(
                 BlurStop(fraction = 0.0f, radius = max),
-                BlurStop(fraction = strip * 0.35f, radius = max * 0.5f),
-                BlurStop(fraction = strip * 0.70f, radius = max * 0.18f),
+                BlurStop(fraction = strip * 0.25f, radius = max * 0.625f),
+                BlurStop(fraction = strip * 0.50f, radius = max * 0.375f),
+                BlurStop(fraction = strip * 0.75f, radius = max * 0.167f),
+                BlurStop(fraction = strip * 0.90f, radius = max * 0.0625f),
                 BlurStop(fraction = strip, radius = 0.dp),
                 BlurStop(fraction = 1.0f, radius = 0.dp),
             ),
