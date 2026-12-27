@@ -113,6 +113,11 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         false,
     )
+    val blurEnabled = themePreferences.blurEnabled.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        true,
+    )
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -265,6 +270,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUseSystemFont(enabled: Boolean) {
         viewModelScope.launch { themePreferences.setUseSystemFont(enabled) }
+    }
+
+    fun setBlurEnabled(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setBlurEnabled(enabled) }
     }
 
     fun addProject(name: String) {
