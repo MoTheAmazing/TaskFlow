@@ -452,7 +452,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                     // the morph is card-sized; the
                                     // composer root also z-orders
                                     // above the Scaffold FAB.
-                                    val span = if (morphState.originIsFab) 0.08f else 0.02f
+                                    // Wide gradual span both ways: the
+                                    // 0.02 card-origin span popped the
+                                    // FAB back in the final 2% (flash
+                                    // on every card close). Composer
+                                    // z-orders above the FAB, so a
+                                    // gradual fade under the morph is
+                                    // safe even card-behind-FAB.
+                                    val span = 0.18f
                                     val t = (morphState.progress.value / span)
                                         .coerceIn(0f, 1f)
                                     alpha = 1f - t * t * (3f - 2f * t)
