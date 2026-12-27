@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -342,6 +343,11 @@ internal fun TodayScreen(
                                     // tap (that ghosted horribly).
                                     morphState?.originRect = nextUpRect
                                     morphState?.originIsFab = false
+                                    morphState?.originColor = lerp(
+                                        colors.primaryContainer,
+                                        colors.onPrimaryContainer,
+                                        0.08f,
+                                    )
                                     onEdit(nextDueTask)
                                 },
                                 shape = MaterialTheme.shapes.large,
