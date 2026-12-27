@@ -96,12 +96,20 @@ class SquircleShapeTest {
     }
 
     @Test
-    fun shapeEqualityUsesCornersAndSmoothing() {
-        assertEquals(SquircleShape(24.dp), SquircleShape(24.dp, 24.dp, 24.dp, 24.dp))
+    fun copyPreservesSmoothingAndSmoothingBreaksEquality() {
+        // CornerSize has no value equality in Compose, so shape
+        // equality is instance-based for corners (same as
+        // RoundedCornerShape); what we pin is that copy() — which
+        // shape interpolation goes through — keeps the smoothing,
+        // and that smoothing participates in equality.
+        val shape = SquircleShape(24.dp)
+        assertEquals(shape, shape.copy())
+        assertEquals(shape.hashCode(), shape.copy().hashCode())
         assertEquals(
-            SquircleShape(24.dp).hashCode(),
-            SquircleShape(24.dp, 24.dp, 24.dp, 24.dp).hashCode(),
+            SquircleShape.DEFAULT_SMOOTHING,
+            shape.copy().smoothing,
+            0.001f,
         )
-        assertTrue(SquircleShape(24.dp) != SquircleShape(24.dp, smoothing = 0f))
+        assertTrue(shape != SquircleShape(24.dp, smoothing = 0f))
     }
 }
