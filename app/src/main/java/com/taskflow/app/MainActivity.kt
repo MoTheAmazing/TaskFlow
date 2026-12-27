@@ -187,6 +187,29 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Undo for delete(): re-insert the exact task snapshot (same id,
+    // createdAt, due date/time, priority, completion state) and put its
+    // reminders back the way setCompleted()/save() would. schedule()
+    // re-derives both alarms from dueAt and gates on reminders being
+    // enabled and the instants still being ahead (with the immediate
+    // reminder if a timed task is now inside its lead window), so a
+    // restored task never gets a stale or duplicate alarm. A completed
+    // task stays reminder-free. Note: a reminder notification that was
+    // already showing when the task was deleted is not re-posted; only
+    // future alarms come back.
+    fun restore(task: Task) {
+        viewModelScope.launch {
+            repository.save(task)
+            if (task.isCompleted) {
+                reminderScheduler.cancel(task.id)
+                NotificationManagerCompat.from(getApplication()).cancel(task.id.hashCode())
+            } else {
+                reminderScheduler.schedule(task)
+            }
+            TodayWidgetUpdater.refresh(getApplication())
+        }
+    }
+
     fun setDarkTheme(enabled: Boolean) {
         viewModelScope.launch {
             themePreferences.setDarkTheme(enabled)
