@@ -1,3 +1,11 @@
 <resources>
     <color name="startup_background">#171D19</color>
+    <!-- Tide (blue) dark palette; see values/colors.xml. -->
+    <color name="widget_preview_background">#101820</color>
+    <color name="widget_preview_card">#1A242C</color>
+    <color name="widget_preview_on_background">#E7EAEC</color>
+    <color name="widget_preview_on_surface_variant">#C1CBD1</color>
+    <color name="widget_preview_primary">#88BAD8</color>
+    <color name="widget_preview_badge">#25485C</color>
+    <color name="widget_preview_on_badge">#D8EBF5</color>
 </resources>

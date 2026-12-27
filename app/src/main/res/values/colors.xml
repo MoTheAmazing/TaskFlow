@@ -5,4 +5,14 @@
          notification accent stays on-brand independently of the
          launcher icon background. -->
     <color name="notification_color">#335C78</color>
+    <!-- Static widget-picker preview palette: mirrors the default Tide
+         (blue) theme in ui/theme/Theme.kt (the live Glance widget
+         recolours itself; the picker preview cannot). -->
+    <color name="widget_preview_background">#EEF2F5</color>
+    <color name="widget_preview_card">#F7FAFC</color>
+    <color name="widget_preview_on_background">#202822</color>
+    <color name="widget_preview_on_surface_variant">#52616D</color>
+    <color name="widget_preview_primary">#335C78</color>
+    <color name="widget_preview_badge">#CBDCE8</color>
+    <color name="widget_preview_on_badge">#1D3D52</color>
 </resources>

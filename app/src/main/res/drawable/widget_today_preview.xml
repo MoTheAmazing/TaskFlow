@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- android:previewImage fallback for pre-Android 12 widget pickers,
+     which cannot render previewLayout. Abstract echo of the preview
+     layout: header bar, badge and three task cards. Android 12+ uses
+     @layout/widget_today_preview instead. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/widget_preview_background" />
+    <item
+        android:bottom="158dp"
+        android:drawable="@drawable/widget_preview_on_background_bar"
+        android:left="14dp"
+        android:right="150dp"
+        android:top="14dp" />
+    <item
+        android:bottom="142dp"
+        android:drawable="@drawable/widget_preview_primary_bar"
+        android:left="14dp"
+        android:right="190dp"
+        android:top="36dp" />
+    <item
+        android:bottom="150dp"
+        android:drawable="@drawable/widget_preview_badge"
+        android:left="196dp"
+        android:right="14dp"
+        android:top="16dp" />
+    <item
+        android:bottom="104dp"
+        android:drawable="@drawable/widget_preview_card"
+        android:left="14dp"
+        android:right="14dp"
+        android:top="56dp" />
+    <item
+        android:bottom="66dp"
+        android:drawable="@drawable/widget_preview_card"
+        android:left="14dp"
+        android:right="14dp"
+        android:top="94dp" />
+    <item
+        android:bottom="28dp"
+        android:drawable="@drawable/widget_preview_card"
+        android:left="14dp"
+        android:right="14dp"
+        android:top="132dp" />
+    <item
+        android:bottom="112dp"
+        android:drawable="@drawable/widget_preview_dot"
+        android:left="24dp"
+        android:right="218dp"
+        android:top="68dp" />
+    <item
+        android:bottom="74dp"
+        android:drawable="@drawable/widget_preview_dot"
+        android:left="24dp"
+        android:right="218dp"
+        android:top="106dp" />
+    <item
+        android:bottom="36dp"
+        android:drawable="@drawable/widget_preview_dot"
+        android:left="24dp"
+        android:right="218dp"
+        android:top="144dp" />
+</layer-list>
