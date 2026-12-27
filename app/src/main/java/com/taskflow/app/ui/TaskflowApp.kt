@@ -188,6 +188,27 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         }
     }
+    // Same toast as completion (themed host above the FAB, Short = 4s):
+    // delete is immediate, Undo restores the exact task snapshot and
+    // reschedules its reminders. Covers every delete entry point,
+    // including the composer's Delete (the sheet closes first, then the
+    // toast shows in the Scaffold host). Opening the composer dismisses
+    // a showing toast, as with completion, so Undo can't expire unseen
+    // under the sheet.
+    val deleteTask: (Task) -> Unit = { task ->
+        viewModel.delete(task)
+        coroutineScope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "Task deleted",
+                actionLabel = "Undo",
+                withDismissAction = true,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.restore(task)
+            }
+        }
+    }
     val morphState = remember { ComposerMorphState() }
     val addTask = {
         morphState.originRect = morphState.fabRect
@@ -512,7 +533,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             allTasks = tasks,
                             onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer.value = true },
-                            onDelete = viewModel::delete,
+                            onDelete = deleteTask,
                             onAdd = addTask,
                         )
                         Destination.UPCOMING -> TaskListScreen(
@@ -523,7 +544,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             },
                             onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer.value = true },
-                            onDelete = viewModel::delete,
+                            onDelete = deleteTask,
                             compactTasks = true,
                         )
                         Destination.PROJECTS -> ProjectsScreen(
@@ -544,7 +565,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
                             onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer.value = true },
-                            onDelete = viewModel::delete,
+                            onDelete = deleteTask,
                             emptyTitle = "No tasks yet",
                             emptyMessage = "Tasks you add to this project will appear here.",
                         )
@@ -554,7 +575,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             tasks = tasks.filter { it.isCompleted },
                             onComplete = completeTask,
                             onEdit = { editingTask = it; showComposer.value = true },
-                            onDelete = viewModel::delete,
+                            onDelete = deleteTask,
                         )
                         Destination.SETTINGS -> SettingsScreen(
                             colorTheme = colorTheme,
@@ -612,7 +633,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 allTasks = tasks,
                                 onComplete = completeTask,
                                 onEdit = { editingTask = it; showComposer.value = true },
-                                onDelete = viewModel::delete,
+                                onDelete = deleteTask,
                                 onOpenProject = { category ->
                                     selectedProject = category
                                     query = ""
@@ -709,7 +730,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 onDismiss = { showComposer.value = false },
                 onReopen = fabClick,
                 onDelete = {
-                    editingTask?.let(viewModel::delete)
+                    editingTask?.let(deleteTask)
                     showComposer.value = false
                 },
                 onSave = { title, description, category, priority, dueAt, hasDueTime ->
