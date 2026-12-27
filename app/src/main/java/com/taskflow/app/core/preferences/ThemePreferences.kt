@@ -57,8 +57,13 @@ class ThemePreferences(context: Context) {
             else -> ColorTheme.BLUE
         }
     }
+    /**
+     * Floating toolbar is the default for new installs. A saved choice
+     * is always honoured: only a missing value falls back to floating,
+     * so anyone who explicitly picked full-width keeps it.
+     */
     val floatingNavigation: Flow<Boolean> = store.data.map { preferences ->
-        preferences[floatingNavigationKey] ?: false
+        preferences[floatingNavigationKey] ?: true
     }
     val dailyBriefEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[dailyBriefEnabledKey] ?: false
