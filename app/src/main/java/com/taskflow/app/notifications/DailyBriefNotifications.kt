@@ -158,9 +158,9 @@ class DailyBriefReceiver : BroadcastReceiver() {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            // Brand colour: same blue as the launcher icon background, so
+            // Brand colour: Ocean, the Tide/brand blue, so
             // the status-bar check and shade accent match the app icon.
-            .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
+            .setColor(ContextCompat.getColor(context, R.color.notification_color))
             .setContentTitle(if (slot == DailyBriefScheduler.SLOT_MORNING) "Good morning" else "Your afternoon brief")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(details))
