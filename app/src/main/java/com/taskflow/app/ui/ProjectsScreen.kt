@@ -119,14 +119,14 @@ internal fun ProjectsScreen(
                         }
                         IconButton(
                             onClick = { onAddTask(name) },
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "Add task to $name", tint = colors.primary, modifier = Modifier.size(20.dp))
                         }
                         if (!name.equals("Personal", ignoreCase = true)) {
                             IconButton(
                                 onClick = { projectPendingDelete = name },
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     Icons.Rounded.Delete,

@@ -1061,6 +1061,9 @@ internal fun TaskComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp)
+                                        // 48dp minimum touch target; the
+                                        // padded row alone measured ~44dp.
+                                        .heightIn(min = 48.dp)
                                         .clip(MaterialTheme.shapes.small)
                                         .clickable {
                                             noteExpanded = true
