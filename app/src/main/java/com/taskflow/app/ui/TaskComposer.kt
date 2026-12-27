@@ -465,6 +465,36 @@ internal fun TaskComposer(
     var keyboardHideFired by remember { mutableStateOf(false) }
     val imeInsets = WindowInsets.ime
     val visibleState = rememberUpdatedState(visible)
+    // Frozen bottom anchor (px), null = follow the real IME inset.
+    // Muhammad pinpointed the spam bounce: re-opening while the
+    // keyboard is in the last bit of its hide animation. imePadding
+    // then reverses direction mid-morph, dragging the sheet bottom
+    // (and sheetBounds, hence the clip origin) down then back up —
+    // the jump. So once a full IME height is known, the sheet
+    // bottom is pinned to that cached height for the whole
+    // close/re-open cycle and the keyboard catches up underneath
+    // it; we re-sync to the real inset only when settled open
+    // (real inset back at the cached height, so no visible step)
+    // or settled closed (zero-size sheet). First ever open has no
+    // cache and follows the real inset as before.
+    var cachedImeHeightPx by remember { mutableStateOf(0) }
+    var frozenImeAnchorPx by remember { mutableStateOf<Int?>(null) }
+    var anchorJob by remember { mutableStateOf<Job?>(null) }
+    // Cache the full IME height while settled open (also tracks
+    // keyboard resizes, e.g. emoji panel, while open).
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            Triple(
+                visibleState.value,
+                sheetProgress.value >= 0.999f,
+                imeInsets.getBottom(density),
+            )
+        }.collect { (vis, settled, imeBottom) ->
+            if (vis && settled && imeBottom > 0) {
+                cachedImeHeightPx = imeBottom
+            }
+        }
+    }
     val dismissState = rememberUpdatedState(dismissSheet)
     val onReopenState = rememberUpdatedState(onReopen)
     LaunchedEffect(Unit) {
@@ -480,6 +510,29 @@ internal fun TaskComposer(
                 if (morphOrigin == null) {
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
+                }
+                // Pin the sheet bottom at the cached full IME
+                // height (if known) so a keyboard still descending
+                // from the last close — or reversing back up —
+                // cannot drag the morph. Re-sync once settled open
+                // AND the real inset is back at the cached height;
+                // timeout covers a keyboard that comes back at a
+                // different height (or not at all).
+                anchorJob?.cancel()
+                if (cachedImeHeightPx > 0) {
+                    frozenImeAnchorPx = cachedImeHeightPx
+                    val target = cachedImeHeightPx
+                    anchorJob = launch {
+                        withTimeoutOrNull(800L) {
+                            snapshotFlow {
+                                sheetProgress.value >= 0.999f &&
+                                    imeInsets.getBottom(density) >= target - 2
+                            }.first { it }
+                        }
+                        if (visibleState.value) {
+                            frozenImeAnchorPx = null
+                        }
+                    }
                 }
                 // Cancel any pending keyboard hide: spam re-open
                 // keeps keyboard + focus exactly where they are.
@@ -511,6 +564,14 @@ internal fun TaskComposer(
                     )
                 }
             } else {
+                // Freeze the anchor for the exit too: the keyboard
+                // descends underneath a sheet whose bottom stays
+                // put, so a mid-hide re-open (above) never sees the
+                // anchor move. Keyboard hide timing is unchanged.
+                anchorJob?.cancel()
+                if (cachedImeHeightPx > 0) {
+                    frozenImeAnchorPx = cachedImeHeightPx
+                }
                 dragJob?.cancel()
                 // Menus are NOT reset here: collapsing an expanded
                 // footer pill (animateContentSize) shrinks the sheet
@@ -540,6 +601,11 @@ internal fun TaskComposer(
                     if (!visibleState.value) {
                         dragOffset.snapTo(0f)
                         morphOrigin = null
+                        // Settled closed: sheet is zero-size, safe
+                        // to follow the real inset again. A re-open
+                        // before the keyboard finishes hiding
+                        // re-freezes at the cached height on open.
+                        frozenImeAnchorPx = null
                         scheduleMenuExpanded = false
                         projectMenuExpanded = false
                         priorityMenuExpanded = false
@@ -686,10 +752,20 @@ internal fun TaskComposer(
                             }
                         }
                     }
-                    // Bottom edge = IME top by construction. This is
-                    // the whole fix for gap/collision/inconsistency:
-                    // layout tracks the real keyboard, drawing morphs.
-                    .imePadding()
+                    // Bottom edge = IME top by construction when
+                    // following the real inset. While frozen, the
+                    // bottom is pinned at the cached full IME
+                    // height instead (see frozenImeAnchorPx) so a
+                    // reversing keyboard cannot drag the morph;
+                    // the two are equal at freeze/re-sync moments,
+                    // so switching branches never steps.
+                    .then(
+                        frozenImeAnchorPx?.let { anchorPx ->
+                            Modifier.padding(
+                                bottom = with(density) { anchorPx.toDp() },
+                            )
+                        } ?: Modifier.imePadding(),
+                    )
                     .onGloballyPositioned { sheetBounds = it.boundsInRoot() }
                     .graphicsLayer {
                         translationY = dragOffset.value
@@ -996,7 +1072,29 @@ internal fun TaskComposer(
                                         sheetProgress.value, 0.15f, 0.45f,
                                     )
                                 }
-                                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
+                                // Frozen anchor: derive the nav-bar
+                                // remainder from the cached IME
+                                // height, not the live inset — as
+                                // the keyboard descends below the
+                                // nav bar, exclude(ime) would grow
+                                // this padding and stretch the
+                                // sheet mid-exit/re-open.
+                                .then(
+                                    frozenImeAnchorPx?.let { anchorPx ->
+                                        Modifier.padding(
+                                            bottom = with(density) {
+                                                (
+                                                    WindowInsets.navigationBars
+                                                        .getBottom(density) -
+                                                        anchorPx
+                                                    ).coerceAtLeast(0).toDp()
+                                            },
+                                        )
+                                    } ?: Modifier.windowInsetsPadding(
+                                        WindowInsets.navigationBars
+                                            .exclude(WindowInsets.ime),
+                                    ),
+                                )
                                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
