@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
@@ -124,6 +126,62 @@ internal fun Modifier.edgeProgressiveBlur(
  * so every feed scrolls the same.
  */
 internal val FEED_BOTTOM_CLEARANCE = 192.dp
+
+/** Height of the search-results melt strip under the search field. */
+internal val SEARCH_TOP_STRIP = 28.dp
+
+/**
+ * Scroll-gated top strip blur for the search results list: results melt
+ * as they pass under the search field, but ONLY in proportion to how far
+ * the list has actually scrolled ([gate] 0 at rest -> 1 once scrolled a
+ * strip-height). At rest every stop is 0dp, so the first heading is
+ * fully sharp — the blur-everywhere prototype (PR #28) blurred it at
+ * rest, which is why it was parked. The modifier stays attached with
+ * zero radii at rest so its structure never flips mid-scroll.
+ *
+ * [stripFraction] is [SEARCH_TOP_STRIP] as a fraction of the list
+ * height. Callers pass enabled=false in battery saver / below API 31
+ * (see [isBlurEnabled]) and show a plain divider instead.
+ */
+internal fun Modifier.searchTopStripBlur(
+    enabled: Boolean,
+    gate: Float,
+    stripFraction: Float,
+    maxRadius: Dp = 18.dp,
+): Modifier {
+    if (!enabled) return this
+    val g = gate.coerceIn(0f, 1f)
+    val strip = stripFraction.coerceIn(0.01f, 0.25f)
+    val max = maxRadius * g
+    return this.blur {
+        blurRadiusSpec = BlurRadiusSpec.verticalGradient(
+            listOf(
+                BlurStop(fraction = 0.0f, radius = max),
+                BlurStop(fraction = strip * 0.35f, radius = max * 0.5f),
+                BlurStop(fraction = strip * 0.70f, radius = max * 0.18f),
+                BlurStop(fraction = strip, radius = 0.dp),
+                BlurStop(fraction = 1.0f, radius = 0.dp),
+            ),
+        )
+    }
+}
+
+/**
+ * Backdrop blur for composer dropdown menus (Compose 1.13 popup window
+ * blur): the sheet and page behind the menu soften so the segmented
+ * cards separate without a heavy scrim. Battery saver / below API 31:
+ * radius 0 and no window scrim — the composer keeps its existing
+ * menu-open scrim darkening as the fallback separation.
+ */
+@Composable
+internal fun blurredPopupProperties(): PopupProperties {
+    val enabled = isBlurEnabled(LocalContext.current)
+    return PopupProperties(
+        focusable = false,
+        blurBehindRadius = if (enabled) 12.dp else 0.dp,
+        scrimAlpha = if (enabled) 0.08f else 0f,
+    )
+}
 
 /** Uniform blur for the page behind the composer sheet. */
 internal fun Modifier.uniformBlur(enabled: Boolean, radius: Dp): Modifier {
