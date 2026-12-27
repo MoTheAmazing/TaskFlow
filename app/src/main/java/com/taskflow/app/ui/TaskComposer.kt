@@ -554,7 +554,7 @@ internal fun TaskComposer(
                 // old <0.05 recapture could grab a FAB rect that
                 // had shifted (nav drop / keyboard) mid-spam and
                 // teleport the clip rect.
-                if (morphOrigin == null) {
+                if (morphOrigin == null || sheetProgress.value < 0.05f) {
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
                     morphOriginColor = morphState?.originColor
