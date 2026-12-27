@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -286,16 +287,28 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
         label = "completionCorner",
     )
     val buttonShape = RoundedCornerShape(cornerRadius.dp)
-    // Pop on check, then settle back to exactly 1.0 (never stuck enlarged).
+    // One timeline for the whole pop: dip -> overshoot -> exactly 1.0
+    // in 420ms. The old version chained two springs (pop to 1.12, then
+    // gentle back to 1.0); simulated, that takes ~850ms to settle, so
+    // the 550ms commit below fired while the circle was still at
+    // ~1.06 shrinking fast, and the list exit fade then cut it off
+    // mid-shrink -- the visible end jump. Keyframes also remove the
+    // snapTo(0.85) discontinuity and the velocity-dead handoff
+    // between the two springs. Timeline ends at 420ms, commit at
+    // 500ms: removal only ever starts from a settled circle.
     val scale = remember { Animatable(1f) }
     LaunchedEffect(shownChecked) {
         if (shownChecked) {
-            scale.snapTo(0.85f)
-            scale.animateTo(1.12f, Motion.pop())
-            // Critically damped settle: standard() is underdamped and
-            // undershot below 1.0, reading as a jump as the circle
-            // finished shrinking.
-            scale.animateTo(1f, Motion.gentle())
+            scale.animateTo(
+                1f,
+                keyframes {
+                    durationMillis = 420
+                    1f at 0
+                    0.88f at 70
+                    1.12f at 190
+                    1f at 420
+                },
+            )
         } else {
             scale.animateTo(1f, Motion.standard())
         }
@@ -332,7 +345,7 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                             view.confirmHaptic()
                             pendingCheck = true
                             pendingJob = scope.launch {
-                                delay(550)
+                                delay(500)
                                 // Don't clear pendingCheck here: shownChecked
                                 // would flip false until the DB write lands,
                                 // snapping corner/scale back and replaying
