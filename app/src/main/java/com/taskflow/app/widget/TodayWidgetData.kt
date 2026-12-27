@@ -22,7 +22,7 @@ internal const val MAX_WIDGET_TASKS = 5
 
 internal data class WidgetAppearance(
     val darkTheme: Boolean? = null,
-    val colorTheme: ColorTheme = ColorTheme.GREEN,
+    val colorTheme: ColorTheme = ColorTheme.BLUE,
 )
 
 internal data class WidgetTaskItem(

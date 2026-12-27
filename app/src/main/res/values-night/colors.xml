@@ -1,5 +1,5 @@
 <resources>
-    <color name="startup_background">#171D19</color>
+    <color name="startup_background">#101820</color>
     <!-- Tide (blue) dark palette; see values/colors.xml. -->
     <color name="widget_preview_background">#101820</color>
     <color name="widget_preview_card">#1A242C</color>

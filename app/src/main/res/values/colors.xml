@@ -1,5 +1,5 @@
 <resources>
-    <color name="startup_background">#F7F6F2</color>
+    <color name="startup_background">#EEF2F5</color>
     <!-- Notification accent: Ocean, the Tide primary / brand blue
          (#335C78 in ui/theme/Theme.kt). Kept as its own colour so the
          notification accent stays on-brand independently of the

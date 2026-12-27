@@ -115,7 +115,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (isSystemInDarkTheme()) Color(0xFF171D19) else Color(0xFFF7F6F2)),
+                .background(if (isSystemInDarkTheme()) Color(0xFF101820) else Color(0xFFEEF2F5)),
         )
         return
     }
