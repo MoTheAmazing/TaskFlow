@@ -251,7 +251,7 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "+${snapshot.overflowCount} more in Taskflow",
+                            text = "+${snapshot.overflowCount} more in TaskFlow",
                             style = TextStyle(
                                 color = palette.onSurfaceVariant,
                                 fontSize = 11.sp,

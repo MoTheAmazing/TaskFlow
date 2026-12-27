@@ -43,11 +43,18 @@ class ThemePreferences(context: Context) {
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
 
     val darkTheme: Flow<Boolean?> = store.data.map { preferences -> preferences[darkThemeKey] }
+    /**
+     * Tide blue is the default for new installs. A saved choice is
+     * always honoured as-is: only a missing/unrecognised value falls
+     * back to blue, so anyone who explicitly picked Forest (or AMOLED)
+     * keeps it. Installs that never touched the setting have no saved
+     * value and move from the old green default to blue.
+     */
     val colorTheme: Flow<ColorTheme> = store.data.map { preferences ->
         when (preferences[colorThemeKey]) {
-            ColorTheme.BLUE.name -> ColorTheme.BLUE
+            ColorTheme.GREEN.name -> ColorTheme.GREEN
             ColorTheme.AMOLED_BLACK.name -> ColorTheme.AMOLED_BLACK
-            else -> ColorTheme.GREEN
+            else -> ColorTheme.BLUE
         }
     }
     val floatingNavigation: Flow<Boolean> = store.data.map { preferences ->
