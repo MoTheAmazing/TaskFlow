@@ -24,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -54,13 +52,10 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun TopBar(
-    darkTheme: Boolean,
-    canToggleTheme: Boolean,
     settingsPage: Boolean,
     searchPage: Boolean,
     settingsPageTitle: String = "Settings",
     projectPageTitle: String?,
-    onThemeClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onBackClick: () -> Unit,
     onSearchClick: () -> Unit,
@@ -125,29 +120,6 @@ internal fun TopBar(
         ) {
             IconButton(onClick = onSearchClick) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
-            }
-        }
-        AnimatedVisibility(
-            visible = !settingsPage && !searchPage && canToggleTheme,
-            enter = fadeIn(Motion.fade(180)),
-            exit = fadeOut(Motion.fade(130)),
-        ) {
-            IconButton(onClick = onThemeClick) {
-                AnimatedContent(
-                    targetState = darkTheme,
-                    transitionSpec = {
-                        (fadeIn(Motion.fade(180)) + scaleIn(initialScale = 0.72f, animationSpec = Motion.snappy()))
-                            .togetherWith(fadeOut(Motion.fade(120)) + scaleOut(targetScale = 0.72f, animationSpec = Motion.snappy()))
-                    },
-                    label = "themeToggleIcon",
-                ) { isDark ->
-                    Icon(
-                        if (isDark) Icons.Rounded.LightMode else Icons.Rounded.NightsStay,
-                        contentDescription = if (isDark) "Switch to light theme" else "Switch to dark theme",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
             }
         }
         AnimatedVisibility(
