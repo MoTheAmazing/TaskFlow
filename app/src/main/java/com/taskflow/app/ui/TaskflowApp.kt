@@ -442,7 +442,18 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                     // threshold snapped the FAB on/off
                                     // against the morph blob). Tap
                                     // target stays for spam re-open.
-                                    val t = (morphState.progress.value / 0.08f)
+                                    // Edit-origin morph shrinks to a
+                                    // card that may sit behind the
+                                    // FAB: fading the FAB back in at
+                                    // 8% progress flashed it over the
+                                    // still-visible morph surface.
+                                    // Non-FAB origins keep the FAB
+                                    // hidden until the final 2%, when
+                                    // the morph is card-sized; the
+                                    // composer root also z-orders
+                                    // above the Scaffold FAB.
+                                    val span = if (morphState.originIsFab) 0.08f else 0.02f
+                                    val t = (morphState.progress.value / span)
                                         .coerceIn(0f, 1f)
                                     alpha = 1f - t * t * (3f - 2f * t)
                                 },
@@ -732,13 +743,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 )
                 Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                 TopBar(
-                    darkTheme = darkTheme,
-                    canToggleTheme = colorTheme != ColorTheme.AMOLED_BLACK,
                     settingsPage = destination == Destination.SETTINGS,
                     searchPage = destination == Destination.SEARCH,
                     settingsPageTitle = settingsPage.title,
                     projectPageTitle = "Projects".takeIf { destination == Destination.PROJECT_TASKS },
-                    onThemeClick = { viewModel.setDarkTheme(!darkTheme) },
                     onSettingsClick = openSettings,
                     onSearchClick = openSearch,
                     onBackClick = {
