@@ -338,6 +338,12 @@ internal fun TodayScreen(
                         if (nextDueTask != null) {
                             Surface(
                                 onClick = {
+                                    // Same lockout as FAB/card taps:
+                                    // ignore while a morph/keyboard
+                                    // transition is still running.
+                                    if (morphState?.inputLocked == true) {
+                                        return@Surface
+                                    }
                                     // Morph from this row, not a stale
                                     // origin left by a previous card/FAB
                                     // tap (that ghosted horribly).
