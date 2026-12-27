@@ -88,6 +88,7 @@ internal fun TaskListScreen(
                     compact = compactTasks,
                     modifier = Modifier.animateItem(
                         placementSpec = Motion.gentle(),
+                        fadeInSpec = Motion.effects(),
                         fadeOutSpec = Motion.fade(240),
                     ),
                 )

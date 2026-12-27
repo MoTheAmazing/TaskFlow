@@ -91,6 +91,7 @@ internal fun ProjectsScreen(
                     onClick = { onOpenProject(name) },
                     modifier = Modifier.animateItem(
                         placementSpec = Motion.gentle(),
+                        fadeInSpec = Motion.effects(),
                         fadeOutSpec = Motion.fade(220),
                     ),
                     shape = MaterialTheme.shapes.large,
