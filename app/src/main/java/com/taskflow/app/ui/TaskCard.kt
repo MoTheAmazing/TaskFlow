@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -29,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
@@ -69,6 +69,10 @@ import com.taskflow.app.core.data.Task
 import com.taskflow.app.ui.theme.projectColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun TaskCard(
@@ -89,6 +93,7 @@ internal fun TaskCard(
         if (morphState?.inputLocked == true) return
         morphState?.originRect = cardRect
         morphState?.originIsFab = false
+        morphState?.originCornerRadius = 24.dp
         morphState?.originColor = null
         onClick()
     }
@@ -247,23 +252,50 @@ internal fun TaskCard(
 private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val view = LocalView.current
+    // Optimistic check: completing removes the card from the list, so
+    // writing immediately killed the square->circle morph before it
+    // played. Show the checked state locally first, then commit after
+    // the morph/pop settle; the removal + Undo toast follow as before.
+    // Tapping again during the wait cancels the completion. Unchecking
+    // stays immediate (nothing disappears).
+    var pendingCheck by remember { mutableStateOf(false) }
+    var pendingJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val shownChecked = checked || pendingCheck
+    LaunchedEffect(checked) {
+        if (checked) pendingCheck = false
+    }
     val borderColor by animateColorAsState(
-        if (checked) colors.primary else colors.outline,
+        if (shownChecked) colors.primary else colors.outline,
         animationSpec = Motion.fade(190),
         label = "completionBorder",
     )
     val fillColor by animateColorAsState(
-        if (checked) colors.primary else Color.Transparent,
+        if (shownChecked) colors.primary else Color.Transparent,
         animationSpec = Motion.fade(190),
         label = "completionFill",
     )
+    // Shape morph (spatial, so it may overshoot): unchecked is a rounded
+    // square, checked rounds all the way into a circle as the check pops
+    // in. Radius past half the 25dp box is just a circle, so the spring
+    // overshoot clamps visually instead of distorting. Colour/fill stay
+    // on the effects fades above.
+    val cornerRadius by animateFloatAsState(
+        targetValue = if (shownChecked) 12.5f else 8f,
+        animationSpec = Motion.snappy(),
+        label = "completionCorner",
+    )
+    val buttonShape = RoundedCornerShape(cornerRadius.dp)
     // Pop on check, then settle back to exactly 1.0 (never stuck enlarged).
     val scale = remember { Animatable(1f) }
-    LaunchedEffect(checked) {
-        if (checked) {
+    LaunchedEffect(shownChecked) {
+        if (shownChecked) {
             scale.snapTo(0.85f)
-            scale.animateTo(1.12f, spring(dampingRatio = 0.45f, stiffness = 500f))
-            scale.animateTo(1f, Motion.standard())
+            scale.animateTo(1.12f, Motion.pop())
+            // Critically damped settle: standard() is underdamped and
+            // undershot below 1.0, reading as a jump as the circle
+            // finished shrinking.
+            scale.animateTo(1f, Motion.gentle())
         } else {
             scale.animateTo(1f, Motion.standard())
         }
@@ -271,7 +303,7 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
     // Layout slot stays 36dp (card height/alignment unchanged) while
     // the toggleable hit area is the full 48dp minimum, overflowing
     // 6dp a side into the card padding and title gap. The visible
-    // circle stays 25dp. toggleable gives TalkBack the checkbox role
+    // shape stays 25dp. toggleable gives TalkBack the checkbox role
     // and checked state; the label names the task and the action.
     Box(
         modifier = Modifier.size(36.dp),
@@ -283,11 +315,33 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                 .clip(CircleShape)
                 .semantics {
                     contentDescription =
-                        if (checked) "Mark $taskTitle incomplete" else "Mark $taskTitle complete"
+                        if (shownChecked) "Mark $taskTitle incomplete" else "Mark $taskTitle complete"
                 }
-                .toggleable(value = checked, role = Role.Checkbox) {
-                    if (checked) view.tickHaptic() else view.confirmHaptic()
-                    onClick()
+                .toggleable(value = shownChecked, role = Role.Checkbox) {
+                    when {
+                        pendingCheck -> {
+                            pendingJob?.cancel()
+                            pendingCheck = false
+                            view.tickHaptic()
+                        }
+                        checked -> {
+                            view.tickHaptic()
+                            onClick()
+                        }
+                        else -> {
+                            view.confirmHaptic()
+                            pendingCheck = true
+                            pendingJob = scope.launch {
+                                delay(550)
+                                // Don't clear pendingCheck here: shownChecked
+                                // would flip false until the DB write lands,
+                                // snapping corner/scale back and replaying
+                                // the pop. LaunchedEffect(checked) clears it
+                                // once the real state arrives.
+                                onClick()
+                            }
+                        }
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -295,16 +349,16 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                 modifier = Modifier
                     .size(25.dp)
                     .scale(scale.value)
-                    .clip(CircleShape)
+                    .clip(buttonShape)
                     .background(fillColor)
-                    .border(1.7.dp, borderColor, CircleShape),
+                    .border(1.7.dp, borderColor, buttonShape),
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedVisibility(
-                    visible = checked,
+                    visible = shownChecked,
                     enter = scaleIn(
                         initialScale = 0.4f,
-                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                        animationSpec = Motion.popIn(),
                     ) + fadeIn(Motion.fade(150)),
                     exit = scaleOut(
                         targetScale = 0.4f,
