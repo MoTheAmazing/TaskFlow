@@ -15,7 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -51,6 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -115,7 +119,7 @@ internal fun TaskCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    CompletionButton(checked = task.isCompleted, onClick = onComplete)
+                    CompletionButton(checked = task.isCompleted, taskTitle = task.title, onClick = onComplete)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -128,8 +132,14 @@ internal fun TaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = { openEdit() }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "Edit task", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                // 48dp touch target in the same 36dp layout slot: the
+                // button overflows its slot by 6dp a side (into the card
+                // padding / title gap, still inside the card) so the
+                // card's height and the 20dp icon are unchanged.
+                Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    IconButton(onClick = { openEdit() }, modifier = Modifier.requiredSize(48.dp)) {
+                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "Edit ${task.title}", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
             Row(
@@ -229,7 +239,7 @@ internal fun TaskCard(
 }
 
 @Composable
-private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
+private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val view = LocalView.current
     val borderColor by animateColorAsState(
@@ -253,42 +263,58 @@ private fun CompletionButton(checked: Boolean, onClick: () -> Unit) {
             scale.animateTo(1f, Motion.standard())
         }
     }
+    // Layout slot stays 36dp (card height/alignment unchanged) while
+    // the toggleable hit area is the full 48dp minimum, overflowing
+    // 6dp a side into the card padding and title gap. The visible
+    // circle stays 25dp. toggleable gives TalkBack the checkbox role
+    // and checked state; the label names the task and the action.
     Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable {
-                if (checked) view.tickHaptic() else view.confirmHaptic()
-                onClick()
-            },
+        modifier = Modifier.size(36.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(25.dp)
-                .scale(scale.value)
+                .requiredSize(48.dp)
                 .clip(CircleShape)
-                .background(fillColor)
-                .border(1.7.dp, borderColor, CircleShape),
+                .semantics {
+                    contentDescription =
+                        if (checked) "Mark $taskTitle incomplete" else "Mark $taskTitle complete"
+                }
+                .toggleable(value = checked, role = Role.Checkbox) {
+                    if (checked) view.tickHaptic() else view.confirmHaptic()
+                    onClick()
+                },
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedVisibility(
-                visible = checked,
-                enter = scaleIn(
-                    initialScale = 0.4f,
-                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-                ) + fadeIn(Motion.fade(150)),
-                exit = scaleOut(
-                    targetScale = 0.4f,
-                    animationSpec = Motion.snappy(),
-                ) + fadeOut(Motion.fade(120)),
+            Box(
+                modifier = Modifier
+                    .size(25.dp)
+                    .scale(scale.value)
+                    .clip(CircleShape)
+                    .background(fillColor)
+                    .border(1.7.dp, borderColor, CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = "Mark incomplete",
-                    tint = colors.onPrimary,
-                    modifier = Modifier.size(16.dp),
-                )
+                AnimatedVisibility(
+                    visible = checked,
+                    enter = scaleIn(
+                        initialScale = 0.4f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                    ) + fadeIn(Motion.fade(150)),
+                    exit = scaleOut(
+                        targetScale = 0.4f,
+                        animationSpec = Motion.snappy(),
+                    ) + fadeOut(Motion.fade(120)),
+                ) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        // Label lives on the toggleable target above; a
+                        // second description here would double-announce.
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -349,7 +375,7 @@ internal fun UpcomingPreview(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CompletionButton(checked = task.isCompleted, onClick = onComplete)
+            CompletionButton(checked = task.isCompleted, taskTitle = task.title, onClick = onComplete)
             Spacer(Modifier.width(8.dp))
             Text(task.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
