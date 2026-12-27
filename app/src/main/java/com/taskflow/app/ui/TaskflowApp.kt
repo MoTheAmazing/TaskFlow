@@ -224,6 +224,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         if (!morphState.inputLocked) {
         morphState.originRect = morphState.fabRect
         morphState.originIsFab = true
+        morphState.originCornerRadius = 24.dp
         editingTask = null
         composerProject = "Personal"
         showComposer.value = true
@@ -233,6 +234,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         if (!morphState.inputLocked) {
         morphState.originRect = morphState.fabRect
         morphState.originIsFab = true
+        morphState.originCornerRadius = 24.dp
         editingTask = null
         composerProject = project
         showComposer.value = true
@@ -308,6 +310,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
                 morphState.originRect = morphState.fabRect
                 morphState.originIsFab = true
+                morphState.originCornerRadius = 24.dp
                 editingTask = null
                 composerProject = request.category
                     ?.takeIf { it in savedProjects } ?: "Personal"
