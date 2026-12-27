@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.room.Room
 import com.taskflow.app.MainActivity
 import com.taskflow.app.R
@@ -147,7 +148,7 @@ class DailyBriefReceiver : BroadcastReceiver() {
         val details = if (dueToday.isEmpty()) {
             summary
         } else {
-            dueToday.joinToString(separator = "\n") { it.title }
+            dailyBriefDetails(dueToday.map { it.title })
         }
         val openApp = PendingIntent.getActivity(
             context,
@@ -157,6 +158,9 @@ class DailyBriefReceiver : BroadcastReceiver() {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            // Brand colour: same blue as the launcher icon background, so
+            // the status-bar check and shade accent match the app icon.
+            .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
             .setContentTitle(if (slot == DailyBriefScheduler.SLOT_MORNING) "Good morning" else "Your afternoon brief")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(details))
@@ -225,4 +229,27 @@ class NotificationRescheduleReceiver : BroadcastReceiver() {
             }
         }
     }
+}
+
+private const val MAX_BRIEF_ITEMS = 5
+private const val MAX_BRIEF_TITLE_CHARS = 60
+
+/**
+ * Expanded daily-brief body, capped so a long list cannot push the
+ * notification past a readable height: at most [MAX_BRIEF_ITEMS] titles,
+ * each collapsed to one line and ellipsised, then a "+N more" line for
+ * anything hidden. The summary line already carries the full count.
+ */
+internal fun dailyBriefDetails(titles: List<String>): String {
+    val shown = titles.take(MAX_BRIEF_ITEMS).map { title ->
+        val oneLine = title.replace(Regex("\\s+"), " ").trim()
+        if (oneLine.length > MAX_BRIEF_TITLE_CHARS) {
+            oneLine.take(MAX_BRIEF_TITLE_CHARS - 1).trimEnd() + "\u2026"
+        } else {
+            oneLine
+        }
+    }
+    val hidden = titles.size - shown.size
+    val lines = if (hidden > 0) shown + "+$hidden more" else shown
+    return lines.joinToString(separator = "\n")
 }
