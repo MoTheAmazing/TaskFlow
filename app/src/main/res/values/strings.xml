@@ -1,4 +1,10 @@
 <resources>
     <string name="widget_today_label">Today</string>
     <string name="widget_today_description">View today\'s incomplete and overdue tasks at a glance.</string>
+    <string name="shortcut_new_task_short">New task</string>
+    <string name="shortcut_new_task_long">Create a new task</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search tasks and projects</string>
+    <string name="shortcut_today_short">Today</string>
+    <string name="shortcut_today_long">Open today\'s tasks</string>
 </resources>

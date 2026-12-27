@@ -1,6 +1,7 @@
 package com.taskflow.app
 
 import android.Manifest
+import android.content.Intent
 import android.app.Application
 import android.content.pm.PackageManager
 import android.os.Build
@@ -27,6 +28,7 @@ import com.taskflow.app.notifications.NotificationHealth
 import com.taskflow.app.notifications.TaskReminderScheduler
 import com.taskflow.app.ui.TaskflowApp
 import com.taskflow.app.widget.TodayWidgetUpdater
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -40,6 +42,22 @@ data class ThemeAppearance(
     val colorTheme: ColorTheme,
 )
 
+/** Where a launcher shortcut / deep link wants the app to land. */
+enum class ShortcutAction { NEW_TASK, SEARCH, TODAY }
+
+/**
+ * One shortcut/deep-link request. [id] makes every tap distinct so
+ * tapping the same shortcut twice is handled twice. A NEW_TASK
+ * request only opens the composer, optionally prefilled with
+ * [title]/[category] — it never saves a task by itself.
+ */
+data class ShortcutRequest(
+    val id: Long,
+    val action: ShortcutAction,
+    val title: String? = null,
+    val category: String? = null,
+)
+
 class MainActivity : ComponentActivity() {
     private val viewModel: TaskViewModel by viewModels()
     private val notificationPermission = registerForActivityResult(
@@ -50,9 +68,30 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NotificationHealth.ensureChannels(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Cold start from a shortcut/deep link. On a restore
+        // (rotation, process death) the intent is the same one that
+        // already landed, so don't replay it and pop the composer
+        // open again unasked.
+        if (savedInstanceState == null) {
+            handleShortcutIntent(intent)
+        }
         setContent {
             TaskflowApp(viewModel)
         }
+    }
+
+    // singleTop: a shortcut tapped while TaskFlow is already running
+    // (foreground or in the back stack top) arrives here instead of
+    // creating a second activity.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcutIntent(intent)
+    }
+
+    private fun handleShortcutIntent(intent: Intent?) {
+        val request = parseShortcutIntent(intent) ?: return
+        viewModel.onShortcutRequest(request)
     }
 
     fun requestReminderPermissionIfNeeded() {
@@ -63,6 +102,54 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+
+    companion object {
+        const val ACTION_NEW_TASK = "com.taskflow.app.action.NEW_TASK"
+        const val ACTION_SEARCH = "com.taskflow.app.action.SEARCH"
+        const val ACTION_TODAY = "com.taskflow.app.action.TODAY"
+        const val EXTRA_TITLE = "com.taskflow.app.extra.TITLE"
+        const val EXTRA_CATEGORY = "com.taskflow.app.extra.CATEGORY"
+    }
+}
+
+/**
+ * Parses a launcher-shortcut action or a taskflow:// deep link
+ * (taskflow://new|search|today, optionally ?title=&category= or the
+ * matching extras / EXTRA_TEXT) into a [ShortcutRequest]. Returns
+ * null for a plain launcher start. Pure parsing: no task is created
+ * here, a new-task request only prefills the composer for review.
+ */
+internal fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
+    if (intent == null) return null
+    val action = when (intent.action) {
+        MainActivity.ACTION_NEW_TASK -> ShortcutAction.NEW_TASK
+        MainActivity.ACTION_SEARCH -> ShortcutAction.SEARCH
+        MainActivity.ACTION_TODAY -> ShortcutAction.TODAY
+        Intent.ACTION_VIEW -> when (intent.data?.host?.lowercase()) {
+            "new" -> ShortcutAction.NEW_TASK
+            "search" -> ShortcutAction.SEARCH
+            "today" -> ShortcutAction.TODAY
+            else -> return null
+        }
+        else -> return null
+    }
+    val title = (
+        intent.getStringExtra(MainActivity.EXTRA_TITLE)
+            ?: intent.getStringExtra(Intent.EXTRA_TEXT)
+            ?: intent.data?.getQueryParameter("title")
+            ?: intent.data?.getQueryParameter("text")
+        )?.trim()?.takeIf { it.isNotEmpty() }
+    val category = (
+        intent.getStringExtra(MainActivity.EXTRA_CATEGORY)
+            ?: intent.data?.getQueryParameter("category")
+            ?: intent.data?.getQueryParameter("project")
+        )?.trim()?.takeIf { it.isNotEmpty() }
+    return ShortcutRequest(
+        id = System.nanoTime(),
+        action = action,
+        title = title,
+        category = category,
+    )
 }
 
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
@@ -113,6 +200,19 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         false,
     )
+    /** Pending shortcut/deep-link request, consumed by TaskflowApp. */
+    val shortcutRequest = MutableStateFlow<ShortcutRequest?>(null)
+
+    fun onShortcutRequest(request: ShortcutRequest) {
+        shortcutRequest.value = request
+    }
+
+    fun consumeShortcutRequest(id: Long) {
+        if (shortcutRequest.value?.id == id) {
+            shortcutRequest.value = null
+        }
+    }
+
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
