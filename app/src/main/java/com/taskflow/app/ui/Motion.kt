@@ -52,12 +52,17 @@ object Motion {
      * as a task leaves the list (complete/delete) or comes back
      * (Undo). Spatial, so a slight overshoot on return is the point —
      * the card expands a touch past its slot and settles. Alpha rides
-     * [effects] separately so it never overshoots. Stiffness 460
-     * settles in roughly 350ms: quick enough that the Undo toast and
-     * the collapse read as one event, slow enough to see the shrink.
+     * [effects] separately so it never overshoots.
+     *
+     * Asymmetric on purpose: leaving is brisk (stiffness 720, settles
+     * in roughly 280ms — done, gone, toast reads as one event) while
+     * returning is gentler (stiffness 300, roughly 430ms) so the card
+     * visibly grows back into its slot. Spring settle time scales with
+     * 1/sqrt(stiffness), so those are ~20% faster / ~25% slower than
+     * the old shared 460.
      */
-    fun <T> leaveReturn(): SpringSpec<T> =
-        spring(dampingRatio = 0.75f, stiffness = 460f)
+    fun <T> leaveReturn(leaving: Boolean): SpringSpec<T> =
+        spring(dampingRatio = 0.75f, stiffness = if (leaving) 720f else 300f)
 
     /** Bouncy scale-in for small badges/checks appearing (0.4–0.6 → 1). */
     fun <T> popIn(): SpringSpec<T> =
@@ -77,6 +82,14 @@ object Motion {
      */
     fun <T> effects(): SpringSpec<T> =
         spring(dampingRatio = 1f, stiffness = 400f)
+
+    /**
+     * Alpha paired with [leaveReturn]: same asymmetry so fade keeps
+     * pace with collapse/expand (625 leaving, 256 returning, vs the
+     * old shared 400 — again ~20% faster / ~25% slower in time).
+     */
+    fun <T> effects(leaving: Boolean): SpringSpec<T> =
+        spring(dampingRatio = 1f, stiffness = if (leaving) 625f else 256f)
 
     /**
      * Composer morph progress: critically damped (M3 effects spring).
