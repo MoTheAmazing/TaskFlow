@@ -5,11 +5,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -171,6 +175,11 @@ internal fun TodayScreen(
             // Tap expands in place (spring via animateContentSize).
             Card(
                 onClick = { momentumExpanded = !momentumExpanded },
+                // No grey ripple highlight over primaryContainer
+                // (same lesson as the nav pill); press feedback is
+                // the expand spring itself.
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(
                     containerColor = colors.primaryContainer,
@@ -280,8 +289,10 @@ internal fun TodayScreen(
                 }
                 AnimatedVisibility(
                     visible = momentumExpanded,
-                    enter = fadeIn(Motion.fade(200)),
-                    exit = fadeOut(Motion.fade(120)),
+                    // Spring height both ways: fade-only exit made
+                    // close snap shut harshly while open sprang.
+                    enter = expandVertically(Motion.standard()) + fadeIn(Motion.fade(200)),
+                    exit = shrinkVertically(Motion.standard()) + fadeOut(Motion.fade(140)),
                 ) {
                     Column(
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
