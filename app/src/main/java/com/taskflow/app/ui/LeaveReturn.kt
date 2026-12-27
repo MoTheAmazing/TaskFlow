@@ -251,8 +251,8 @@ private fun <T> animateEntry(
     scope.launch {
         try {
             coroutineScope {
-                launch { entry.spatial.animateTo(target, Motion.leaveReturn()) }
-                launch { entry.effects.animateTo(target, Motion.effects()) }
+                launch { entry.spatial.animateTo(target, Motion.leaveReturn(leaving = target == 0f)) }
+                launch { entry.effects.animateTo(target, Motion.effects(leaving = target == 0f)) }
             }
         } catch (e: CancellationException) {
             // Retargeted by a newer animateTo (undo/complete spam) or
