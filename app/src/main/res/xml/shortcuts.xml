@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcuts: long-press the app icon.
+     Each intent targets MainActivity explicitly; with singleTop the
+     running activity receives it via onNewIntent. New task only opens
+     the composer (prefilled if a title extra is supplied) — nothing
+     is saved until the user taps Add task. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_task"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_task"
+        android:shortcutShortLabel="@string/shortcut_new_task_short"
+        android:shortcutLongLabel="@string/shortcut_new_task_long">
+        <intent
+            android:action="com.taskflow.app.action.NEW_TASK"
+            android:targetPackage="com.taskflow.app"
+            android:targetClass="com.taskflow.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="com.taskflow.app.action.SEARCH"
+            android:targetPackage="com.taskflow.app"
+            android:targetClass="com.taskflow.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="today"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="com.taskflow.app.action.TODAY"
+            android:targetPackage="com.taskflow.app"
+            android:targetClass="com.taskflow.app.MainActivity" />
+    </shortcut>
+</shortcuts>

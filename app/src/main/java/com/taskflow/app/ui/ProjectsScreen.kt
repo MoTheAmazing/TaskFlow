@@ -21,8 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -30,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,56 +142,46 @@ internal fun ProjectsScreen(
         }
     }
     if (showAddProject) {
-        AlertDialog(
+        TaskflowDialog(
             onDismissRequest = { showAddProject = false },
-            title = { Text("Create a project") },
-            text = {
-                OutlinedTextField(
-                    value = projectName,
-                    onValueChange = { projectName = it },
-                    singleLine = true,
-                    label = { Text("Project name") },
-                    shape = MaterialTheme.shapes.small,
-                )
+            title = "Create a project",
+            confirmLabel = "Create",
+            onConfirm = {
+                onAddProject(projectName)
+                projectName = ""
+                showAddProject = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onAddProject(projectName)
-                        projectName = ""
-                        showAddProject = false
-                    },
-                    enabled = projectName.isNotBlank(),
-                ) { Text("Create") }
+            confirmEnabled = projectName.isNotBlank(),
+            dismissLabel = "Cancel",
+            onDismiss = {
+                projectName = ""
+                showAddProject = false
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        projectName = ""
-                        showAddProject = false
-                    },
-                ) { Text("Cancel") }
-            },
-        )
+        ) {
+            OutlinedTextField(
+                value = projectName,
+                onValueChange = { projectName = it },
+                singleLine = true,
+                label = { Text("Project name") },
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
     projectPendingDelete?.let { name ->
-        AlertDialog(
+        TaskflowDialog(
             onDismissRequest = { projectPendingDelete = null },
-            title = { Text("Delete $name?") },
-            text = { Text("Its tasks will be kept and moved to Personal.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        view.rejectHaptic()
-                        onDeleteProject(name)
-                        projectPendingDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                ) { Text("Delete") }
+            title = "Delete $name?",
+            confirmLabel = "Delete",
+            onConfirm = {
+                view.rejectHaptic()
+                onDeleteProject(name)
+                projectPendingDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { projectPendingDelete = null }) { Text("Cancel") }
-            },
-        )
+            confirmDestructive = true,
+            dismissLabel = "Cancel",
+        ) {
+            Text("Its tasks will be kept and moved to Personal.")
+        }
     }
 }
