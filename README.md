@@ -8,6 +8,7 @@ tracking: your tasks stay on your phone.
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84)
 ![Kotlin](https://img.shields.io/badge/Kotlin-native-7F52FF)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
+![Version](https://img.shields.io/badge/version-2.0-335C78)
 ![Min SDK](https://img.shields.io/badge/minSdk-26-orange)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
