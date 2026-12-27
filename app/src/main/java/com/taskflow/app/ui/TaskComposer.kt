@@ -661,11 +661,12 @@ internal fun TaskComposer(
 
     val blurOn = rememberBlurEnabled()
     val baseScrim = if (blurOn) 0.20f else 0.32f
-    // With dropdown backdrop blur on, the window blur + its light scrim
-    // separate the menu, so the sheet scrim stays put; without blur
-    // (battery saver / pre-API-31) the extra darkening is the fallback.
+    // Menu separation is this animated scrim deepening only. The
+    // popup window blurBehind/scrim used before applied to the
+    // whole window behind the menu — including the sheet itself —
+    // and snapped off on selection, flashing the popup shade.
     val menuScrim by animateFloatAsState(
-        targetValue = if (anyMenuOpen && !blurOn) baseScrim + 0.10f else baseScrim,
+        targetValue = if (anyMenuOpen) baseScrim + 0.10f else baseScrim,
         animationSpec = Motion.fade(200),
         label = "composerMenuScrim",
     )
@@ -1795,7 +1796,7 @@ private fun SegmentedMenu(
         containerColor = Color.Transparent,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        properties = blurredPopupProperties(),
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
