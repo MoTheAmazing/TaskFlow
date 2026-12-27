@@ -1,5 +1,10 @@
 <resources>
     <color name="startup_background">#F7F6F2</color>
+    <!-- Notification accent: Ocean, the Tide primary / brand blue
+         (#335C78 in ui/theme/Theme.kt). Kept as its own colour so the
+         notification accent stays on-brand independently of the
+         launcher icon background. -->
+    <color name="notification_color">#335C78</color>
     <!-- Static widget-picker preview palette: mirrors the default Tide
          (blue) theme in ui/theme/Theme.kt (the live Glance widget
          recolours itself; the picker preview cannot). -->
