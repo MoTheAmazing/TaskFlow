@@ -1,0 +1,38 @@
+name: Bug report
+description: Something isn't working as expected
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Please check the [latest release](https://github.com/MoTheAmazing/TaskFlow/releases/latest) first.
+  - type: textarea
+    id: description
+    attributes: {label: What happened?}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: Steps to reproduce}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: What did you expect?}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: TaskFlow version, placeholder: "2.0 or preview-222"}
+    validations: {required: true}
+  - type: input
+    id: device
+    attributes: {label: Device and Android version}
+    validations: {required: true}
+  - type: textarea
+    id: media
+    attributes: {label: Screenshots or recording}
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - {label: "Searched existing issues, not a duplicate.", required: true}
+        - {label: "Not a security issue (see SECURITY.md).", required: true}

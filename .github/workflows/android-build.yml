@@ -11,6 +11,8 @@ on:
         required: false
         type: string
         default: ""
+# Write is needed only to publish preview/release posts. Fork PRs get a
+# read-only token and no secrets from GitHub regardless.
 permissions:
   contents: write
 concurrency:
@@ -21,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -32,6 +36,7 @@ jobs:
           "$sdkmanager" --install "platforms;android-37.1" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
       - name: Set up CI signing keystore
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
           ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
@@ -42,17 +47,16 @@ jobs:
             keystore_path="$RUNNER_TEMP/taskflow-ci-signing.jks"
             printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
             chmod 600 "$keystore_path"
-            {
-              echo "ANDROID_KEYSTORE_PATH=$keystore_path"
-              echo "ANDROID_SIGNING_STORE_PASSWORD=$ANDROID_SIGNING_STORE_PASSWORD"
-              echo "ANDROID_SIGNING_KEY_ALIAS=$ANDROID_SIGNING_KEY_ALIAS"
-              echo "ANDROID_SIGNING_KEY_PASSWORD=$ANDROID_SIGNING_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
             echo "CI signing configured."
           else
             echo "::notice::CI signing secrets unavailable; release APK will use debug signing."
           fi
       - name: Build debug and release APKs
+        env:
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
           set -o pipefail
           if ! bash ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace 2>&1 | tee /tmp/build.log; then

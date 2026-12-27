@@ -17,3 +17,15 @@ local.properties
 # IDE
 .idea/
 *.iml
+
+# Secrets / local config (defence in depth)
+.env*
+*.pem
+*.key
+*.p12
+google-services.json
+key.properties
+signing.properties
+*.apk
+*.aab
+.DS_Store
