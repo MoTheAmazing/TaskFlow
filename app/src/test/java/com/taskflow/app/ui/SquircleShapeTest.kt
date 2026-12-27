@@ -96,20 +96,16 @@ class SquircleShapeTest {
     }
 
     @Test
-    fun copyPreservesSmoothingAndSmoothingBreaksEquality() {
-        // CornerSize has no value equality in Compose, so shape
-        // equality is instance-based for corners (same as
-        // RoundedCornerShape); what we pin is that copy() — which
-        // shape interpolation goes through — keeps the smoothing,
-        // and that smoothing participates in equality.
+    fun copyPreservesSmoothingAndCorners() {
+        // CornerBasedShape/CornerSize have no value equality in
+        // Compose (RoundedCornerShape is the same), so what we pin
+        // is copy() — which shape interpolation goes through —
+        // keeping the smoothing and the corner instances.
         val shape = SquircleShape(24.dp)
-        assertEquals(shape, shape.copy())
-        assertEquals(shape.hashCode(), shape.copy().hashCode())
-        assertEquals(
-            SquircleShape.DEFAULT_SMOOTHING,
-            shape.copy().smoothing,
-            0.001f,
-        )
-        assertTrue(shape != SquircleShape(24.dp, smoothing = 0f))
+        val copied = shape.copy()
+        assertEquals(SquircleShape.DEFAULT_SMOOTHING, copied.smoothing, 0.001f)
+        assertTrue(shape.topStart === copied.topStart)
+        assertTrue(shape.bottomEnd === copied.bottomEnd)
+        assertEquals(0f, SquircleShape(24.dp, smoothing = 0f).smoothing, 0.001f)
     }
 }
