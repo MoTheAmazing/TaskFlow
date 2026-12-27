@@ -44,16 +44,19 @@ object NotificationHealth {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
         ensureChannels(context)
         val notificationManager = context.getSystemService(NotificationManager::class.java)
-        return listOf(TASK_REMINDERS_CHANNEL_ID, DAILY_BRIEFS_CHANNEL_ID).firstOrNull { channelId ->
-            notificationManager.getNotificationChannel(channelId)?.importance ==
-                NotificationManager.IMPORTANCE_NONE
-        }
+        val channelIds = listOf(TASK_REMINDERS_CHANNEL_ID, DAILY_BRIEFS_CHANNEL_ID)
+        return firstDisabledChannel(
+            channelIds,
+            channelIds.associateWith { channelId ->
+                notificationManager.getNotificationChannel(channelId)?.importance
+            },
+        )
     }
 
     fun canScheduleExactAlarms(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         val alarmManager = context.getSystemService(AlarmManager::class.java)
-        return alarmManager.canScheduleExactAlarms()
+        return shouldUseExactAlarm(Build.VERSION.SDK_INT, alarmManager.canScheduleExactAlarms())
     }
 
     /**
