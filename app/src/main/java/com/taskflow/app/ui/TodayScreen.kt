@@ -168,7 +168,7 @@ internal fun TodayScreen(
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(
                     containerColor = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainerContainer,
+                    contentColor = colors.onPrimaryContainer,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
