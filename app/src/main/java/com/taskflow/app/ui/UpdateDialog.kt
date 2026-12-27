@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,7 +27,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -152,19 +150,43 @@ fun UpdateDialog(
         onDismiss()
     }
 
-    AlertDialog(
+    TaskflowDialog(
         onDismissRequest = { if (phase !is UpdatePhase.Downloading) dismissForNow() },
-        title = {
-            Text(
-                when {
-                    info.isPreview -> "Preview build available"
-                    isReinstall -> "Latest version installed"
-                    else -> "Update available"
-                },
-            )
+        title = when {
+            info.isPreview -> "Preview build available"
+            isReinstall -> "Latest version installed"
+            else -> "Update available"
         },
-        text = {
-            Column {
+        confirmLabel = when (phase) {
+            is UpdatePhase.Downloading -> null
+            is UpdatePhase.NeedsPermission -> "Open settings"
+            is UpdatePhase.Error -> "Try again"
+            is UpdatePhase.Idle -> when {
+                latestInstalled -> "Done"
+                info.isPreview -> "Download & install preview"
+                showReinstall -> "Reinstall v${info.version}"
+                else -> "Download & install"
+            }
+        },
+        onConfirm = {
+            when (phase) {
+                is UpdatePhase.Downloading -> Unit
+                is UpdatePhase.NeedsPermission ->
+                    context.startActivity(AppUpdate.unknownSourcesIntent(context))
+                is UpdatePhase.Error -> startDownload(target)
+                is UpdatePhase.Idle ->
+                    if (latestInstalled) onDismiss() else startDownload(info)
+            }
+        },
+        dismissLabel = if (phase !is UpdatePhase.Downloading && !latestInstalled) {
+            if (isReinstall) "Close" else "Later"
+        } else {
+            null
+        },
+        onDismiss = { dismissForNow() },
+        scrollableContent = true,
+    ) {
+        Column {
                 if (latestInstalled) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -223,8 +245,8 @@ fun UpdateDialog(
                 if (showPreviewSection) {
                     Spacer(Modifier.height(12.dp))
                     Surface(
-                        color = colors.surfaceContainer,
-                        shape = MaterialTheme.shapes.large,
+                        color = colors.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -304,38 +326,7 @@ fun UpdateDialog(
                     is UpdatePhase.Idle -> Unit
                 }
             }
-        },
-        confirmButton = {
-            when (phase) {
-                is UpdatePhase.Downloading -> Unit
-                is UpdatePhase.NeedsPermission -> Button(
-                    onClick = { context.startActivity(AppUpdate.unknownSourcesIntent(context)) },
-                ) { Text("Open settings") }
-                is UpdatePhase.Error -> Button(onClick = { startDownload(target) }) {
-                    Text("Try again")
-                }
-                is UpdatePhase.Idle -> when {
-                    latestInstalled -> Button(onClick = onDismiss) { Text("Done") }
-                    else -> Button(onClick = { startDownload(info) }) {
-                        Text(
-                            when {
-                                info.isPreview -> "Download & install preview"
-                                showReinstall -> "Reinstall v${info.version}"
-                                else -> "Download & install"
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            if (phase !is UpdatePhase.Downloading && !latestInstalled) {
-                TextButton(onClick = { dismissForNow() }) {
-                    Text(if (isReinstall) "Close" else "Later")
-                }
-            }
-        },
-    )
+    }
 }
 
 /** Release notes behind a button: collapsed until pressed, scrollable open. */
@@ -352,8 +343,8 @@ private fun ReleaseNotesSection(
         label = "releaseNotesChevron",
     )
     Surface(
-        color = colors.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(

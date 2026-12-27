@@ -60,7 +60,6 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -1602,35 +1601,32 @@ internal fun TaskComposer(
             initialMinute = existing.minute,
             is24Hour = DateFormat.is24HourFormat(context),
         )
-        AlertDialog(
+        TaskflowDialog(
             onDismissRequest = {
                 showTimePicker = false
                 titleFocusRequester.requestFocus()
                 keyboardController?.show()
             },
-            title = { Text("Set time") },
-            text = { TimePicker(state = timePickerState) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        view.tickHaptic()
-                        pickTime(LocalTime.of(timePickerState.hour, timePickerState.minute))
-                        showTimePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Set time") }
+            title = "Set time",
+            confirmLabel = "Set time",
+            onConfirm = {
+                view.tickHaptic()
+                pickTime(LocalTime.of(timePickerState.hour, timePickerState.minute))
+                showTimePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showTimePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Cancel") }
+            dismissLabel = "Cancel",
+            onDismiss = {
+                showTimePicker = false
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
             },
-        )
+        ) {
+            DialogCenteredContent {
+                TimePicker(state = timePickerState)
+            }
+        }
     }
 }
 
