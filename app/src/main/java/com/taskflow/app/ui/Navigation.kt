@@ -6,7 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -220,9 +221,14 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                         .fillMaxHeight()
                         .padding(start = 6.dp, end = 6.dp, top = if (floating) 8.dp else 6.dp, bottom = 6.dp)
                         .clip(MaterialTheme.shapes.medium)
-                        .clickable(
+                        // selectable (not clickable) so TalkBack announces
+                        // the tab role and selected state; the label text
+                        // below names the tab, so the icon stays decorative.
+                        .selectable(
+                            selected = active,
                             indication = null,
                             interactionSource = interactionSource,
+                            role = Role.Tab,
                         ) {
                             if (destination != selected) view.tickHaptic()
                             onSelect(destination)
@@ -250,7 +256,7 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                     ) {
                         Icon(
                             icon,
-                            contentDescription = destination.label,
+                            contentDescription = null,
                             tint = contentTint,
                             modifier = Modifier
                                 .size(22.dp)

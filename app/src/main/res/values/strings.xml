@@ -7,4 +7,13 @@
     <string name="shortcut_search_long">Search tasks and projects</string>
     <string name="shortcut_today_short">Today</string>
     <string name="shortcut_today_long">Open today\'s tasks</string>
+    <string name="widget_preview_title">Today</string>
+    <string name="widget_preview_date">Mon, 5 Jan</string>
+    <string name="widget_preview_badge">3 left</string>
+    <string name="widget_preview_task_1">Plan the week</string>
+    <string name="widget_preview_due_1">9:00 am</string>
+    <string name="widget_preview_task_2">Water the plants</string>
+    <string name="widget_preview_due_2">12:30 pm</string>
+    <string name="widget_preview_task_3">Read 10 pages</string>
+    <string name="widget_preview_more">+2 more in Taskflow</string>
 </resources>
