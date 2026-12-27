@@ -1,12 +1,12 @@
 package com.taskflow.app.ui
 
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -41,12 +41,26 @@ import kotlin.math.sin
  * a squircle there would only fight the geometry.
  */
 class SquircleShape(
-    val topStart: Dp,
-    val topEnd: Dp,
-    val bottomEnd: Dp,
-    val bottomStart: Dp,
+    topStart: CornerSize,
+    topEnd: CornerSize,
+    bottomEnd: CornerSize,
+    bottomStart: CornerSize,
     val smoothing: Float = DEFAULT_SMOOTHING,
-) : Shape {
+) : CornerBasedShape(topStart, topEnd, bottomEnd, bottomStart) {
+
+    constructor(
+        topStart: Dp,
+        topEnd: Dp,
+        bottomEnd: Dp,
+        bottomStart: Dp,
+        smoothing: Float = DEFAULT_SMOOTHING,
+    ) : this(
+        CornerSize(topStart),
+        CornerSize(topEnd),
+        CornerSize(bottomEnd),
+        CornerSize(bottomStart),
+        smoothing,
+    )
 
     constructor(
         radius: Dp,
@@ -55,45 +69,40 @@ class SquircleShape(
 
     init {
         require(smoothing in 0f..1f) { "smoothing must be in 0..1, was $smoothing" }
-        require(topStart >= 0.dp && topEnd >= 0.dp && bottomEnd >= 0.dp && bottomStart >= 0.dp) {
-            "corner radii must not be negative"
-        }
     }
 
+    override fun copy(
+        topStart: CornerSize,
+        topEnd: CornerSize,
+        bottomEnd: CornerSize,
+        bottomStart: CornerSize,
+    ): SquircleShape = SquircleShape(topStart, topEnd, bottomEnd, bottomStart, smoothing)
+
+    // CornerBasedShape's final createOutline resolves the CornerSizes
+    // to px (mirroring start/end in RTL) and hands them over in
+    // physical top-left/top-right/bottom-right/bottom-left order.
     override fun createOutline(
         size: Size,
+        topStart: Float,
+        topEnd: Float,
+        bottomEnd: Float,
+        bottomStart: Float,
         layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val ltr = layoutDirection == LayoutDirection.Ltr
-        fun px(radius: Dp): Float = with(density) { radius.toPx() }
-        val path = squirclePath(
+    ): Outline = Outline.Generic(
+        squirclePath(
             rect = Rect(Offset.Zero, size),
-            topLeftRadiusPx = px(if (ltr) topStart else topEnd),
-            topRightRadiusPx = px(if (ltr) topEnd else topStart),
-            bottomRightRadiusPx = px(if (ltr) bottomEnd else bottomStart),
-            bottomLeftRadiusPx = px(if (ltr) bottomStart else bottomEnd),
+            topLeftRadiusPx = topStart,
+            topRightRadiusPx = topEnd,
+            bottomRightRadiusPx = bottomEnd,
+            bottomLeftRadiusPx = bottomStart,
             smoothing = smoothing,
-        )
-        return Outline.Generic(path)
-    }
+        ),
+    )
 
     override fun equals(other: Any?): Boolean =
-        other is SquircleShape &&
-            topStart == other.topStart &&
-            topEnd == other.topEnd &&
-            bottomEnd == other.bottomEnd &&
-            bottomStart == other.bottomStart &&
-            smoothing == other.smoothing
+        other is SquircleShape && super.equals(other) && smoothing == other.smoothing
 
-    override fun hashCode(): Int {
-        var result = topStart.hashCode()
-        result = 31 * result + topEnd.hashCode()
-        result = 31 * result + bottomEnd.hashCode()
-        result = 31 * result + bottomStart.hashCode()
-        result = 31 * result + smoothing.hashCode()
-        return result
-    }
+    override fun hashCode(): Int = 31 * super.hashCode() + smoothing.hashCode()
 
     override fun toString(): String =
         "SquircleShape(topStart=$topStart, topEnd=$topEnd, " +
