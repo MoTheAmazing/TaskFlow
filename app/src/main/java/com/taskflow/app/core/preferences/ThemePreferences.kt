@@ -38,6 +38,7 @@ class ThemePreferences(context: Context) {
     private val briefAfternoonMinutesKey = intPreferencesKey("brief_afternoon_minutes")
     private val hapticsEnabledKey = booleanPreferencesKey("haptics_enabled")
     private val useSystemFontKey = booleanPreferencesKey("use_system_font")
+    private val blurEnabledKey = booleanPreferencesKey("blur_enabled")
     private val projectsKey = stringSetPreferencesKey("projects")
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
 
@@ -75,6 +76,10 @@ class ThemePreferences(context: Context) {
     /** Default off: Google Sans Flex. On swaps the whole scale to the system font. */
     val useSystemFont: Flow<Boolean> = store.data.map { preferences ->
         preferences[useSystemFontKey] ?: false
+    }
+    /** Default on: blur effects (nav, composer backdrop, top edge). */
+    val blurEnabled: Flow<Boolean> = store.data.map { preferences ->
+        preferences[blurEnabledKey] ?: true
     }
     val projects: Flow<List<String>> = store.data.map { preferences ->
         (DEFAULT_PROJECTS + preferences[projectsKey].orEmpty())
@@ -121,6 +126,10 @@ class ThemePreferences(context: Context) {
 
     suspend fun setUseSystemFont(enabled: Boolean) {
         store.edit { it[useSystemFontKey] = enabled }
+    }
+
+    suspend fun setBlurEnabled(enabled: Boolean) {
+        store.edit { it[blurEnabledKey] = enabled }
     }
 
     suspend fun addProject(name: String) {
