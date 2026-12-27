@@ -3,11 +3,14 @@ package com.taskflow.app.ui
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
@@ -16,13 +19,78 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Native progressive blur (Compose 1.13 Modifier.blur builder API).
- * Uniform blur needs API 31+; progressive (spatially-varying) blur needs API 33+ and renders unblurred below that. Skipped in battery saver.
+ * Uniform blur needs API 31+; progressive (spatially-varying) blur needs API 33+ and renders unblurred below that.
+ *
+ * Every blur in the app (floating nav translucency, composer backdrop,
+ * top/bottom edge melt) goes through the one gate in [blurGate]: the
+ * user's Appearance toggle AND API 31+ AND battery saver off AND
+ * reduced motion off. Any one of them turns all blur off, and the
+ * opaque/scrim fallbacks at each call site take over.
  */
-internal fun isBlurEnabled(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+
+/** The user's Appearance > Blur effects toggle, provided by TaskflowApp. */
+internal val LocalBlurEnabled = staticCompositionLocalOf { true }
+
+/** Pure gate, split out so the four-way AND is unit-testable. */
+internal fun blurGate(
+    userEnabled: Boolean,
+    sdkInt: Int,
+    powerSaveMode: Boolean,
+    reducedMotion: Boolean,
+): Boolean =
+    userEnabled &&
+        sdkInt >= Build.VERSION_CODES.S &&
+        !powerSaveMode &&
+        !reducedMotion
+
+/**
+ * Reduced motion = the system animator duration scale is 0 (the same
+ * signal the composer morph already uses to shorten its animation).
+ */
+internal fun isReducedMotionEnabled(context: Context): Boolean =
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    ) == 0f
+
+internal fun isPowerSaveMode(context: Context): Boolean {
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    return powerManager?.isPowerSaveMode != true
+    return powerManager?.isPowerSaveMode == true
 }
+
+internal fun isBlurEnabled(context: Context, userEnabled: Boolean = true): Boolean =
+    blurGate(
+        userEnabled = userEnabled,
+        sdkInt = Build.VERSION.SDK_INT,
+        powerSaveMode = isPowerSaveMode(context),
+        reducedMotion = isReducedMotionEnabled(context),
+    )
+
+/**
+ * Why blur is currently unavailable regardless of the toggle, for the
+ * Appearance subtitle; null when blur can actually run. Battery saver
+ * is checked first as the most likely transient cause.
+ */
+internal fun blurUnavailableReason(context: Context): String? = when {
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
+        "Needs Android 12 or newer"
+    isPowerSaveMode(context) ->
+        "Paused while battery saver is on"
+    isReducedMotionEnabled(context) ->
+        "Paused while reduced motion is on"
+    else -> null
+}
+
+/**
+ * The gated blur state for composables: reads the toggle from
+ * [LocalBlurEnabled] and re-checks the system gates on every
+ * recomposition, so flipping battery saver or the toggle takes
+ * effect without restarting the app.
+ */
+@Composable
+internal fun rememberBlurEnabled(): Boolean =
+    isBlurEnabled(LocalContext.current, LocalBlurEnabled.current)
 
 /**
  * Progressive blur that ramps up toward the bottom edge, so content
