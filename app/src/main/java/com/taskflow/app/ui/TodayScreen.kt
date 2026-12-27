@@ -12,6 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -174,12 +175,6 @@ internal fun TodayScreen(
             // competes with the FAB / nav pill, which keep solid primary.
             // Tap expands in place (spring via animateContentSize).
             Card(
-                onClick = { momentumExpanded = !momentumExpanded },
-                // No grey ripple highlight over primaryContainer
-                // (same lesson as the nav pill); press feedback is
-                // the expand spring itself.
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(
                     containerColor = colors.primaryContainer,
@@ -187,6 +182,15 @@ internal fun TodayScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    // No grey ripple highlight over primaryContainer
+                    // (same lesson as the nav pill); press feedback
+                    // is the expand spring itself. Card's onClick
+                    // overload has no indication parameter, so the
+                    // click lives on the modifier instead.
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { momentumExpanded = !momentumExpanded }
                     .animateContentSize(animationSpec = Motion.standard()),
             ) {
                 Row(
