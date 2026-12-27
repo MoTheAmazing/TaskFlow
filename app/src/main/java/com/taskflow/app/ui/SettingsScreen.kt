@@ -55,7 +55,6 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,7 +64,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Text
@@ -166,6 +164,8 @@ fun SettingsScreen(
     onHapticsEnabledChange: (Boolean) -> Unit,
     useSystemFont: Boolean = false,
     onUseSystemFontChange: (Boolean) -> Unit = {},
+    blurEnabled: Boolean = true,
+    onBlurEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
 ) {
@@ -208,6 +208,8 @@ fun SettingsScreen(
                 onHapticsEnabledChange = onHapticsEnabledChange,
                 useSystemFont = useSystemFont,
                 onUseSystemFontChange = onUseSystemFontChange,
+                blurEnabled = blurEnabled,
+                onBlurEnabledChange = onBlurEnabledChange,
             )
             SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
                 taskRemindersEnabled = taskRemindersEnabled,
@@ -343,8 +345,11 @@ private fun AppearanceSettingsPage(
     onHapticsEnabledChange: (Boolean) -> Unit,
     useSystemFont: Boolean,
     onUseSystemFontChange: (Boolean) -> Unit,
+    blurEnabled: Boolean,
+    onBlurEnabledChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     LazyColumn(
         state = rememberSaveable("settings-list-2", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
@@ -447,6 +452,15 @@ private fun AppearanceSettingsPage(
                 subtitle = "Use your phone's original system font instead of Google Sans",
                 checked = useSystemFont,
                 onCheckedChange = onUseSystemFontChange, position = SegmentPosition.FIRST,
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Blur effects",
+                subtitle = blurUnavailableReason(context)
+                    ?: "Soft blur behind the toolbar, composer and top bar",
+                checked = blurEnabled,
+                onCheckedChange = onBlurEnabledChange, position = SegmentPosition.MIDDLE,
             )
         }
         item {
@@ -915,22 +929,20 @@ private fun BriefTimeRow(
             initialMinute = minutes % 60,
             is24Hour = false,
         )
-        AlertDialog(
+        TaskflowDialog(
             onDismissRequest = { showPicker = false },
-            title = { Text(title) },
-            text = { TimePicker(state = pickerState) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onMinutesChange(pickerState.hour * 60 + pickerState.minute)
-                        showPicker = false
-                    },
-                ) { Text("Set") }
+            title = title,
+            confirmLabel = "Set",
+            onConfirm = {
+                onMinutesChange(pickerState.hour * 60 + pickerState.minute)
+                showPicker = false
             },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
-            },
-        )
+            dismissLabel = "Cancel",
+        ) {
+            DialogCenteredContent {
+                TimePicker(state = pickerState)
+            }
+        }
     }
 }
 
@@ -1112,14 +1124,14 @@ private fun AboutSettingsPage() {
         )
     }
     updateError?.let { message ->
-        AlertDialog(
+        TaskflowDialog(
             onDismissRequest = { updateError = null },
-            title = { Text("Check for updates") },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { updateError = null }) { Text("OK") }
-            },
-        )
+            title = "Check for updates",
+            confirmLabel = "OK",
+            onConfirm = { updateError = null },
+        ) {
+            Text(message)
+        }
     }
 }
 

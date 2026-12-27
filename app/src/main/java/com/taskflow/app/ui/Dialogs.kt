@@ -1,0 +1,216 @@
+package com.taskflow.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+/**
+ * The one dialog style for the whole app, replacing the stock Material
+ * AlertDialogs so dialogs match the segmented Settings groups: a
+ * surfaceContainerHigh shell at the extraLarge (32dp) shape, holding
+ * grouped surfaceBright rows with 24dp outer corners, 4dp inner corners
+ * and 2dp gaps. The title and body share the top row; dismiss and confirm
+ * are their own bottom segments, confirm tinted primaryContainer (or
+ * errorContainer for destructive actions).
+ *
+ * Behind the dialog, a tasteful blur where the platform supports it:
+ * DialogProperties blurBehindRadius behind the same gate as every
+ * other blur ([rememberBlurEnabled]: Appearance toggle, API 31+,
+ * battery saver and reduced motion), with a light scrim. Where blur
+ * is unavailable
+ * the radius is 0 and the scrim deepens instead, so the dialog still
+ * separates cleanly from the screen behind it.
+ *
+ * Behaviour matches AlertDialog: back press and outside taps call
+ * [onDismissRequest]; [onDismiss] defaults to it and exists for dialogs
+ * whose dismiss button does more than a bare dismissal.
+ */
+@Composable
+internal fun TaskflowDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    confirmLabel: String? = null,
+    onConfirm: () -> Unit = {},
+    confirmEnabled: Boolean = true,
+    confirmDestructive: Boolean = false,
+    dismissLabel: String? = null,
+    onDismiss: () -> Unit = onDismissRequest,
+    scrollableContent: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val blurOn = rememberBlurEnabled()
+    val hasActions = confirmLabel != null || dismissLabel != null
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            blurBehindRadius = if (blurOn) 18.dp else 0.dp,
+            scrimAlpha = if (blurOn) 0.18f else 0.32f,
+        ),
+    ) {
+        Surface(
+            color = colors.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                // Title + body segment. Bottom corners only round off
+                // fully when there is no action row beneath it.
+                Surface(
+                    color = colors.surfaceBright,
+                    shape = RoundedCornerShape(
+                        topStart = 24.dp,
+                        topEnd = 24.dp,
+                        bottomStart = if (hasActions) 4.dp else 24.dp,
+                        bottomEnd = if (hasActions) 4.dp else 24.dp,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (scrollableContent) {
+                                    Modifier
+                                        .heightIn(max = 560.dp)
+                                        .verticalScroll(rememberScrollState())
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.onSurface,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        CompositionLocalProvider(
+                            LocalContentColor provides colors.onSurfaceVariant,
+                            LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                        ) {
+                            content()
+                        }
+                    }
+                }
+                if (hasActions) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (dismissLabel != null) {
+                            DialogActionSegment(
+                                label = dismissLabel,
+                                onClick = onDismiss,
+                                containerColor = colors.surfaceBright,
+                                contentColor = colors.onSurfaceVariant,
+                                shape = RoundedCornerShape(
+                                    topStart = 4.dp,
+                                    topEnd = 4.dp,
+                                    bottomStart = 24.dp,
+                                    bottomEnd = if (confirmLabel != null) 4.dp else 24.dp,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (confirmLabel != null) {
+                            DialogActionSegment(
+                                label = confirmLabel,
+                                onClick = onConfirm,
+                                enabled = confirmEnabled,
+                                containerColor = if (confirmDestructive) {
+                                    colors.errorContainer
+                                } else {
+                                    colors.primaryContainer
+                                },
+                                contentColor = if (confirmDestructive) {
+                                    colors.onErrorContainer
+                                } else {
+                                    colors.onPrimaryContainer
+                                },
+                                shape = RoundedCornerShape(
+                                    topStart = 4.dp,
+                                    topEnd = 4.dp,
+                                    bottomStart = if (dismissLabel != null) 4.dp else 24.dp,
+                                    bottomEnd = 24.dp,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One bottom action segment: a full-width button wearing the segment shape. */
+@Composable
+private fun DialogActionSegment(
+    label: String,
+    onClick: () -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = shape,
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = containerColor,
+            disabledContentColor = contentColor.copy(alpha = 0.45f),
+        ),
+        modifier = modifier.height(56.dp),
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Centres fixed-width dialog content (the time-picker dials). */
+@Composable
+internal fun DialogCenteredContent(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
