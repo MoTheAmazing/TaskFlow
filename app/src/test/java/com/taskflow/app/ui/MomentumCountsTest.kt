@@ -43,7 +43,8 @@ class MomentumCountsTest {
         )
 
         assertEquals(2, counts.overdue)
-        assertEquals(2, counts.dueToday)
+        // Includes the timed task from earlier today, now overdue.
+        assertEquals(3, counts.dueToday)
         assertEquals(1, counts.upcoming)
         // Undated + overdue + due today count towards today's total.
         assertEquals(5, counts.totalToday)
