@@ -1,6 +1,7 @@
 package com.taskflow.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -31,17 +32,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +102,23 @@ internal fun TodayScreen(
         upcomingTasks.isNotEmpty() -> "${upcomingTasks.size} coming up · Next: ${nextTask?.title}"
         else -> "You’re building a good rhythm."
     }
+    // Momentum breakdown (expanded card). Derived from existing fields
+    // only — no schema change, no streaks/history.
+    val overdueCount = allTasks.count { task ->
+        !task.isCompleted && task.dueAt?.let { isOverdue(it, task.hasDueTime, task.isCompleted) } == true
+    }
+    val dueTodayCount = allTasks.count { task ->
+        !task.isCompleted && task.dueAt?.let { isToday(it) } == true
+    }
+    val nextDueTask = allTasks
+        .filter { !it.isCompleted && it.dueAt != null }
+        .minByOrNull { it.dueAt!! }
+    var momentumExpanded by rememberSaveable { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (momentumExpanded) 180f else 0f,
+        animationSpec = Motion.standard(),
+        label = "momentumChevron",
+    )
     val greeting = when (LocalTime.now().hour) {
         in 5..11 -> "Good morning,"
         in 12..16 -> "Good afternoon,"
@@ -136,12 +160,19 @@ internal fun TodayScreen(
             }
         }
         item {
+            // primaryContainer, not solid primary: the big block no longer
+            // competes with the FAB / nav pill, which keep solid primary.
+            // Tap expands in place (spring via animateContentSize).
             Card(
+                onClick = { momentumExpanded = !momentumExpanded },
                 shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = colors.primary),
+                colors = CardDefaults.cardColors(
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize(animationSpec = Motion.gentle()),
+                    .animateContentSize(animationSpec = Motion.standard()),
             ) {
                 Row(
                     modifier = Modifier
@@ -150,13 +181,28 @@ internal fun TodayScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "TODAY’S MOMENTUM",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp,
-                            color = colors.onPrimary.copy(alpha = 0.72f),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "TODAY’S MOMENTUM",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp,
+                                color = colors.onPrimaryContainer.copy(alpha = 0.72f),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Rounded.ExpandMore,
+                                contentDescription = if (momentumExpanded) {
+                                    "Collapse momentum details"
+                                } else {
+                                    "Expand momentum details"
+                                },
+                                tint = colors.onPrimaryContainer.copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(chevronRotation),
+                            )
+                        }
                         AnimatedContent(
                             targetState = momentumTitle,
                             transitionSpec = {
@@ -168,7 +214,7 @@ internal fun TodayScreen(
                             Text(
                                 title,
                                 style = MaterialTheme.typography.titleLarge,
-                                color = colors.onPrimary,
+                                color = colors.onPrimaryContainer,
                             )
                         }
                         AnimatedContent(
@@ -183,7 +229,7 @@ internal fun TodayScreen(
                                 detail,
                                 style = MaterialTheme.typography.bodySmall,
                                 lineHeight = 17.sp,
-                                color = colors.onPrimary.copy(alpha = 0.78f),
+                                color = colors.onPrimaryContainer.copy(alpha = 0.78f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -194,34 +240,123 @@ internal fun TodayScreen(
                             Canvas(Modifier.fillMaxSize()) {
                                 val stroke = 5.dp.toPx()
                                 drawArc(
-                                    color = colors.onPrimary.copy(alpha = 0.2f),
+                                    color = colors.primary.copy(alpha = 0.18f),
                                     startAngle = -90f,
                                     sweepAngle = 360f,
                                     useCenter = false,
                                     style = Stroke(stroke, cap = StrokeCap.Round),
                                 )
                                 drawArc(
-                                    color = colors.onPrimary,
+                                    color = colors.primary,
                                     startAngle = -90f,
                                     sweepAngle = 360f * animatedProgress,
                                     useCenter = false,
                                     style = Stroke(stroke, cap = StrokeCap.Round),
                                 )
                             }
-                            Text("${(animatedProgress * 100).toInt()}%", color = colors.onPrimary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text("${(animatedProgress * 100).toInt()}%", color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Box(
                             modifier = Modifier
                                 .size(64.dp)
-                                .border(1.dp, colors.onPrimary.copy(alpha = 0.28f), CircleShape),
+                                .border(1.dp, colors.onPrimaryContainer.copy(alpha = 0.28f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 if (nextTask == null) Icons.Rounded.CheckCircle else Icons.Rounded.CalendarMonth,
                                 contentDescription = null,
-                                tint = colors.onPrimary,
+                                tint = colors.onPrimaryContainer,
                                 modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = momentumExpanded,
+                    enter = fadeIn(Motion.fade(200)),
+                    exit = fadeOut(Motion.fade(120)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        HorizontalDivider(
+                            color = colors.onPrimaryContainer.copy(alpha = 0.16f),
+                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            MomentumStat(
+                                value = overdueCount,
+                                label = "Overdue",
+                                valueColor = if (overdueCount > 0) {
+                                    colors.error
+                                } else {
+                                    colors.onPrimaryContainer
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            MomentumStat(
+                                value = dueTodayCount,
+                                label = "Due today",
+                                valueColor = colors.onPrimaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MomentumStat(
+                                value = upcomingTasks.size,
+                                label = "Upcoming",
+                                valueColor = colors.onPrimaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (nextDueTask != null) {
+                            Surface(
+                                onClick = { onEdit(nextDueTask) },
+                                shape = MaterialTheme.shapes.large,
+                                color = colors.onPrimaryContainer.copy(alpha = 0.08f),
+                                contentColor = colors.onPrimaryContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            "NEXT UP",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.5.sp,
+                                            color = colors.onPrimaryContainer.copy(alpha = 0.72f),
+                                        )
+                                        Text(
+                                            nextDueTask.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            formatDue(nextDueTask.dueAt!!, nextDueTask.hasDueTime),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onPrimaryContainer.copy(alpha = 0.78f),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        contentDescription = "Edit next task",
+                                        tint = colors.onPrimaryContainer.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                "No dated tasks coming up.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onPrimaryContainer.copy(alpha = 0.78f),
                             )
                         }
                     }
@@ -298,5 +433,29 @@ internal fun TodayScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MomentumStat(
+    value: Int,
+    label: String,
+    valueColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            value.toString(),
+            style = MaterialTheme.typography.titleLarge,
+            color = valueColor,
+        )
+        Text(
+            label.uppercase(Locale.getDefault()),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            color = colors.onPrimaryContainer.copy(alpha = 0.72f),
+        )
     }
 }
