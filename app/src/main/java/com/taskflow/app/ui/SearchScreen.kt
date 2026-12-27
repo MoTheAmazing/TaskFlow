@@ -58,6 +58,12 @@ internal fun SearchScreen(
     onOpenProject: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    // Deleted tasks collapse out and expand back on Undo; completing
+    // one reorders it below active results on the placement spring.
+    // resetKey = query: typing snaps results with no ghosts, so
+    // filtering never leaves collapsing cards behind.
+    val tasksLeaveReturn = rememberLeaveReturn(tasks, key = { it.id }, resetKey = query)
+    val projectsLeaveReturn = rememberLeaveReturn(projects, key = { it }, resetKey = query)
     val blurEnabled = rememberBlurEnabled()
     val resultsState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val density = LocalDensity.current
@@ -108,7 +114,7 @@ internal fun SearchScreen(
                     message = "Results appear as you type.",
                 )
             }
-            tasks.isEmpty() && projects.isEmpty() -> Column(
+            tasksLeaveReturn.entries.isEmpty() && projectsLeaveReturn.entries.isEmpty() -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -138,23 +144,33 @@ internal fun SearchScreen(
                 contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = FEED_BOTTOM_CLEARANCE),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (projects.isNotEmpty()) {
+                if (projectsLeaveReturn.entries.isNotEmpty()) {
                     item(key = "projects-heading") {
                         Text(
                             "Projects",
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier
+                                .animateItem(
+                                    placementSpec = Motion.gentle(),
+                                    fadeInSpec = Motion.effects(),
+                                    fadeOutSpec = Motion.effects(),
+                                )
+                                .padding(top = 8.dp),
                         )
                     }
-                    items(projects, key = { "project-$it" }) { project ->
+                    items(projectsLeaveReturn.entries, key = { "project-${it.key}" }) { entry ->
+                        val project = entry.item
                         val activeTaskCount = allTasks.count { it.category == project && !it.isCompleted }
-                        Card(
-                            onClick = { onOpenProject(project) },
+                        LeaveReturnItem(
+                            entry = entry,
                             modifier = Modifier.animateItem(
                                 placementSpec = Motion.gentle(),
-                                fadeInSpec = Motion.effects(),
-                                fadeOutSpec = Motion.fade(220),
+                                fadeInSpec = null,
+                                fadeOutSpec = null,
                             ),
+                        ) {
+                        Card(
+                            onClick = { onOpenProject(project) },
                             shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = colors.surface),
                         ) {
@@ -194,12 +210,19 @@ internal fun SearchScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
-                if (tasks.isNotEmpty()) {
+                if (tasksLeaveReturn.entries.isNotEmpty()) {
                     item(key = "tasks-heading") {
-                        Column {
-                            if (projects.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.animateItem(
+                                placementSpec = Motion.gentle(),
+                                fadeInSpec = Motion.effects(),
+                                fadeOutSpec = Motion.effects(),
+                            ),
+                        ) {
+                            if (projectsLeaveReturn.entries.isNotEmpty()) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                                     color = colors.outlineVariant,
@@ -213,13 +236,26 @@ internal fun SearchScreen(
                         }
                     }
                 }
-                items(tasks, key = { "task-${it.id}" }) { task ->
-                    TaskCard(
-                        task = task,
-                        onComplete = { onComplete(task) },
-                        onClick = { onEdit(task) },
-                        onDelete = { onDelete(task) },
-                    )
+                items(tasksLeaveReturn.entries, key = { "task-${it.key}" }) { entry ->
+                    val task = entry.item
+                    LeaveReturnItem(
+                        entry = entry,
+                        modifier = Modifier.animateItem(
+                            // Placement spring: completing a result
+                            // slides it below the active ones, deleting
+                            // collapses it, Undo expands it back.
+                            placementSpec = Motion.gentle(),
+                            fadeInSpec = null,
+                            fadeOutSpec = null,
+                        ),
+                    ) {
+                        TaskCard(
+                            task = task,
+                            onComplete = { onComplete(task) },
+                            onClick = { onEdit(task) },
+                            onDelete = { onDelete(task) },
+                        )
+                    }
                 }
             }
             // Melt overlay: background gradient over the strip so

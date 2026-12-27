@@ -21,6 +21,7 @@ class MotionTest {
         assertTrue(Motion.standard<Float>().dampingRatio < 1f)
         assertTrue(Motion.snappy<Float>().dampingRatio < 1f)
         assertTrue(Motion.popIn<Float>().dampingRatio < 1f)
+        assertTrue(Motion.leaveReturn<Float>().dampingRatio < 1f)
         assertTrue(Motion.pop<Float>().dampingRatio < 1f)
         assertEquals(1f, Motion.gentle<Float>().dampingRatio, 0f)
     }
