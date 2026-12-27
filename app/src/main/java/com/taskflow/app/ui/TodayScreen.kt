@@ -54,6 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -125,6 +128,8 @@ internal fun TodayScreen(
         .filter { !it.isCompleted && it.dueAt != null }
         .minByOrNull { it.dueAt!! }
     var momentumExpanded by rememberSaveable { mutableStateOf(false) }
+    val morphState = LocalComposerMorph.current
+    var nextUpRect by remember { mutableStateOf<Rect?>(null) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (momentumExpanded) 180f else 0f,
         animationSpec = Motion.standard(),
@@ -331,11 +336,19 @@ internal fun TodayScreen(
                         }
                         if (nextDueTask != null) {
                             Surface(
-                                onClick = { onEdit(nextDueTask) },
+                                onClick = {
+                                    // Morph from this row, not a stale
+                                    // origin left by a previous card/FAB
+                                    // tap (that ghosted horribly).
+                                    morphState?.originRect = nextUpRect
+                                    morphState?.originIsFab = false
+                                    onEdit(nextDueTask)
+                                },
                                 shape = MaterialTheme.shapes.large,
                                 color = colors.onPrimaryContainer.copy(alpha = 0.08f),
                                 contentColor = colors.onPrimaryContainer,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth()
+                                    .onGloballyPositioned { nextUpRect = it.boundsInRoot() },
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -387,7 +400,10 @@ internal fun TodayScreen(
         if (tasks.isNotEmpty()) {
             item(key = "focus-header") {
                 Row(
-                    modifier = Modifier.animateItem(placementSpec = Motion.gentle()),
+                    // No placement spring: it lagged the momentum card's
+                    // height spring and drew over 'Your focus'.
+                    // Layout pushes this rigidly with the card.
+                    modifier = Modifier.animateItem(placementSpec = null),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -413,7 +429,7 @@ internal fun TodayScreen(
                     onDelete = { onDelete(task) },
                     compact = true,
                     modifier = Modifier.animateItem(
-                        placementSpec = Motion.gentle(),
+                        placementSpec = null,
                         fadeOutSpec = Motion.fade(240),
                     ),
                 )
@@ -424,7 +440,7 @@ internal fun TodayScreen(
                     icon = Icons.Rounded.WbSunny,
                     title = "A clear day",
                     message = "Nothing planned for today yet.",
-                    modifier = Modifier.animateItem(placementSpec = Motion.gentle()),
+                    modifier = Modifier.animateItem(placementSpec = null),
                     ctaLabel = "Plan a task",
                     onCta = onAdd,
                 )
@@ -433,7 +449,7 @@ internal fun TodayScreen(
         if (upcoming.isNotEmpty()) {
             item(key = "on-horizon") {
                 Column(
-                    modifier = Modifier.animateItem(placementSpec = Motion.gentle()),
+                    modifier = Modifier.animateItem(placementSpec = null),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -481,7 +497,7 @@ internal fun TodayScreen(
                         // Spring placement + fade both ways so Show
                         // all/less grows and shrinks the section
                         // instead of items popping in and out.
-                        placementSpec = Motion.standard(),
+                        placementSpec = null,
                         fadeInSpec = Motion.fade(240),
                         fadeOutSpec = Motion.fade(240),
                     ),
