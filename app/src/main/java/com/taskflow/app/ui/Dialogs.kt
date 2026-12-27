@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
@@ -25,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -33,8 +33,8 @@ import androidx.compose.ui.window.DialogProperties
  * The one dialog style for the whole app, replacing the stock Material
  * AlertDialogs so dialogs match the segmented Settings groups: a
  * surfaceContainerHigh shell at the extraLarge (32dp) shape, holding
- * grouped surfaceBright rows with 24dp outer corners, 4dp inner corners
- * and 2dp gaps. The title and body share the top row; dismiss and confirm
+ * grouped surfaceBright rows whose outer corners are concentric with
+ * the shell (32 - 12dp padding = 20dp), 4dp inner corners and 2dp gaps. The title and body share the top row; dismiss and confirm
  * are their own bottom segments, confirm tinted primaryContainer (or
  * errorContainer for destructive actions).
  *
@@ -90,11 +90,14 @@ internal fun TaskflowDialog(
                 // fully when there is no action row beneath it.
                 Surface(
                     color = colors.surfaceBright,
-                    shape = RoundedCornerShape(
-                        topStart = 24.dp,
-                        topEnd = 24.dp,
-                        bottomStart = if (hasActions) 4.dp else 24.dp,
-                        bottomEnd = if (hasActions) 4.dp else 24.dp,
+                    // Concentric with the 32dp shell across its 12dp
+                    // padding: 32 - 12 = 20 (was 24, which pinched
+                    // the gap at the diagonal).
+                    shape = SquircleShape(
+                        topStart = concentricRadius(32.dp, 12.dp),
+                        topEnd = concentricRadius(32.dp, 12.dp),
+                        bottomStart = if (hasActions) 4.dp else concentricRadius(32.dp, 12.dp),
+                        bottomEnd = if (hasActions) 4.dp else concentricRadius(32.dp, 12.dp),
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -137,11 +140,11 @@ internal fun TaskflowDialog(
                                 onClick = onDismiss,
                                 containerColor = colors.surfaceBright,
                                 contentColor = colors.onSurfaceVariant,
-                                shape = RoundedCornerShape(
+                                shape = SquircleShape(
                                     topStart = 4.dp,
                                     topEnd = 4.dp,
-                                    bottomStart = 24.dp,
-                                    bottomEnd = if (confirmLabel != null) 4.dp else 24.dp,
+                                    bottomStart = concentricRadius(32.dp, 12.dp),
+                                    bottomEnd = if (confirmLabel != null) 4.dp else concentricRadius(32.dp, 12.dp),
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
@@ -161,11 +164,11 @@ internal fun TaskflowDialog(
                                 } else {
                                     colors.onPrimaryContainer
                                 },
-                                shape = RoundedCornerShape(
+                                shape = SquircleShape(
                                     topStart = 4.dp,
                                     topEnd = 4.dp,
-                                    bottomStart = if (dismissLabel != null) 4.dp else 24.dp,
-                                    bottomEnd = 24.dp,
+                                    bottomStart = if (dismissLabel != null) 4.dp else concentricRadius(32.dp, 12.dp),
+                                    bottomEnd = concentricRadius(32.dp, 12.dp),
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
@@ -184,7 +187,7 @@ private fun DialogActionSegment(
     onClick: () -> Unit,
     containerColor: Color,
     contentColor: Color,
-    shape: RoundedCornerShape,
+    shape: Shape,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
