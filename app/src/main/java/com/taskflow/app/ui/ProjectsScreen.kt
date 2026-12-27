@@ -52,6 +52,9 @@ internal fun ProjectsScreen(
     onAddTask: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    // Deleting a project collapses its card out; creating one fades
+    // in while siblings placement-spring aside (see LeaveReturn.kt).
+    val leaveReturn = rememberLeaveReturn(projects, key = { it })
     val view = LocalView.current
     val taskCounts = tasks.groupBy { it.category }
     var showAddProject by remember { mutableStateOf(false) }
@@ -74,26 +77,35 @@ internal fun ProjectsScreen(
                 }
             }
         }
-        if (projects.isEmpty()) {
-            item {
+        if (leaveReturn.entries.isEmpty()) {
+            item(key = "empty") {
                 EmptyState(
                     icon = Icons.Rounded.FolderOpen,
                     title = "Your projects will live here",
                     message = "Create a project to give related tasks a home.",
                     ctaLabel = "Create project",
                     onCta = { showAddProject = true },
-                )
-            }
-        } else {
-            items(projects, key = { it }) { name ->
-                val projectTasks = taskCounts[name].orEmpty()
-                Card(
-                    onClick = { onOpenProject(name) },
                     modifier = Modifier.animateItem(
                         placementSpec = Motion.gentle(),
                         fadeInSpec = Motion.effects(),
-                        fadeOutSpec = Motion.fade(220),
+                        fadeOutSpec = Motion.effects(),
                     ),
+                )
+            }
+        } else {
+            items(leaveReturn.entries, key = { it.key }) { entry ->
+                val name = entry.item
+                val projectTasks = taskCounts[name].orEmpty()
+                LeaveReturnItem(
+                    entry = entry,
+                    modifier = Modifier.animateItem(
+                        placementSpec = Motion.gentle(),
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
+                    ),
+                ) {
+                Card(
+                    onClick = { onOpenProject(name) },
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                 ) {
@@ -138,6 +150,7 @@ internal fun ProjectsScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
