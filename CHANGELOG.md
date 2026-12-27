@@ -2,6 +2,10 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 2.0.1 — 2026-12-27
+
+- **Floating toolbar is now the default** bottom navigation for new installs. If you explicitly picked full-width, your choice is kept exactly as it was; both styles remain one tap away in Settings > Appearance.
+
 ## 2.0 — 2026-12-27
 
 The UI overhaul: everything since 1.12, in one release. New default colour, blur and spring motion throughout, a composer that morphs out of the + button, and a long list of polish and fixes underneath.
