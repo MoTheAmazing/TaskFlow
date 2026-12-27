@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +38,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.taskflow.app.core.data.Task
@@ -117,11 +120,11 @@ internal fun SearchScreen(
                     message = "Nothing matches \u201c$query\u201d yet.",
                 )
             }
-            else -> LazyColumn(
+            else -> Box(modifier = Modifier.weight(1f)) {
+            LazyColumn(
                 state = resultsState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                    .fillMaxSize()
                     .onSizeChanged { resultsHeightPx = it.height }
                     .searchTopStripBlur(
                         enabled = blurEnabled,
@@ -217,6 +220,28 @@ internal fun SearchScreen(
                         onDelete = { onDelete(task) },
                     )
                 }
+            }
+            // Melt overlay: background gradient over the strip so
+            // scrolled results fade into the field area instead of
+            // slicing at the list's top edge (hard black cutoff).
+            // Alpha follows the scroll gate; at rest it is invisible
+            // and gate is 0 so resting content is fully sharp.
+            if (scrollGate > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SEARCH_TOP_STRIP)
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to colors.background.copy(alpha = 0.92f * scrollGate),
+                                    0.55f to colors.background.copy(alpha = 0.45f * scrollGate),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+            }
             }
         }
     }
