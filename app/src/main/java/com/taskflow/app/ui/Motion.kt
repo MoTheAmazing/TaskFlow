@@ -47,6 +47,18 @@ object Motion {
     fun <T> snappy(): SpringSpec<T> =
         spring(dampingRatio = 0.85f, stiffness = 650f)
 
+    /**
+     * Task leave/return: height collapse/expand, card scale and slide
+     * as a task leaves the list (complete/delete) or comes back
+     * (Undo). Spatial, so a slight overshoot on return is the point —
+     * the card expands a touch past its slot and settles. Alpha rides
+     * [effects] separately so it never overshoots. Stiffness 460
+     * settles in roughly 350ms: quick enough that the Undo toast and
+     * the collapse read as one event, slow enough to see the shrink.
+     */
+    fun <T> leaveReturn(): SpringSpec<T> =
+        spring(dampingRatio = 0.75f, stiffness = 460f)
+
     /** Bouncy scale-in for small badges/checks appearing (0.4–0.6 → 1). */
     fun <T> popIn(): SpringSpec<T> =
         spring(dampingRatio = 0.55f, stiffness = 500f)

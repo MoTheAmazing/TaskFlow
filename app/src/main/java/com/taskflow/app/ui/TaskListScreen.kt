@@ -49,6 +49,9 @@ internal fun TaskListScreen(
     compactTasks: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    // Completed/deleted tasks collapse out as ghosts and expand back
+    // on Undo instead of only fading (see LeaveReturn.kt).
+    val leaveReturn = rememberLeaveReturn(tasks, key = { it.id })
     LazyColumn(
         state = rememberSaveable(title, saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
@@ -61,7 +64,7 @@ internal fun TaskListScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 Text(
-                    "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"}",
+                    "${leaveReturn.entries.size} ${if (leaveReturn.entries.size == 1) "task" else "tasks"}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Normal,
                     color = colors.primary,
@@ -69,29 +72,47 @@ internal fun TaskListScreen(
                 )
             }
         }
-        if (tasks.isEmpty()) {
-            item {
+        if (leaveReturn.entries.isEmpty()) {
+            item(key = "empty") {
                 val emptyIcon = when {
                     title == "Coming up" -> Icons.Rounded.CalendarMonth
                     title == "All caught up" -> Icons.Rounded.CheckCircle
                     else -> Icons.Rounded.FolderOpen
                 }
-                EmptyState(icon = emptyIcon, title = emptyTitle, message = emptyMessage)
-            }
-        } else {
-            items(tasks, key = { it.id }) { task ->
-                TaskCard(
-                    task,
-                    { onComplete(task) },
-                    { onEdit(task) },
-                    { onDelete(task) },
-                    compact = compactTasks,
+                EmptyState(
+                    icon = emptyIcon,
+                    title = emptyTitle,
+                    message = emptyMessage,
                     modifier = Modifier.animateItem(
                         placementSpec = Motion.gentle(),
                         fadeInSpec = Motion.effects(),
-                        fadeOutSpec = Motion.fade(240),
+                        fadeOutSpec = Motion.effects(),
                     ),
                 )
+            }
+        } else {
+            items(leaveReturn.entries, key = { it.key }) { entry ->
+                val task = entry.item
+                LeaveReturnItem(
+                    entry = entry,
+                    modifier = Modifier.animateItem(
+                        // Placement spring for siblings/reorders; the
+                        // leaving/returning card's own height, scale,
+                        // slide and alpha are driven by LeaveReturnItem,
+                        // so animateItem fades stay off (double fade).
+                        placementSpec = Motion.gentle(),
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
+                    ),
+                ) {
+                    TaskCard(
+                        task,
+                        { onComplete(task) },
+                        { onEdit(task) },
+                        { onDelete(task) },
+                        compact = compactTasks,
+                    )
+                }
             }
         }
     }

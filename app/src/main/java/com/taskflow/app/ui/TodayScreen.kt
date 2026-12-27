@@ -125,6 +125,23 @@ internal fun TodayScreen(
         animationSpec = Motion.standard(),
         label = "momentumChevron",
     )
+    // Completed/deleted tasks collapse out as ghosts and expand back
+    // on Undo (see LeaveReturn.kt). Momentum counts above still read
+    // the real data, so next-up updates the moment a task commits,
+    // while its card is still collapsing below.
+    val focusLeaveReturn = rememberLeaveReturn(tasks, key = { it.id })
+    val horizonLeaveReturn = rememberLeaveReturn(upcoming, key = { it.id })
+    // Placement springs only while a leave/return is running: at rest
+    // they lag the momentum card's height spring and draw items over
+    // the header (the reason placement was null here), but during a
+    // collapse/expand siblings should spring with the height change
+    // and absorb the final spacing shift when a ghost drops.
+    val placementSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset>? =
+        if (focusLeaveReturn.isAnimating || horizonLeaveReturn.isAnimating) {
+            Motion.gentle()
+        } else {
+            null
+        }
     val greeting = when (LocalTime.now().hour) {
         in 5..11 -> "Good morning,"
         in 12..16 -> "Good afternoon,"
@@ -404,14 +421,14 @@ internal fun TodayScreen(
                 }
             }
         }
-        if (tasks.isNotEmpty()) {
+        if (focusLeaveReturn.entries.isNotEmpty()) {
             item(key = "focus-header") {
                 Row(
-                    // No placement spring: it lagged the momentum card's
-                    // height spring and drew over 'Your focus'.
-                    // Layout pushes this rigidly with the card.
+                    // Placement spring only during leave/return (see
+                    // placementSpec above); otherwise layout pushes
+                    // this rigidly with the momentum card.
                     modifier = Modifier.animateItem(
-                        placementSpec = null,
+                        placementSpec = placementSpec,
                         fadeInSpec = Motion.effects(),
                         fadeOutSpec = Motion.effects(),
                     ),
@@ -420,7 +437,7 @@ internal fun TodayScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Your focus", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} on your list",
+                            "${focusLeaveReturn.entries.size} ${if (focusLeaveReturn.entries.size == 1) "task" else "tasks"} on your list",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
@@ -432,28 +449,34 @@ internal fun TodayScreen(
                     }
                 }
             }
-            items(tasks, key = { it.id }) { task ->
-                TaskCard(
-                    task = task,
-                    onComplete = { onComplete(task) },
-                    onClick = { onEdit(task) },
-                    onDelete = { onDelete(task) },
-                    compact = true,
+            items(focusLeaveReturn.entries, key = { it.key }) { entry ->
+                val task = entry.item
+                LeaveReturnItem(
+                    entry = entry,
                     modifier = Modifier.animateItem(
-                        placementSpec = null,
-                        fadeInSpec = Motion.effects(),
-                        fadeOutSpec = Motion.fade(240),
+                        placementSpec = placementSpec,
+                        // LeaveReturnItem drives fade/scale/slide/height.
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
                     ),
-                )
+                ) {
+                    TaskCard(
+                        task = task,
+                        onComplete = { onComplete(task) },
+                        onClick = { onEdit(task) },
+                        onDelete = { onDelete(task) },
+                        compact = true,
+                    )
+                }
             }
-        } else if (upcoming.isEmpty()) {
+        } else if (horizonLeaveReturn.entries.isEmpty()) {
             item(key = "empty-day-action") {
                 EmptyState(
                     icon = Icons.Rounded.WbSunny,
                     title = "A clear day",
                     message = "Nothing planned for today yet.",
                     modifier = Modifier.animateItem(
-                        placementSpec = null,
+                        placementSpec = placementSpec,
                         fadeInSpec = Motion.effects(),
                         fadeOutSpec = Motion.effects(),
                     ),
@@ -462,11 +485,11 @@ internal fun TodayScreen(
                 )
             }
         }
-        if (upcoming.isNotEmpty()) {
+        if (horizonLeaveReturn.entries.isNotEmpty()) {
             item(key = "on-horizon") {
                 Column(
                     modifier = Modifier.animateItem(
-                        placementSpec = null,
+                        placementSpec = placementSpec,
                         fadeInSpec = Motion.effects(),
                         fadeOutSpec = Motion.effects(),
                     ),
@@ -508,20 +531,27 @@ internal fun TodayScreen(
                     }
                 }
             }
-            items(upcoming, key = { "horizon-${it.id}" }) { task ->
-                UpcomingPreview(
-                    task,
-                    onComplete = { onComplete(task) },
-                    onClick = { onEdit(task) },
+            items(horizonLeaveReturn.entries, key = { "horizon-${it.key}" }) { entry ->
+                val task = entry.item
+                LeaveReturnItem(
+                    entry = entry,
                     modifier = Modifier.animateItem(
-                        // Spring placement + fade both ways so Show
-                        // all/less grows and shrinks the section
-                        // instead of items popping in and out.
-                        placementSpec = null,
-                        fadeInSpec = Motion.fade(240),
-                        fadeOutSpec = Motion.fade(240),
+                        // Completing/deleting collapses the row and
+                        // Undo expands it back; Show less collapses
+                        // the extra rows the same way, Show all fades
+                        // them in (expanding if they left via Show
+                        // less). Placement springs while that runs.
+                        placementSpec = placementSpec,
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
                     ),
-                )
+                ) {
+                    UpcomingPreview(
+                        task,
+                        onComplete = { onComplete(task) },
+                        onClick = { onEdit(task) },
+                    )
+                }
             }
         }
     }
