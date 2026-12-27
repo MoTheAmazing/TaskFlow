@@ -3,11 +3,15 @@ package com.taskflow.app.ui
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import com.taskflow.app.core.data.Task
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal fun isToday(timestamp: Long): Boolean =
-    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
+    isToday(timestamp, LocalDate.now(), ZoneId.systemDefault())
+
+internal fun isToday(timestamp: Long, today: LocalDate, zone: ZoneId): Boolean =
+    Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate() == today
 
 internal fun formatDue(timestamp: Long, hasTime: Boolean): String {
     val dateTime = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
@@ -32,11 +36,62 @@ internal fun formatDue(timestamp: Long, hasTime: Boolean): String {
  * overdue once their due date is before today, so a task due "Today" never
  * turns red during the day.
  */
-internal fun isOverdue(dueAt: Long, hasDueTime: Boolean, isCompleted: Boolean): Boolean {
+internal fun isOverdue(dueAt: Long, hasDueTime: Boolean, isCompleted: Boolean): Boolean =
+    isOverdue(dueAt, hasDueTime, isCompleted, System.currentTimeMillis(), ZoneId.systemDefault())
+
+internal fun isOverdue(
+    dueAt: Long,
+    hasDueTime: Boolean,
+    isCompleted: Boolean,
+    now: Long,
+    zone: ZoneId,
+): Boolean {
     if (isCompleted) return false
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     return if (hasDueTime) {
-        dueAt < System.currentTimeMillis()
+        dueAt < now
     } else {
-        Instant.ofEpochMilli(dueAt).atZone(ZoneId.systemDefault()).toLocalDate() < LocalDate.now()
+        Instant.ofEpochMilli(dueAt).atZone(zone).toLocalDate() < today
     }
+}
+
+/** Counts behind the Today momentum card, derived from existing fields only. */
+internal data class MomentumCounts(
+    val completedToday: Int,
+    val totalToday: Int,
+    val overdue: Int,
+    val dueToday: Int,
+    val upcoming: Int,
+)
+
+/**
+ * "Today" for momentum means undated, due today, or already past due —
+ * the same set the Today list shows. [MomentumCounts.totalToday] is that
+ * set (completed and not), so progress is completedToday / totalToday.
+ */
+internal fun momentumCounts(
+    tasks: List<Task>,
+    now: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): MomentumCounts {
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    fun Task.countsForToday(): Boolean =
+        dueAt == null || isToday(dueAt, today, zone) || dueAt < now
+    val completedToday = tasks.count { it.isCompleted && it.countsForToday() }
+    val openToday = tasks.count { !it.isCompleted && it.countsForToday() }
+    return MomentumCounts(
+        completedToday = completedToday,
+        totalToday = openToday + completedToday,
+        overdue = tasks.count { task ->
+            !task.isCompleted &&
+                task.dueAt?.let { isOverdue(it, task.hasDueTime, task.isCompleted, now, zone) } == true
+        },
+        dueToday = tasks.count { task ->
+            !task.isCompleted && task.dueAt?.let { isToday(it, today, zone) } == true
+        },
+        upcoming = tasks.count { task ->
+            !task.isCompleted && task.dueAt != null && task.dueAt > now &&
+                !isToday(task.dueAt, today, zone)
+        },
+    )
 }

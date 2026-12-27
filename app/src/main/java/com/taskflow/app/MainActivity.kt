@@ -164,7 +164,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         combine(themePreferences.darkTheme, themePreferences.colorTheme) { darkTheme, colorTheme ->
         ThemeAppearance(darkTheme, colorTheme)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val floatingNavigation = themePreferences.floatingNavigation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val floatingNavigation = themePreferences.floatingNavigation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     val dailyBriefEnabled = themePreferences.dailyBriefEnabled.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
