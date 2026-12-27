@@ -62,7 +62,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -1603,38 +1603,45 @@ internal fun TaskComposer(
                     year >= LocalDate.now().year
             },
         )
-        DatePickerDialog(
-            onDismissRequest = {
-                showDatePicker = false
-                titleFocusRequester.requestFocus()
-                keyboardController?.show()
+        // Same segmented/blur dialog as every other dialog (PR #48
+        // style) instead of the stock DatePickerDialog shell. The
+        // calendar itself is still Material's DatePicker, recoloured
+        // transparent so it sits on the dialog's surfaceBright segment
+        // rather than painting its own container over it, and its
+        // built-in "Select date" title is dropped because the dialog
+        // title already says it (the selected-date headline stays).
+        val closeDatePicker: () -> Unit = {
+            showDatePicker = false
+            titleFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+        TaskflowDialog(
+            onDismissRequest = closeDatePicker,
+            title = "Set date",
+            confirmLabel = "Set date",
+            confirmEnabled = datePickerState.selectedDateMillis != null,
+            onConfirm = {
+                datePickerState.selectedDateMillis?.let { millis ->
+                    val date = Instant.ofEpochMilli(millis)
+                        .atZone(ZoneId.of("UTC")).toLocalDate()
+                    view.tickHaptic()
+                    pickDate(date)
+                }
+                closeDatePicker()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            val date = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneId.of("UTC")).toLocalDate()
-                            view.tickHaptic()
-                            pickDate(date)
-                        }
-                        showDatePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Set date") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showDatePicker = false
-                        titleFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                ) { Text("Cancel") }
-            },
+            dismissLabel = "Cancel",
+            onDismiss = closeDatePicker,
         ) {
-            DatePicker(state = datePickerState)
+            DialogCenteredContent {
+                DatePicker(
+                    state = datePickerState,
+                    title = null,
+                    showModeToggle = false,
+                    colors = DatePickerDefaults.colors(
+                        containerColor = Color.Transparent,
+                    ),
+                )
+            }
         }
     }
 

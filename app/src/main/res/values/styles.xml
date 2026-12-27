@@ -6,6 +6,6 @@
         <item name="android:statusBarColor">@color/startup_background</item>
         <item name="android:navigationBarColor">@color/startup_background</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:colorAccent">#476856</item>
+        <item name="android:colorAccent">#335C78</item>
     </style>
 </resources>

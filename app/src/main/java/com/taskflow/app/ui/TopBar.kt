@@ -105,7 +105,7 @@ internal fun TopBar(
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "taskflow",
+                        "TaskFlow",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = colors.onBackground,
                     )

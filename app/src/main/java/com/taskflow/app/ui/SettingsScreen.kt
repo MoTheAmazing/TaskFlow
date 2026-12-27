@@ -3,6 +3,7 @@ package com.taskflow.app.ui
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.text.format.DateFormat
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -359,20 +360,20 @@ private fun AppearanceSettingsPage(
         item { SettingsSectionHeader("Colour theme") }
         item {
             ThemeChoice(
-                title = "Forest",
-                subtitle = "The original calm green",
-                color = Color(0xFF476856),
-                selected = colorTheme == ColorTheme.GREEN,
-                onClick = { onColorThemeChange(ColorTheme.GREEN) }, position = SegmentPosition.FIRST,
+                title = "Tide",
+                subtitle = "The default — a quiet, cool blue",
+                color = Color(0xFF335C78),
+                selected = colorTheme == ColorTheme.BLUE,
+                onClick = { onColorThemeChange(ColorTheme.BLUE) }, position = SegmentPosition.FIRST,
             )
         }
         item {
             ThemeChoice(
-                title = "Tide",
-                subtitle = "A quiet, cool blue",
-                color = Color(0xFF3E7189),
-                selected = colorTheme == ColorTheme.BLUE,
-                onClick = { onColorThemeChange(ColorTheme.BLUE) }, position = SegmentPosition.MIDDLE,
+                title = "Forest",
+                subtitle = "A calm, deep green",
+                color = Color(0xFF476856),
+                selected = colorTheme == ColorTheme.GREEN,
+                onClick = { onColorThemeChange(ColorTheme.GREEN) }, position = SegmentPosition.MIDDLE,
             )
         }
         item {
@@ -903,6 +904,7 @@ private fun BriefTimeRow(
     onMinutesChange: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     var showPicker by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -918,7 +920,7 @@ private fun BriefTimeRow(
             modifier = Modifier.weight(1f),
         )
         Text(
-            formatMinutesOfDay(minutes),
+            formatMinutesOfDay(minutes, DateFormat.is24HourFormat(context)),
             style = MaterialTheme.typography.titleSmall,
             color = colors.primary.copy(alpha = if (enabled) 1f else DisabledAlpha.Accent),
         )
@@ -927,7 +929,7 @@ private fun BriefTimeRow(
         val pickerState = rememberTimePickerState(
             initialHour = minutes / 60,
             initialMinute = minutes % 60,
-            is24Hour = false,
+            is24Hour = DateFormat.is24HourFormat(context),
         )
         TaskflowDialog(
             onDismissRequest = { showPicker = false },
@@ -946,9 +948,10 @@ private fun BriefTimeRow(
     }
 }
 
-private fun formatMinutesOfDay(minutes: Int): String {
+private fun formatMinutesOfDay(minutes: Int, is24Hour: Boolean): String {
     val hour24 = minutes / 60
     val minute = minutes % 60
+    if (is24Hour) return "%d:%02d".format(hour24, minute)
     val suffix = if (hour24 < 12) "am" else "pm"
     val hour12 = when (val h = hour24 % 12) {
         0 -> 12
@@ -1007,13 +1010,13 @@ private fun AboutSettingsPage() {
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = "Taskflow icon",
+                contentDescription = "TaskFlow icon",
                 modifier = Modifier.fillMaxSize(),
             )
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "Taskflow",
+            text = "TaskFlow",
             style = MaterialTheme.typography.headlineSmall,
             color = colors.onBackground,
         )
