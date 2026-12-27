@@ -83,6 +83,10 @@ internal fun TaskCard(
     val morphState = LocalComposerMorph.current
     var cardRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     fun openEdit() {
+        // Same lockout as the FAB: a tap mid-transition would
+        // reuse the previous session's frozen origin rect and
+        // morph from the wrong place.
+        if (morphState?.inputLocked == true) return
         morphState?.originRect = cardRect
         morphState?.originIsFab = false
         morphState?.originColor = null
