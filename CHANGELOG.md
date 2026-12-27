@@ -2,6 +2,14 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 2.1 — 2026-12-27
+
+- **Squircle corners:** cards, dialogs, the composer sheet and segmented groups now use continuous-curvature corners, with nested radii retuned so inner elements sit concentrically inside their containers.
+- **Expressive motion:** animations follow Material 3 Expressive's split — spatial springs for movement that may overshoot, critically damped effects springs for colour and opacity so they never bounce.
+- **Checkbox morph:** the task checkbox morphs from a rounded square into a circle as you complete a task, playing fully before the card leaves the list.
+- **Leave and return:** completing or deleting a task collapses its card out smoothly while siblings glide into place; Undo expands it back with a spring.
+- **Under the hood:** 44 unit tests now run in CI on every change (notifications, date parsing, updates, momentum), and the build toolchain was updated via Dependabot (AGP, Kotlin, Compose BOM, Gradle).
+
 ## 2.0.1 — 2026-12-27
 
 - **Floating toolbar is now the default** bottom navigation for new installs. If you explicitly picked full-width, your choice is kept exactly as it was; both styles remain one tap away in Settings > Appearance.
