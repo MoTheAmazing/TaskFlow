@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.pow
 import kotlinx.coroutines.NonCancellable
@@ -37,6 +38,14 @@ class PredictiveBackState {
 
     /** BackEventCompat.EDGE_LEFT / EDGE_RIGHT of the gesture. */
     var edge by mutableIntStateOf(BackEventCompat.EDGE_LEFT)
+
+    /**
+     * True only for the frame a predictive commit swaps the
+     * destination: AnimatedContent must not run its own
+     * slide/fade/scale on top of the gesture exit (that double
+     * animation is what made commit feel unsmooth).
+     */
+    var commitSnap by mutableStateOf(false)
 }
 
 /**
@@ -82,13 +91,32 @@ fun predictiveUnderlayScale(progress: Float): Float =
     0.96f + 0.04f * predictiveEased(progress)
 
 /**
+ * Foreground alpha during the commit exit: opaque while scrubbing,
+ * fading only in the last stretch so the page melts into the
+ * underlay instead of popping out at the destination swap.
+ */
+fun predictiveForegroundAlpha(progress: Float): Float {
+    val t = ((progress.coerceIn(0f, 1f) - 0.65f) / 0.35f).coerceIn(0f, 1f)
+    return 1f - t * t * (3f - 2f * t)
+}
+
+/**
  * Drives [state] from the system predictive-back gesture.
- * Disabled while the composer is open: its own BackHandler (and
- * morph/keyboard lockout) owns back there. A button/key back still
- * completes the flow with no progress, so [onBack] fires exactly
- * as the old BackHandler did. On cancel the page springs back; on
- * commit [onBack] runs and the transform relaxes while the normal
- * destination transition plays.
+ * Disabled while the composer is open: the composer has its own
+ * predictive handler scrubbing its morph. A button/key back
+ * completes the flow with no events, so [onBack] fires at once
+ * and the normal destination transition plays, exactly as the
+ * old BackHandler did.
+ *
+ * Release-aware commit (Sameer's releaseAware): on commit the
+ * destination does NOT swap yet. Progress continues from the
+ * release value to 1 on one spring seeded with the gesture's
+ * velocity, the page sliding/scaling/fading over the underlay;
+ * only then [onBack] swaps, with AnimatedContent suppressed for
+ * that frame (commitSnap) and progress snapped back to 0 under
+ * the now-identical underlay. One continuous movement, no
+ * relax-back over the new page. Cancel springs back to 0 with
+ * the release velocity too.
  */
 @Composable
 fun PredictiveBackController(
@@ -98,19 +126,55 @@ fun PredictiveBackController(
     onBack: () -> Unit,
 ) {
     PredictiveBackHandler(enabled = enabled && !composerVisible.value) { flow ->
+        var sawEvent = false
+        var lastProgress = 0f
+        var lastTimeMs = 0L
+        var velocity = 0f
         state.active = true
         try {
             flow.collect { event ->
+                sawEvent = true
                 state.edge = event.swipeEdge
-                state.progress.snapTo(event.progress.coerceIn(0f, 1f))
+                val p = event.progress.coerceIn(0f, 1f)
+                val now = System.currentTimeMillis()
+                if (lastTimeMs > 0L && now > lastTimeMs) {
+                    val instant = (p - lastProgress) /
+                        ((now - lastTimeMs) / 1000f)
+                    // Smooth: raw per-event deltas are noisy.
+                    velocity = velocity * 0.6f + instant * 0.4f
+                }
+                lastProgress = p
+                lastTimeMs = now
+                state.progress.snapTo(p)
             }
-            state.active = false
+            if (!sawEvent) {
+                // Button/key back: no scrub happened.
+                state.active = false
+                onBack()
+                return@PredictiveBackHandler
+            }
+            // Commit: finish the exit over the underlay first.
+            state.progress.animateTo(
+                1f,
+                Motion.standard(),
+                initialVelocity = velocity.coerceIn(0f, 6f),
+            )
+            state.commitSnap = true
             onBack()
-            state.progress.animateTo(0f, Motion.standard())
-        } catch (cancelled: CancellationException) {
+            state.progress.snapTo(0f)
             state.active = false
+            // Let AnimatedContent read commitSnap for this swap
+            // before clearing it for the next navigation.
+            withFrameNanos { }
+            state.commitSnap = false
+        } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                state.progress.animateTo(0f, Motion.standard())
+                state.progress.animateTo(
+                    0f,
+                    Motion.standard(),
+                    initialVelocity = velocity.coerceIn(-6f, 0f),
+                )
+                state.active = false
             }
             throw cancelled
         }
