@@ -35,6 +35,8 @@ class ThemePreferences(context: Context) {
     private val taskRemindersEnabledKey = booleanPreferencesKey("task_reminders_enabled")
     private val calendarEventsEnabledKey = booleanPreferencesKey("calendar_events_enabled")
     private val hiddenCalendarIdsKey = stringSetPreferencesKey("hidden_calendar_ids")
+    private val expandedCalendarAccountsKey = stringSetPreferencesKey("expanded_calendar_accounts")
+    private val collapsedCalendarAccountsKey = stringSetPreferencesKey("collapsed_calendar_accounts")
     private val reminderLeadKey = stringPreferencesKey("reminder_lead")
     private val briefMorningMinutesKey = intPreferencesKey("brief_morning_minutes")
     private val briefAfternoonMinutesKey = intPreferencesKey("brief_afternoon_minutes")
@@ -81,6 +83,14 @@ class ThemePreferences(context: Context) {
         preferences[hiddenCalendarIdsKey].orEmpty()
             .mapNotNull { it.toLongOrNull() }
             .toSet()
+    }
+    /** Account groups the user explicitly expanded/collapsed in
+     * Settings > Calendar; absent from both = size-based default. */
+    val expandedCalendarAccounts: Flow<Set<String>> = store.data.map { preferences ->
+        preferences[expandedCalendarAccountsKey].orEmpty()
+    }
+    val collapsedCalendarAccounts: Flow<Set<String>> = store.data.map { preferences ->
+        preferences[collapsedCalendarAccountsKey].orEmpty()
     }
     val reminderLead: Flow<ReminderLead> = store.data.map { preferences ->
         ReminderLead.entries.firstOrNull { it.name == preferences[reminderLeadKey] }
@@ -140,6 +150,22 @@ class ThemePreferences(context: Context) {
             val current = preferences[hiddenCalendarIdsKey].orEmpty().toMutableSet()
             if (hidden) current += calendarId.toString() else current -= calendarId.toString()
             preferences[hiddenCalendarIdsKey] = current
+        }
+    }
+
+    suspend fun setCalendarAccountExpanded(account: String, expanded: Boolean) {
+        store.edit { preferences ->
+            val expandedSet = preferences[expandedCalendarAccountsKey].orEmpty().toMutableSet()
+            val collapsedSet = preferences[collapsedCalendarAccountsKey].orEmpty().toMutableSet()
+            if (expanded) {
+                expandedSet += account
+                collapsedSet -= account
+            } else {
+                collapsedSet += account
+                expandedSet -= account
+            }
+            preferences[expandedCalendarAccountsKey] = expandedSet
+            preferences[collapsedCalendarAccountsKey] = collapsedSet
         }
     }
 
