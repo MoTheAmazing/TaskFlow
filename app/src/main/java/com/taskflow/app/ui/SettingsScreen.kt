@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,13 +42,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
@@ -74,12 +78,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +94,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -99,6 +107,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.R
 import com.taskflow.app.ui.theme.DisabledAlpha
 import com.taskflow.app.ui.theme.projectColors
+import com.taskflow.app.core.calendar.CalendarEventReader
+import com.taskflow.app.core.calendar.DeviceCalendar
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
 import com.taskflow.app.core.update.AppUpdate
@@ -110,12 +120,15 @@ import com.taskflow.app.notifications.NotificationHealth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class SettingsPage(val title: String) {
     ROOT("Settings"),
     APPEARANCE("Appearance"),
     NOTIFICATIONS("Notifications"),
+    CALENDAR("Calendar"),
     ABOUT("About"),
 }
 
@@ -142,13 +155,9 @@ private fun SegmentedGroup(content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
 }
 
-/**
- * Same gap under the top bar on every Settings page, root included:
- * the pre-blur 16dp margin below the bar (status inset + bar + 16dp),
- * resting exactly at the blur strip's end, fully sharp.
- */
+/** Same shared page top margin as every main page ([PAGE_TOP_MARGIN]). */
 @Composable
-private fun settingsTopPadding(): Dp = topContentPadding(marginBelowBar = 10.dp)
+private fun settingsTopPadding(): Dp = pageTopPadding()
 
 @Composable
 fun SettingsScreen(
@@ -176,6 +185,14 @@ fun SettingsScreen(
     onBlurEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
+    calendarEventsEnabled: Boolean = false,
+    calendarPermissionPermanentlyDenied: Boolean = false,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit = {},
+    hiddenCalendarIds: Set<Long> = emptySet(),
+    onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
+    expandedCalendarAccounts: Set<String> = emptySet(),
+    collapsedCalendarAccounts: Set<String> = emptySet(),
+    onCalendarAccountExpandedChange: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val view = LocalView.current
 
@@ -231,6 +248,17 @@ fun SettingsScreen(
                 briefAfternoonMinutes = briefAfternoonMinutes,
                 onBriefAfternoonMinutesChange = onBriefAfternoonMinutesChange,
             )
+            SettingsPage.CALENDAR -> CalendarSettingsPage(
+                calendarEventsEnabled = calendarEventsEnabled,
+                calendarPermissionPermanentlyDenied =
+                    calendarPermissionPermanentlyDenied,
+                onCalendarEventsEnabledChange = onCalendarEventsEnabledChange,
+                hiddenCalendarIds = hiddenCalendarIds,
+                onCalendarHiddenChange = onCalendarHiddenChange,
+                expandedCalendarAccounts = expandedCalendarAccounts,
+                collapsedCalendarAccounts = collapsedCalendarAccounts,
+                onCalendarAccountExpandedChange = onCalendarAccountExpandedChange,
+            )
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
     }
@@ -249,7 +277,7 @@ private fun SettingsRootPage(
     ) {
         item {
             Column(modifier = Modifier.padding(bottom = 14.dp)) {
-                Text("Make it yours", style = MaterialTheme.typography.headlineSmall)
+                Text("Make it yours", style = MaterialTheme.typography.headlineMedium)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
@@ -267,6 +295,14 @@ private fun SettingsRootPage(
                 title = "Notifications",
                 subtitle = "Daily briefs and reminders",
                 onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.CalendarMonth,
+                title = "Calendar",
+                subtitle = "Show events from this device",
+                onClick = { onOpenPage(SettingsPage.CALENDAR) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
             )
         }
         item {
@@ -365,7 +401,7 @@ private fun AppearanceSettingsPage(
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        item { SettingsSectionHeader("Colour theme") }
+        item { SettingsSectionHeader("Colour theme", firstOnPage = true) }
         item {
             ThemeChoice(
                 title = "Tide",
@@ -625,7 +661,7 @@ private fun NotificationsSettingsPage(
                         Spacer(Modifier.height(8.dp))
                     }
                 }
-                SettingsSectionHeader("Task reminders")
+                SettingsSectionHeader("Task reminders", firstOnPage = true)
             }
         }
         item {
@@ -701,6 +737,205 @@ private fun NotificationsSettingsPage(
                         enabled = dailyBriefEnabled,
                         onMinutesChange = onBriefAfternoonMinutesChange,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarSettingsPage(
+    calendarEventsEnabled: Boolean,
+    calendarPermissionPermanentlyDenied: Boolean = false,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit,
+    hiddenCalendarIds: Set<Long> = emptySet(),
+    onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
+    expandedCalendarAccounts: Set<String> = emptySet(),
+    collapsedCalendarAccounts: Set<String> = emptySet(),
+    onCalendarAccountExpandedChange: (String, Boolean) -> Unit = { _, _ -> },
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    // Device calendars for the show/hide filter; only readable once
+    // calendar access is on. Null while loading, so the page doesn't
+    // flash an empty state; re-read on resume in case calendars were
+    // added/removed in the calendar app meanwhile.
+    var resumeTick by remember { mutableStateOf(0) }
+    var resumedOnce by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        if (resumedOnce) resumeTick++ else resumedOnce = true
+        onPauseOrDispose { }
+    }
+    val deviceCalendars by produceState<List<DeviceCalendar>?>(
+        initialValue = if (calendarEventsEnabled) null else emptyList(),
+        calendarEventsEnabled,
+        resumeTick,
+    ) {
+        value = if (calendarEventsEnabled) {
+            withContext(Dispatchers.IO) { CalendarEventReader(context).readCalendars() }
+        } else {
+            emptyList()
+        }
+    }
+    // Calendars grouped by account (school accounts can carry dozens);
+    // large groups start collapsed so they don't clutter the page.
+    // Explicit expand/collapse choices persist in DataStore, so leaving
+    // and returning (or restarting) keeps each group as the user left it.
+    val expandedOverrides = remember(expandedCalendarAccounts, collapsedCalendarAccounts) {
+        expandedCalendarAccounts.associateWith { true } +
+            collapsedCalendarAccounts.associateWith { false }
+    }
+    val calendarGroups = remember(deviceCalendars) {
+        deviceCalendars.orEmpty()
+            .groupBy { it.accountName?.takeIf { name -> name.isNotBlank() } ?: "On this device" }
+            .entries.sortedBy { it.key.lowercase() }
+    }
+    LazyColumn(
+        state = rememberSaveable("settings-list-4", saver = LazyListState.Saver) { LazyListState() },
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item {
+            SettingsSectionHeader(
+                title = "Calendar events",
+                subtitle = "Optional, read-only events from this device.",
+                firstOnPage = true,
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Show calendar events",
+                subtitle = if (calendarPermissionPermanentlyDenied) {
+                    "Calendar access is off in system Settings. Tap to open Settings."
+                } else {
+                    "Read-only access. TaskFlow never changes events."
+                },
+                checked = calendarEventsEnabled,
+                onCheckedChange = onCalendarEventsEnabledChange,
+                position = SegmentPosition.SINGLE,
+            )
+        }
+        if (calendarEventsEnabled && deviceCalendars?.isEmpty() == true) {
+            item {
+                Text(
+                    "No calendars found on this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+                )
+            }
+        }
+        if (calendarEventsEnabled && !deviceCalendars.isNullOrEmpty()) {
+            item {
+                SettingsSectionHeader(
+                    title = "Calendars",
+                    subtitle = "Choose which calendars appear in Today and Upcoming.",
+                )
+            }
+            calendarGroups.forEachIndexed { groupIndex, (account, calendars) ->
+                val expanded = expandedOverrides[account] ?: (calendars.size <= 8)
+                if (groupIndex > 0) {
+                    // Clear breathing room between account groups so it
+                    // is obvious where one email's calendars end and
+                    // the next begins (rows inside a group stay 2dp).
+                    item(key = "account-gap-$account") {
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+                item(key = "account-$account") {
+                    val shownCount = calendars.count { it.id !in hiddenCalendarIds }
+                    Card(
+                        onClick = { onCalendarAccountExpandedChange(account, !expanded) },
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = "$account, $shownCount of " +
+                                "${calendars.size} shown, " +
+                                if (expanded) "expanded" else "collapsed"
+                        },
+                        shape = segmentShape(
+                            if (expanded && calendars.isNotEmpty()) SegmentPosition.FIRST
+                            else SegmentPosition.SINGLE,
+                        ),
+                        colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                        account,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                Text(
+                                    "$shownCount of ${calendars.size} shown",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Normal,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                            val chevronRotation by animateFloatAsState(
+                                targetValue = if (expanded) 180f else 0f,
+                                animationSpec = Motion.standard(),
+                                label = "calendarGroupChevron",
+                            )
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp).rotate(chevronRotation),
+                                tint = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (expanded) {
+                    items(calendars.size, key = { "calendar-${calendars[it].id}" }) { index ->
+                        val calendar = calendars[index]
+                        val shown = calendar.id !in hiddenCalendarIds
+                        val position = if (index == calendars.lastIndex) {
+                            SegmentPosition.LAST
+                        } else {
+                            SegmentPosition.MIDDLE
+                        }
+                        Card(
+                            onClick = { onCalendarHiddenChange(calendar.id, shown) },
+                            shape = segmentShape(position),
+                            colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(14.dp).clip(CircleShape)
+                                        .background(calendar.color?.let { Color(it) } ?: colors.tertiary),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        calendar.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Switch(
+                                    checked = shown,
+                                    onCheckedChange = { show ->
+                                        onCalendarHiddenChange(calendar.id, !show)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -818,11 +1053,23 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
-private fun SettingsSectionHeader(title: String, subtitle: String? = null) {
+private fun SettingsSectionHeader(
+    title: String,
+    subtitle: String? = null,
+    firstOnPage: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     Column(
-        // Sameer section label: titleMedium, 16/16/8 padding.
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+        // Sameer section label: titleMedium, 16/16/8 padding. The
+        // first header on a page drops its top padding: the page
+        // already rests PAGE_TOP_MARGIN below the top bar, and the
+        // extra 16dp made Settings sub-pages start 32dp down while
+        // every main page heading starts at 16dp.
+        modifier = Modifier.padding(
+            start = 16.dp,
+            top = if (firstOnPage) 0.dp else 16.dp,
+            bottom = 8.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
@@ -1340,3 +1587,4 @@ private fun AnimatedSelectionBadge(selected: Boolean) {
         }
     }
 }
+
