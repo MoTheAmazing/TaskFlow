@@ -301,7 +301,8 @@ private fun taskflowTypography(fontFamily: FontFamily) = Typography(
 )
 
 /**
- * Sameer shape scale: 12/16/20/24/32, now as continuous-curvature
+ * Rounder Sameer/Overcast shape scale: 16/20/24/28/36, as
+ * continuous-curvature
  * squircles (see SquircleShape) instead of circular arcs: same nominal
  * radii, curvature ramping in from the straight edge. Every surface
  * reading MaterialTheme.shapes (cards, momentum, dialogs shell, FAB,
@@ -309,28 +310,27 @@ private fun taskflowTypography(fontFamily: FontFamily) = Typography(
  * exceptions stay raw and documented at their sites: search pill
  * (28dp = half its 56dp height), nav pill geometry, chips/buttons/
  * icon discs (CircleShape semicircles), segmented-group inner
- * corners (4dp squircle in SettingsScreen/Dialogs).
+ * corners (6dp squircle in SettingsScreen/Dialogs).
  *
  * Concentric audit (inner = outer - padding, where the inner surface
  * sits in the outer corner zone):
- *  - Dialog segments: 32 shell - 12 padding = 20 (was 24, fixed).
- *  - Momentum next-up row: 32 card - 20 padding = 12 = extraSmall
- *    (was large/24, fixed).
- *  - Composer fields: 32 sheet top - 20 horizontal inset = 12 =
- *    extraSmall (was 20/16/20 across the three fields, fixed).
- *  - Widget rows: 24 shell - 14 padding = 10 (was 12/16, fixed;
+ *  - Dialog segments: 36 shell - 12 padding = 24.
+ *  - Momentum next-up row: 36 card - 20 padding = 16 = extraSmall.
+ *  - Composer fields: 36 sheet top - 20 horizontal inset = 16 =
+ *    extraSmall.
+ *  - Widget rows: 28 shell - 14 padding = 14 (
  *    Glance only does circular corners, so no squircle there).
  *  - Segmented groups have no outer shell/padding (rows form the
- *    group, 2dp gaps), so 24 outer / 4 inner is the group geometry,
+ *    group, 2dp gaps), so 28 outer / 6 inner is the group geometry,
  *    not a nesting violation. Chips in cards and the nav/search
  *    pills are semicircles, exempt by design.
  */
 private val TaskflowShapes = Shapes(
-    extraSmall = SquircleShape(12.dp),
-    small = SquircleShape(16.dp),
-    medium = SquircleShape(20.dp),
-    large = SquircleShape(24.dp),
-    extraLarge = SquircleShape(32.dp),
+    extraSmall = SquircleShape(16.dp),
+    small = SquircleShape(20.dp),
+    medium = SquircleShape(24.dp),
+    large = SquircleShape(28.dp),
+    extraLarge = SquircleShape(36.dp),
 )
 
 /** Disabled-content alpha tokens (replaces hand-rolled 0.4-0.55 values). */

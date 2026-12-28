@@ -196,7 +196,7 @@ object SquircleGeometry {
  * Squircle outline of [rect] with per-corner nominal radii in px.
  * Shared by [SquircleShape] and the composer morph clip, so the sheet
  * morphs between exactly the corner language of the FAB/card it came
- * from and the 32dp sheet it becomes.
+ * from and the 36dp sheet it becomes.
  */
 fun squirclePath(
     rect: Rect,

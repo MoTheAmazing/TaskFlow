@@ -89,9 +89,9 @@ class SquircleShapeTest {
     @Test
     fun concentricRadiusSubtractsPaddingAndFloorsAtZero() {
         // The audited nestings: dialog, momentum, composer, widget.
-        assertEquals(20.dp, concentricRadius(32.dp, 12.dp))
-        assertEquals(12.dp, concentricRadius(32.dp, 20.dp))
-        assertEquals(10.dp, concentricRadius(24.dp, 14.dp))
+        assertEquals(24.dp, concentricRadius(36.dp, 12.dp))
+        assertEquals(16.dp, concentricRadius(36.dp, 20.dp))
+        assertEquals(14.dp, concentricRadius(28.dp, 14.dp))
         assertEquals(0.dp, concentricRadius(12.dp, 20.dp))
     }
 

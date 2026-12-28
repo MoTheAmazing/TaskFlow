@@ -32,9 +32,9 @@ import androidx.compose.ui.window.DialogProperties
 /**
  * The one dialog style for the whole app, replacing the stock Material
  * AlertDialogs so dialogs match the segmented Settings groups: a
- * surfaceContainerHigh shell at the extraLarge (32dp) shape, holding
+ * surfaceContainerHigh shell at the extraLarge (36dp) shape, holding
  * grouped surfaceBright rows whose outer corners are concentric with
- * the shell (32 - 12dp padding = 20dp), 4dp inner corners and 2dp gaps. The title and body share the top row; dismiss and confirm
+ * the shell (36 - 12dp padding = 24dp), 6dp inner corners and 2dp gaps. The title and body share the top row; dismiss and confirm
  * are their own bottom segments, confirm tinted primaryContainer (or
  * errorContainer for destructive actions).
  *
@@ -90,14 +90,13 @@ internal fun TaskflowDialog(
                 // fully when there is no action row beneath it.
                 Surface(
                     color = colors.surfaceBright,
-                    // Concentric with the 32dp shell across its 12dp
-                    // padding: 32 - 12 = 20 (was 24, which pinched
-                    // the gap at the diagonal).
+                    // Concentric with the 36dp shell across its 12dp
+                    // padding: 36 - 12 = 24.
                     shape = SquircleShape(
-                        topStart = concentricRadius(32.dp, 12.dp),
-                        topEnd = concentricRadius(32.dp, 12.dp),
-                        bottomStart = if (hasActions) 4.dp else concentricRadius(32.dp, 12.dp),
-                        bottomEnd = if (hasActions) 4.dp else concentricRadius(32.dp, 12.dp),
+                        topStart = concentricRadius(36.dp, 12.dp),
+                        topEnd = concentricRadius(36.dp, 12.dp),
+                        bottomStart = if (hasActions) 6.dp else concentricRadius(36.dp, 12.dp),
+                        bottomEnd = if (hasActions) 6.dp else concentricRadius(36.dp, 12.dp),
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -141,10 +140,10 @@ internal fun TaskflowDialog(
                                 containerColor = colors.surfaceBright,
                                 contentColor = colors.onSurfaceVariant,
                                 shape = SquircleShape(
-                                    topStart = 4.dp,
-                                    topEnd = 4.dp,
-                                    bottomStart = concentricRadius(32.dp, 12.dp),
-                                    bottomEnd = if (confirmLabel != null) 4.dp else concentricRadius(32.dp, 12.dp),
+                                    topStart = 6.dp,
+                                    topEnd = 6.dp,
+                                    bottomStart = concentricRadius(36.dp, 12.dp),
+                                    bottomEnd = if (confirmLabel != null) 6.dp else concentricRadius(36.dp, 12.dp),
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
@@ -165,10 +164,10 @@ internal fun TaskflowDialog(
                                     colors.onPrimaryContainer
                                 },
                                 shape = SquircleShape(
-                                    topStart = 4.dp,
-                                    topEnd = 4.dp,
-                                    bottomStart = if (dismissLabel != null) 4.dp else concentricRadius(32.dp, 12.dp),
-                                    bottomEnd = concentricRadius(32.dp, 12.dp),
+                                    topStart = 6.dp,
+                                    topEnd = 6.dp,
+                                    bottomStart = if (dismissLabel != null) 6.dp else concentricRadius(36.dp, 12.dp),
+                                    bottomEnd = concentricRadius(36.dp, 12.dp),
                                 ),
                                 modifier = Modifier.weight(1f),
                             )

@@ -94,7 +94,7 @@ internal fun TaskCard(
         if (morphState?.inputLocked == true) return
         morphState?.originRect = cardRect
         morphState?.originIsFab = false
-        morphState?.originCornerRadius = 24.dp
+        morphState?.originCornerRadius = 28.dp
         morphState?.originColor = null
         onClick()
     }
