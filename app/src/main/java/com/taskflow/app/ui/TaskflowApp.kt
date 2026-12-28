@@ -290,7 +290,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     // Launcher shortcuts / deep links (MainActivity parses the
     // intent, singleTop delivers repeats via onNewIntent). Each
     // request id is handled once, then consumed.
-    LaunchedEffect(shortcutRequest?.id) {
+    // Keyed on tasks too: a widget edit tap on cold start arrives
+    // before Room has emitted, so EDIT_TASK waits (unconsumed)
+    // until the task can be found instead of being dropped.
+    LaunchedEffect(shortcutRequest?.id, tasks) {
         val request = shortcutRequest ?: return@LaunchedEffect
         when (request.action) {
             ShortcutAction.TODAY -> {
@@ -306,6 +309,28 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 }
                 query = request.title.orEmpty()
                 destination = Destination.SEARCH
+            }
+            ShortcutAction.EDIT_TASK -> {
+                val task = tasks.firstOrNull { it.id == request.taskId }
+                if (task == null) {
+                    // Still loading (or the task is gone): keep the
+                    // request pending while tasks are empty; once
+                    // loaded, a missing id just lands on Today.
+                    if (tasks.isEmpty()) return@LaunchedEffect
+                    destination = Destination.TODAY
+                } else {
+                    if (destination == Destination.SETTINGS ||
+                        destination == Destination.SEARCH
+                    ) {
+                        destination = Destination.TODAY
+                    }
+                    morphState.originRect = morphState.fabRect
+                    morphState.originIsFab = true
+                    morphState.originCornerRadius = 24.dp
+                    editingTask = task
+                    composerProject = task.category
+                    showComposer.value = true
+                }
             }
             ShortcutAction.NEW_TASK -> {
                 // Land somewhere the FAB/composer belong before
@@ -638,7 +663,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         )
                         Destination.PROJECTS -> ProjectsScreen(
                             projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                            tasks = tasks.filterNot { it.isCompleted },
+                            tasks = tasks,
                             onOpenProject = { category ->
                                 selectedProject = category
                                 destination = Destination.PROJECT_TASKS

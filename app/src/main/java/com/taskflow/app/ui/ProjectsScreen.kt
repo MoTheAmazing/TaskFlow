@@ -1,5 +1,7 @@
 package com.taskflow.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.taskflow.app.core.data.Task
@@ -96,6 +102,8 @@ internal fun ProjectsScreen(
             items(leaveReturn.entries, key = { it.key }) { entry ->
                 val name = entry.item
                 val projectTasks = taskCounts[name].orEmpty()
+                val activeCount = projectTasks.count { !it.isCompleted }
+                val completedCount = projectTasks.size - activeCount
                 LeaveReturnItem(
                     entry = entry,
                     modifier = Modifier.animateItem(
@@ -116,19 +124,35 @@ internal fun ProjectsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val pastel = projectColors(name, colors.background)
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(pastel.container),
-                            contentAlignment = Alignment.Center,
+                        ProjectProgressRing(
+                            completed = completedCount,
+                            total = projectTasks.size,
+                            trackColor = pastel.container,
+                            ringColor = pastel.content,
+                            modifier = Modifier.semantics {
+                                contentDescription = if (projectTasks.isEmpty()) {
+                                    "$name, no tasks yet"
+                                } else {
+                                    "$name, $completedCount of ${projectTasks.size} tasks done"
+                                }
+                            },
                         ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = pastel.content, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = pastel.content, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
-                            Text("${projectTasks.size} active ${if (projectTasks.size == 1) "task" else "tasks"}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
+                            Text(
+                                when {
+                                    projectTasks.isEmpty() -> "No tasks yet"
+                                    activeCount == 0 -> "All ${projectTasks.size} done"
+                                    else -> "$activeCount active ${if (activeCount == 1) "task" else "tasks"}" +
+                                        if (completedCount > 0) " · $completedCount done" else ""
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = colors.onSurfaceVariant,
+                            )
                         }
                         IconButton(
                             onClick = { onAddTask(name) },
@@ -196,6 +220,62 @@ internal fun ProjectsScreen(
             dismissLabel = "Cancel",
         ) {
             Text("Its tasks will be kept and moved to Personal.")
+        }
+    }
+}
+
+/**
+ * Pastel progress ring around the project folder icon: track is
+ * the pastel container, arc is the pastel content colour, sweep =
+ * completed/total (empty project = track only). Same arc
+ * construction as the Today momentum ring, gentle spring.
+ */
+@Composable
+private fun ProjectProgressRing(
+    completed: Int,
+    total: Int,
+    trackColor: androidx.compose.ui.graphics.Color,
+    ringColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val progress = if (total == 0) 0f else completed.toFloat() / total
+    val animatedProgress by animateFloatAsState(
+        progress,
+        animationSpec = Motion.gentle(),
+        label = "projectProgress",
+    )
+    Box(
+        modifier = modifier.size(44.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 3.5.dp.toPx()
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+            if (animatedProgress > 0f) {
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * animatedProgress,
+                    useCenter = false,
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(trackColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
         }
     }
 }
