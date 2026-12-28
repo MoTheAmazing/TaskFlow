@@ -50,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
@@ -83,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -150,13 +152,9 @@ private fun SegmentedGroup(content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
 }
 
-/**
- * Same gap under the top bar on every Settings page, root included:
- * the pre-blur 16dp margin below the bar (status inset + bar + 16dp),
- * resting exactly at the blur strip's end, fully sharp.
- */
+/** Same shared page top margin as every main page ([PAGE_TOP_MARGIN]). */
 @Composable
-private fun settingsTopPadding(): Dp = topContentPadding(marginBelowBar = 10.dp)
+private fun settingsTopPadding(): Dp = pageTopPadding()
 
 @Composable
 fun SettingsScreen(
@@ -754,6 +752,13 @@ private fun CalendarSettingsPage(
             emptyList()
         }
     }
+    // Calendars grouped by account (school accounts can carry dozens);
+    // large groups start collapsed so they don't clutter the page.
+    var expandedOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    val calendarGroups = remember(deviceCalendars) {
+        deviceCalendars.groupBy { it.accountName?.takeIf { name -> name.isNotBlank() } ?: "On this device" }
+            .entries.sortedBy { it.key.lowercase() }
+    }
     LazyColumn(
         state = rememberSaveable("settings-list-4", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
@@ -782,55 +787,79 @@ private fun CalendarSettingsPage(
                     subtitle = "Choose which calendars appear in Today and Upcoming.",
                 )
             }
-            items(deviceCalendars.size) { index ->
-                val calendar = deviceCalendars[index]
-                val shown = calendar.id !in hiddenCalendarIds
-                val position = when {
-                    deviceCalendars.size == 1 -> SegmentPosition.SINGLE
-                    index == 0 -> SegmentPosition.FIRST
-                    index == deviceCalendars.lastIndex -> SegmentPosition.LAST
-                    else -> SegmentPosition.MIDDLE
-                }
-                Card(
-                    onClick = { onCalendarHiddenChange(calendar.id, shown) },
-                    shape = segmentShape(position),
-                    colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            calendarGroups.forEach { (account, calendars) ->
+                val expanded = expandedOverrides[account] ?: (calendars.size <= 8)
+                item(key = "account-$account") {
+                    Card(
+                        onClick = { expandedOverrides = expandedOverrides + (account to !expanded) },
+                        shape = segmentShape(
+                            if (expanded && calendars.isNotEmpty()) SegmentPosition.FIRST
+                            else SegmentPosition.SINGLE,
+                        ),
+                        colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    calendar.color?.let { Color(it) } ?: colors.tertiary,
-                                ),
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(calendar.name, style = MaterialTheme.typography.titleSmall)
-                            calendar.accountName?.takeIf { it.isNotBlank() }?.let { account ->
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(account, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                                 Text(
-                                    account,
+                                    "${calendars.count { it.id !in hiddenCalendarIds }} of ${calendars.size} shown",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Normal,
                                     color = colors.onSurfaceVariant,
                                 )
                             }
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = if (expanded) "Collapse $account" else "Expand $account",
+                                modifier = Modifier.size(22.dp).rotate(if (expanded) 180f else 0f),
+                                tint = colors.onSurfaceVariant,
+                            )
                         }
-                        Switch(
-                            checked = shown,
-                            onCheckedChange = { show ->
-                                onCalendarHiddenChange(calendar.id, !show)
-                            },
-                        )
+                    }
+                }
+                if (expanded) {
+                    items(calendars.size, key = { "calendar-${calendars[it].id}" }) { index ->
+                        val calendar = calendars[index]
+                        val shown = calendar.id !in hiddenCalendarIds
+                        val position = if (index == calendars.lastIndex) {
+                            SegmentPosition.LAST
+                        } else {
+                            SegmentPosition.MIDDLE
+                        }
+                        Card(
+                            onClick = { onCalendarHiddenChange(calendar.id, shown) },
+                            shape = segmentShape(position),
+                            colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(14.dp).clip(CircleShape)
+                                        .background(calendar.color?.let { Color(it) } ?: colors.tertiary),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(calendar.name, style = MaterialTheme.typography.titleSmall)
+                                }
+                                Switch(
+                                    checked = shown,
+                                    onCheckedChange = { show ->
+                                        onCalendarHiddenChange(calendar.id, !show)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1471,3 +1500,4 @@ private fun AnimatedSelectionBadge(selected: Boolean) {
         }
     }
 }
+
