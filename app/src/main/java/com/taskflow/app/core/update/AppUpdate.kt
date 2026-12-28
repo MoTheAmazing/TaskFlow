@@ -17,8 +17,13 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -64,6 +69,9 @@ class UpdatePreferences(context: Context) {
     private val lastPreviewCheckKey = longPreferencesKey("last_preview_check_ms")
     private val lastInstalledPreviewRunKey = intPreferencesKey("last_installed_preview_run")
     private val dismissedPreviewKey = stringPreferencesKey("dismissed_preview_tag")
+    private val autoCheckKey = booleanPreferencesKey("auto_check_enabled")
+    private val latestEtagKey = stringPreferencesKey("latest_release_etag")
+    private val previewEtagKey = stringPreferencesKey("preview_releases_etag")
 
     val lastCheckMs: Flow<Long> = store.data.map { it[lastCheckKey] ?: 0L }
     val dismissedVersion: Flow<String?> = store.data.map { it[dismissedVersionKey] }
@@ -74,6 +82,11 @@ class UpdatePreferences(context: Context) {
     val lastInstalledPreviewRun: Flow<Int> =
         store.data.map { it[lastInstalledPreviewRunKey] ?: 0 }
     val dismissedPreviewTag: Flow<String?> = store.data.map { it[dismissedPreviewKey] }
+
+    /** Automatic (launch) update checks. Default on; manual checks unaffected. */
+    val autoCheckEnabled: Flow<Boolean> = store.data.map { it[autoCheckKey] ?: true }
+    val latestEtag: Flow<String?> = store.data.map { it[latestEtagKey] }
+    val previewEtag: Flow<String?> = store.data.map { it[previewEtagKey] }
 
     suspend fun setLastCheckMs(value: Long) {
         store.edit { it[lastCheckKey] = value }
@@ -100,6 +113,30 @@ class UpdatePreferences(context: Context) {
         store.edit { it[dismissedPreviewKey] = tag }
     }
 
+    suspend fun setAutoCheckEnabled(enabled: Boolean) {
+        store.edit {
+            it[autoCheckKey] = enabled
+            // Turning it back on should check on next launch, not after
+            // the automatic-check interval happens to elapse.
+            if (enabled) {
+                it[lastCheckKey] = 0L
+                it[lastPreviewCheckKey] = 0L
+            }
+        }
+    }
+
+    suspend fun setLatestEtag(etag: String?) {
+        store.edit {
+            if (etag.isNullOrBlank()) it.remove(latestEtagKey) else it[latestEtagKey] = etag
+        }
+    }
+
+    suspend fun setPreviewEtag(etag: String?) {
+        store.edit {
+            if (etag.isNullOrBlank()) it.remove(previewEtagKey) else it[previewEtagKey] = etag
+        }
+    }
+
     suspend fun setLastInstalledPreviewRun(run: Int) {
         store.edit { it[lastInstalledPreviewRunKey] = run }
     }
@@ -112,6 +149,119 @@ object AppUpdate {
         "https://api.github.com/repos/MoTheAmazing/TaskFlow/releases?per_page=30"
     private val PREVIEW_TAG = Regex("^preview-(\\d+)-[0-9a-fA-F]+$")
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    /** Automatic check is due only when enabled and the interval elapsed. */
+    fun shouldAutoCheck(enabled: Boolean, lastCheckMs: Long, nowMs: Long): Boolean =
+        enabled && nowMs - lastCheckMs >= AUTO_CHECK_INTERVAL_MS
+
+    /** Normalises a GitHub asset digest; null unless a full SHA-256 hex. */
+    fun parseSha256Digest(raw: String?): String? = raw
+        ?.removePrefix("sha256:")
+        ?.lowercase()
+        ?.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+
+    /**
+     * Why a download must not start, or null when it may. A release with
+     * no checksum is refused outright: size alone cannot prove the APK
+     * is the one GitHub published.
+     */
+    fun downloadBlockReason(info: UpdateInfo): String? =
+        if (info.sha256 == null) {
+            "This release doesn't provide a checksum, so TaskFlow won't " +
+                "download it automatically. You can get it from GitHub instead."
+        } else {
+            null
+        }
+
+    /** Headers for a conditional request; empty when no ETag is stored. */
+    fun conditionalHeaders(etag: String?): Map<String, String> =
+        if (etag.isNullOrBlank()) emptyMap() else mapOf("If-None-Match" to etag)
+
+    /** Deletes cached update APKs in [dir] except [keep]; returns count. */
+    fun cleanUpdateApks(dir: File, keep: File? = null): Int {
+        val files = dir.listFiles() ?: return 0
+        var deleted = 0
+        for (file in files) {
+            if (!file.isFile || !file.name.endsWith(".apk", ignoreCase = true)) continue
+            if (keep != null && file.absolutePath == keep.absolutePath) continue
+            if (file.delete()) deleted++
+        }
+        return deleted
+    }
+
+    private fun updatesDir(context: Context) = File(context.cacheDir, "updates")
+
+    /**
+     * Removes downloaded update APKs so they don't sit in the cache
+     * forever. Called on launch (after any install attempt), before a
+     * new download, and when a download is cancelled or abandoned.
+     * The file handed to the installer is only removed on a later
+     * launch, once the installer no longer needs to read it.
+     */
+    suspend fun cleanUpdateCache(context: Context, keep: File? = null) {
+        withContext(Dispatchers.IO) { cleanUpdateApks(updatesDir(context), keep) }
+    }
+
+    private data class FetchedJson(val body: String, val etag: String?, val fromCache: Boolean)
+
+    /**
+     * GETs JSON with ETag revalidation: a 304 reuses the cached body
+     * instead of spending rate limit / bandwidth on the same payload.
+     * The caller persists body+ETag only after a successful parse, so a
+     * malformed payload is never cached. Throws [UpdateException] with
+     * a plain-language message on HTTP failure.
+     */
+    private fun fetchJson(
+        url: String,
+        userAgent: String,
+        etag: String?,
+        cacheFile: File,
+        what: String,
+    ): FetchedJson {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", userAgent)
+            conditionalHeaders(etag).forEach { (name, value) ->
+                setRequestProperty(name, value)
+            }
+        }
+        return when (val code = connection.responseCode) {
+            304 -> {
+                val cached = runCatching {
+                    cacheFile.takeIf { it.isFile }?.readText()
+                }.getOrNull()
+                when {
+                    cached != null -> FetchedJson(cached, etag, fromCache = true)
+                    // Cache was cleared but the ETag survived: refetch plain.
+                    etag != null -> fetchJson(url, userAgent, null, cacheFile, what)
+                    else -> throw UpdateException("Couldn't check for $what (GitHub returned 304).")
+                }
+            }
+            403, 429 -> throw UpdateException(
+                "GitHub is rate-limiting update checks right now. Try again in a bit.",
+            )
+            200 -> FetchedJson(
+                body = connection.inputStream.bufferedReader().use { it.readText() },
+                etag = connection.getHeaderField("ETag"),
+                fromCache = false,
+            )
+            else -> throw UpdateException("Couldn't check for $what (GitHub returned $code).")
+        }
+    }
+
+    private fun checkCacheFile(context: Context, name: String) =
+        File(File(context.cacheDir, "update-check"), name)
+
+    /** Persists a successfully parsed check payload + its ETag. */
+    private fun persistCheckCache(cacheFile: File, fetched: FetchedJson) {
+        if (fetched.fromCache) return
+        runCatching {
+            cacheFile.parentFile?.mkdirs()
+            cacheFile.writeText(fetched.body)
+        }
+    }
 
     fun currentVersion(context: Context): String = runCatching {
         val pm = context.packageManager
@@ -146,72 +296,54 @@ object AppUpdate {
 
     suspend fun check(context: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
         val current = currentVersion(context)
+        val preferences = UpdatePreferences(context)
         try {
-            val connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "TaskFlow/$current (Android)")
-            }
-            val code = connection.responseCode
-            if (code == 403 || code == 429) {
-                return@withContext UpdateCheckResult.Failed(
-                    "GitHub is rate-limiting update checks right now. Try again in a bit.",
-                )
-            }
-            if (code != 200) {
-                return@withContext UpdateCheckResult.Failed(
-                    "Couldn't check for updates (GitHub returned $code).",
-                )
-            }
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val release = JSONObject(body)
+            val cacheFile = checkCacheFile(context, "latest.json")
+            val fetched = fetchJson(
+                url = LATEST_RELEASE_URL,
+                userAgent = "TaskFlow/$current (Android)",
+                etag = preferences.latestEtag.firstOrNull(),
+                cacheFile = cacheFile,
+                what = "updates",
+            )
+            val release = JSONObject(fetched.body)
             val version = release.optString("tag_name").removePrefix("v").trim()
             if (version.isBlank()) {
                 return@withContext UpdateCheckResult.Failed("The latest release has no version tag.")
             }
-            val assets = release.optJSONArray("assets")
-            var apk: JSONObject? = null
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        // Prefer the official TaskFlow-vX.Y.apk over any other APK asset.
-                        if (apk == null || name.startsWith("TaskFlow-", ignoreCase = true)) apk = asset
-                    }
-                }
-            }
+            val apk = apkAsset(release)
             val downloadUrl = apk?.optString("browser_download_url").orEmpty()
             if (apk == null || downloadUrl.isBlank()) {
                 return@withContext UpdateCheckResult.Failed(
                     "The latest release (v$version) has no APK to download.",
                 )
             }
-            val digest = apk.optString("digest")
-                .removePrefix("sha256:")
-                .lowercase()
-                .takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
             val info = UpdateInfo(
                 version = version,
                 notes = cleanNotes(release.optString("body")),
                 downloadUrl = downloadUrl,
                 sizeBytes = apk.optLong("size", 0L),
-                sha256 = digest,
+                sha256 = apkDigest(apk),
             )
-            UpdatePreferences(context).setLastCheckMs(System.currentTimeMillis())
+            // Stamp + cache only on success, same rule as preview checks:
+            // a failed check retries next launch instead of going quiet
+            // for a day, and a good check is never re-fetched in full.
+            persistCheckCache(cacheFile, fetched)
+            preferences.setLatestEtag(fetched.etag)
+            preferences.setLastCheckMs(System.currentTimeMillis())
             if (isNewer(current, version)) {
                 UpdateCheckResult.Available(info, current)
             } else {
                 UpdateCheckResult.UpToDate(info, current)
             }
+        } catch (e: UpdateException) {
+            UpdateCheckResult.Failed(e.message ?: "Couldn't check for updates.")
         } catch (e: Exception) {
             UpdateCheckResult.Failed(
                 "Couldn't check for updates. Check your connection and try again.",
             )
         }
     }
-
 
     /**
      * Dev option: newest per-build preview pre-release (tag
@@ -220,31 +352,17 @@ object AppUpdate {
      */
     suspend fun checkPreview(context: Context): PreviewCheckResult =
         withContext(Dispatchers.IO) {
-            UpdatePreferences(context).setLastPreviewCheckMs(System.currentTimeMillis())
+            val preferences = UpdatePreferences(context)
             try {
-                val connection =
-                    (URL(RELEASES_URL).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 10_000
-                        readTimeout = 10_000
-                        setRequestProperty("Accept", "application/vnd.github+json")
-                        setRequestProperty(
-                            "User-Agent",
-                            "TaskFlow/${currentVersion(context)} (Android)",
-                        )
-                    }
-                val code = connection.responseCode
-                if (code == 403 || code == 429) {
-                    return@withContext PreviewCheckResult.Failed(
-                        "GitHub is rate-limiting update checks right now. Try again in a bit.",
-                    )
-                }
-                if (code != 200) {
-                    return@withContext PreviewCheckResult.Failed(
-                        "Couldn't check for preview builds (GitHub returned $code).",
-                    )
-                }
-                val releases =
-                    JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                val cacheFile = checkCacheFile(context, "previews.json")
+                val fetched = fetchJson(
+                    url = RELEASES_URL,
+                    userAgent = "TaskFlow/${currentVersion(context)} (Android)",
+                    etag = preferences.previewEtag.firstOrNull(),
+                    cacheFile = cacheFile,
+                    what = "preview builds",
+                )
+                val releases = JSONArray(fetched.body)
                 var best: UpdateInfo? = null
                 for (i in 0 until releases.length()) {
                     val release = releases.optJSONObject(i) ?: continue
@@ -268,8 +386,14 @@ object AppUpdate {
                 if (found == null || found.downloadUrl.isBlank()) {
                     PreviewCheckResult.Failed("No preview build found.")
                 } else {
+                    // Success-only stamp + cache, mirroring check().
+                    persistCheckCache(cacheFile, fetched)
+                    preferences.setPreviewEtag(fetched.etag)
+                    preferences.setLastPreviewCheckMs(System.currentTimeMillis())
                     PreviewCheckResult.Found(found)
                 }
+            } catch (e: UpdateException) {
+                PreviewCheckResult.Failed(e.message ?: "Couldn't check for preview builds.")
             } catch (e: Exception) {
                 PreviewCheckResult.Failed(
                     "Couldn't check for preview builds. Check your connection and try again.",
@@ -290,10 +414,8 @@ object AppUpdate {
         return apk
     }
 
-    private fun apkDigest(apk: JSONObject): String? = apk.optString("digest")
-        .removePrefix("sha256:")
-        .lowercase()
-        .takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+    private fun apkDigest(apk: JSONObject): String? =
+        parseSha256Digest(apk.optString("digest"))
 
     private fun formatPublishedAt(iso: String): String? = runCatching {
         val parsed = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
@@ -303,34 +425,48 @@ object AppUpdate {
     }.getOrNull()
 
     /**
-     * Downloads the APK into the app cache and verifies its SHA-256 when the
-     * release provides a digest. Throws [UpdateException] with a plain-language
-     * message on any failure; a failed verification deletes the file.
+     * Downloads the APK into the app cache and verifies its SHA-256 (a release
+     * without a digest is refused). Throws [UpdateException] with a
+     * plain-language message on any failure; failure or cancellation
+     * deletes every cached update APK.
      */
     suspend fun download(
         context: Context,
         info: UpdateInfo,
         onProgress: (Float) -> Unit,
     ): File = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        downloadBlockReason(info)?.let { throw UpdateException(it) }
+        val dir = updatesDir(context).apply { mkdirs() }
+        // Old update APKs never linger: each download starts clean.
+        cleanUpdateApks(dir)
         val file = File(dir, if (info.isPreview) "TaskFlow-${info.version}.apk" else "TaskFlow-v${info.version}.apk")
+        var connection: HttpURLConnection? = null
+        // Cancelling the coroutine must also drop the socket, or a
+        // blocked read would keep the download alive until timeout.
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                runCatching { connection?.disconnect() }
+            }
+        }
         try {
-            val connection = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
                 readTimeout = 30_000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "TaskFlow/${currentVersion(context)} (Android)")
             }
-            if (connection.responseCode != 200) {
-                throw UpdateException("Download failed (server returned ${connection.responseCode}).")
+            connection = conn
+            if (conn.responseCode != 200) {
+                throw UpdateException("Download failed (server returned ${conn.responseCode}).")
             }
-            val total = if (info.sizeBytes > 0) info.sizeBytes else connection.contentLengthLong
+            val total = if (info.sizeBytes > 0) info.sizeBytes else conn.contentLengthLong
             val digest = MessageDigest.getInstance("SHA-256")
             var downloaded = 0L
-            connection.inputStream.use { input ->
+            conn.inputStream.use { input ->
                 file.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
                         if (read < 0) break
                         output.write(buffer, 0, read)
@@ -340,25 +476,30 @@ object AppUpdate {
                     }
                 }
             }
+            currentCoroutineContext().ensureActive()
             if (info.sizeBytes > 0 && downloaded != info.sizeBytes) {
-                file.delete()
                 throw UpdateException("Download was incomplete. Please try again.")
             }
-            if (info.sha256 != null) {
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (actual != info.sha256) {
-                    file.delete()
-                    throw UpdateException(
-                        "The downloaded file didn't match its checksum, so it was deleted. Please try again.",
-                    )
-                }
+            // downloadBlockReason above guarantees a digest is present.
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (actual != info.sha256) {
+                throw UpdateException(
+                    "The downloaded file didn't match its checksum, so it was deleted. Please try again.",
+                )
             }
             file
+        } catch (e: CancellationException) {
+            // Cancelled: leave no partial APK behind.
+            cleanUpdateApks(dir)
+            throw e
         } catch (e: UpdateException) {
+            cleanUpdateApks(dir)
             throw e
         } catch (e: Exception) {
-            file.delete()
+            cleanUpdateApks(dir)
             throw UpdateException("Download failed. Check your connection and try again.")
+        } finally {
+            cancelHandle?.dispose()
         }
     }
 

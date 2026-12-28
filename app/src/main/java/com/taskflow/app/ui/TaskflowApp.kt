@@ -151,9 +151,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     // With the preview-builds dev option on, also prompt for a preview newer
     // than the last one installed through the app (official update wins).
     LaunchedEffect(Unit) {
+        // Any APK from a previous install attempt is done with now.
+        AppUpdate.cleanUpdateCache(context)
         val preferences = UpdatePreferences(context)
         val now = System.currentTimeMillis()
-        if (now - preferences.lastCheckMs.first() >= AppUpdate.AUTO_CHECK_INTERVAL_MS) {
+        val autoCheck = preferences.autoCheckEnabled.first()
+        if (AppUpdate.shouldAutoCheck(autoCheck, preferences.lastCheckMs.first(), now)) {
             val result = AppUpdate.check(context)
             if (result is UpdateCheckResult.Available &&
                 result.info.version != preferences.dismissedVersion.first()
@@ -163,7 +166,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         }
         if (autoUpdate == null &&
             preferences.previewBuildsEnabled.first() &&
-            now - preferences.lastPreviewCheckMs.first() >= AppUpdate.AUTO_CHECK_INTERVAL_MS
+            AppUpdate.shouldAutoCheck(autoCheck, preferences.lastPreviewCheckMs.first(), now)
         ) {
             val preview = AppUpdate.checkPreview(context)
             if (preview is PreviewCheckResult.Found &&

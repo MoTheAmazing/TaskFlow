@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,8 @@ import com.taskflow.app.core.update.UpdateException
 import com.taskflow.app.core.update.UpdateInfo
 import com.taskflow.app.core.update.UpdatePreferences
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private sealed interface UpdatePhase {
@@ -85,6 +88,7 @@ fun UpdateDialog(
     // What the download/install flow is currently acting on: the official
     // release, or the preview build if the user picked that instead.
     var target by remember { mutableStateOf(info) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
 
     val showReinstall = isReinstall && devPreviewEnabled
     val latestInstalled = isReinstall && !devPreviewEnabled
@@ -98,6 +102,8 @@ fun UpdateDialog(
             }
         }
         if (AppUpdate.canInstall(context)) {
+            // The installer reads the APK through the FileProvider grant,
+            // so it stays until the next launch cleans the update cache.
             context.startActivity(AppUpdate.installIntent(context, file))
             onDismiss()
         } else {
@@ -120,17 +126,38 @@ fun UpdateDialog(
         target = selected
         phase = UpdatePhase.Downloading
         progress = 0f
-        scope.launch {
+        downloadJob = scope.launch {
             try {
                 val file = AppUpdate.download(context, selected) { progress = it }
                 install(file)
+            } catch (e: CancellationException) {
+                // User cancelled: download() already removed the partial
+                // APK; just return to idle with no error shown.
+                phase = UpdatePhase.Idle
+                progress = 0f
             } catch (e: UpdateException) {
                 phase = UpdatePhase.Error(e.message ?: "Download failed.")
             }
         }
     }
 
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        phase = UpdatePhase.Idle
+        progress = 0f
+    }
+
+    // Leaving the dialog mid-download cancels it (and its partial APK).
+    DisposableEffect(Unit) {
+        onDispose { downloadJob?.cancel() }
+    }
+
     fun dismissForNow() {
+        // Abandoning a downloaded-but-not-installed APK removes it.
+        if (phase is UpdatePhase.NeedsPermission) {
+            scope.launch { AppUpdate.cleanUpdateCache(context) }
+        }
         // Up-to-date notices dismiss nothing: there is no pending update to
         // stay quiet about.
         if (isReinstall) {
@@ -178,12 +205,15 @@ fun UpdateDialog(
                     if (latestInstalled) onDismiss() else startDownload(info)
             }
         },
-        dismissLabel = if (phase !is UpdatePhase.Downloading && !latestInstalled) {
-            if (isReinstall) "Close" else "Later"
-        } else {
-            null
+        dismissLabel = when {
+            phase is UpdatePhase.Downloading -> "Cancel"
+            latestInstalled -> null
+            isReinstall -> "Close"
+            else -> "Later"
         },
-        onDismiss = { dismissForNow() },
+        onDismiss = {
+            if (phase is UpdatePhase.Downloading) cancelDownload() else dismissForNow()
+        },
         scrollableContent = true,
     ) {
         Column {
