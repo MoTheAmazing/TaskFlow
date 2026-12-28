@@ -116,7 +116,7 @@ class TodayWidget : GlanceAppWidget() {
 private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
     val palette = widgetPalette(snapshot.appearance)
     val context = LocalContext.current
-    val openApp = actionStartActivity<MainActivity>()
+    val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
     // Distinct data URIs per action: Glance wraps these in
     // PendingIntents, which Android conflates when intents differ
     // only by extras (Intent.filterEquals ignores extras).
