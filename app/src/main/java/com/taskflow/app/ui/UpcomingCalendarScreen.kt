@@ -98,6 +98,7 @@ internal fun UpcomingCalendarScreen(
     hiddenCalendarIds: Set<Long> = emptySet(),
     onAddTaskOnDate: (LocalDate) -> Unit = {},
     onAddCalendarEvent: (LocalDate) -> Unit = {},
+    retapTick: Int = 0,
     onComplete: (Task) -> Unit,
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
@@ -160,6 +161,16 @@ internal fun UpcomingCalendarScreen(
     /** Arrows/swipe: change only the strip's week, feed stays put. */
     fun changeStripWeek(deltaWeeks: Long) {
         stripWeekStartText = stripWeekStart.plusWeeks(deltaWeeks).toString()
+    }
+
+    // Re-tapping Upcoming in the nav scrolls back to today.
+    LaunchedEffect(retapTick) {
+        if (retapTick > 0) {
+            selectedDateText = today.toString()
+            stripWeekStartText =
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
+            scrollToDay(today)
+        }
     }
 
     // Extend the feed as the end approaches, so it never runs out.
@@ -374,6 +385,7 @@ internal fun UpcomingCalendarScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        val boxScope = this
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -452,6 +464,7 @@ internal fun UpcomingCalendarScreen(
         val showBackToToday by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 6 }
         }
+        with(boxScope) {
         AnimatedVisibility(
             visible = showBackToToday,
             enter = fadeIn(Motion.fade(180)) + slideInVertically(Motion.standard()) { it / 2 },
@@ -488,6 +501,7 @@ internal fun UpcomingCalendarScreen(
                     Text("Today", style = MaterialTheme.typography.labelLarge)
                 }
             }
+        }
         }
         }
     }

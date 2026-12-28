@@ -86,6 +86,7 @@ internal fun TodayScreen(
     hiddenCalendarIds: Set<Long> = emptySet(),
     onEnableCalendar: () -> Unit,
     onOpenEvent: (CalendarEvent) -> Unit,
+    retapTick: Int = 0,
 ) {
     val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
@@ -161,8 +162,13 @@ internal fun TodayScreen(
         else -> "Good evening,"
     }
 
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    // Re-tapping Today in the nav scrolls back to the top.
+    androidx.compose.runtime.LaunchedEffect(retapTick) {
+        if (retapTick > 0) listState.animateScrollToItem(0)
+    }
     LazyColumn(
-        state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = topContentPadding(marginBelowBar = 16.dp), bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
