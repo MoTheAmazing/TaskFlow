@@ -20,6 +20,17 @@ import java.util.Locale
 
 internal const val MAX_WIDGET_TASKS = 5
 
+/** Tasks that fit at a given widget size; 2x2 (~110dp) shows two. */
+internal fun widgetTaskLimit(widthDp: Float, heightDp: Float): Int = when {
+    heightDp < 150f -> 2
+    heightDp < 210f -> 3
+    heightDp < 270f -> 4
+    else -> MAX_WIDGET_TASKS
+}
+
+internal fun widgetIsCompact(widthDp: Float, heightDp: Float): Boolean =
+    widthDp < 200f || heightDp < 170f
+
 internal data class WidgetAppearance(
     val darkTheme: Boolean? = null,
     val colorTheme: ColorTheme = ColorTheme.BLUE,

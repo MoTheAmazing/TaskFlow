@@ -51,7 +51,9 @@ Requires Android 8.0 (API 26)+. In-app update checks are built in
   `taskflow://add?title=Gym&date=tomorrow%205pm&project=Personal&priority=high`
   (`date` also accepts `2026-12-29` / `2026-12-29T17:00`; priority
   `low|medium|high`). Opens the composer prefilled for review — never
-  saves silently.
+  saves silently. `taskflow://edit?id=<task-id>` opens an existing
+  task in the composer (widget task rows use it; the widget's +
+  button opens `taskflow://add`).
 
 ## Build from source
 

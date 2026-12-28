@@ -32,7 +32,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- Deep links: taskflow://add (alias new),
-                 taskflow://search, taskflow://today. An add link may
+                 taskflow://edit?id=, taskflow://search,
+                 taskflow://today. An add link may
                  carry ?title=&date=&project=&priority= to prefill
                  the composer; it never saves on its own. -->
             <intent-filter>
@@ -46,6 +47,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="taskflow" android:host="add" />
                 <data android:scheme="taskflow" android:host="new" />
+                <data android:scheme="taskflow" android:host="edit" />
                 <data android:scheme="taskflow" android:host="search" />
                 <data android:scheme="taskflow" android:host="today" />
             </intent-filter>

@@ -1,11 +1,14 @@
 package com.taskflow.app.widget
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -13,10 +16,13 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
-import androidx.glance.action.actionStartActivity
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -34,6 +40,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -76,6 +84,16 @@ class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class TodayWidget : GlanceAppWidget() {
+    // Responsive: launcher picks closest declared size, down to 2x2.
+    override val sizeMode: SizeMode = SizeMode.Responsive(
+        setOf(
+            DpSize(110.dp, 110.dp),
+            DpSize(180.dp, 110.dp),
+            DpSize(250.dp, 180.dp),
+            DpSize(320.dp, 300.dp),
+        ),
+    )
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appContext = context.applicationContext
         val preferences = ThemePreferences(appContext)
@@ -110,7 +128,16 @@ class TodayWidget : GlanceAppWidget() {
 @Composable
 private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
     val palette = widgetPalette(snapshot.appearance)
-    val openApp = actionStartActivity<MainActivity>()
+    val context = LocalContext.current
+    val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
+    // Distinct data URIs per action: Glance wraps these in
+    // PendingIntents, which Android conflates when intents differ
+    // only by extras (Intent.filterEquals ignores extras).
+    val addTask = actionStartActivity(widgetDeepLink(context, "taskflow://add"))
+    val size = LocalSize.current
+    val compact = widgetIsCompact(size.width.value, size.height.value)
+    val visibleTasks = snapshot.tasks.take(widgetTaskLimit(size.width.value, size.height.value))
+    val overflow = snapshot.totalTodayCount - visibleTasks.size
 
     Column(
         modifier = GlanceModifier
@@ -118,25 +145,27 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
             .appWidgetBackground()
             .background(palette.background)
             .cornerRadius(24.dp)
-            .padding(14.dp),
+            .padding(if (compact) 10.dp else 14.dp),
     ) {
         Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .clickable(openApp),
+            modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(openApp),
+            ) {
                 Text(
                     text = "Today",
                     style = TextStyle(
                         color = palette.onBackground,
-                        fontSize = 16.sp,
+                        fontSize = if (compact) 14.sp else 16.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                     maxLines = 1,
                 )
-                Text(
+                if (!compact) Text(
                     text = snapshot.dateLabel,
                     style = TextStyle(
                         color = palette.primary,
@@ -146,7 +175,7 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     maxLines = 1,
                 )
             }
-            if (snapshot.overdueCount > 0) {
+            if (!compact && snapshot.overdueCount > 0) {
                 Box(
                     modifier = GlanceModifier
                         .background(palette.overdueBadgeBackground)
@@ -164,7 +193,7 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                         maxLines = 1,
                     )
                 }
-            } else if (snapshot.totalTodayCount > 0) {
+            } else if (!compact && snapshot.totalTodayCount > 0) {
                 Box(
                     modifier = GlanceModifier
                         .background(palette.countBadgeBackground)
@@ -183,9 +212,26 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     )
                 }
             }
+            Spacer(modifier = GlanceModifier.width(8.dp))
+            Box(
+                modifier = GlanceModifier
+                    .size(if (compact) 28.dp else 32.dp)
+                    .background(palette.primary)
+                    .cornerRadius(16.dp)
+                    .semantics { contentDescription = "Add task" }
+                    .clickable(addTask),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_widget_add),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(palette.onPrimary),
+                    modifier = GlanceModifier.size(18.dp),
+                )
+            }
         }
 
-        Spacer(modifier = GlanceModifier.height(10.dp))
+        Spacer(modifier = GlanceModifier.height(if (compact) 6.dp else 10.dp))
 
         if (snapshot.tasks.isEmpty()) {
             Column(
@@ -197,8 +243,9 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     // 14dp padding: 24 - 14 = 10 (was 16). Glance
                     // cornerRadius is circular-only, no squircle here.
                     .cornerRadius(10.dp)
-                    .clickable(openApp)
-                    .padding(16.dp),
+                    .semantics { contentDescription = "Add task" }
+                    .clickable(addTask)
+                    .padding(if (compact) 8.dp else 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -206,20 +253,20 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     provider = ImageProvider(R.drawable.ic_widget_check),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(palette.primary),
-                    modifier = GlanceModifier.size(26.dp),
+                    modifier = GlanceModifier.size(if (compact) 20.dp else 26.dp),
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 Text(
                     text = "All clear today",
                     style = TextStyle(
                         color = palette.onSurface,
-                        fontSize = 14.sp,
+                        fontSize = if (compact) 12.sp else 14.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                     maxLines = 1,
                 )
-                Spacer(modifier = GlanceModifier.height(2.dp))
-                Text(
+                if (!compact) Spacer(modifier = GlanceModifier.height(2.dp))
+                if (!compact) Text(
                     text = "Tap to plan a task",
                     style = TextStyle(
                         color = palette.onSurfaceVariant,
@@ -235,16 +282,23 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     .defaultWeight(),
                 verticalAlignment = Alignment.Top,
             ) {
-                snapshot.tasks.forEachIndexed { index, task ->
+                visibleTasks.forEachIndexed { index, task ->
                     if (index > 0) {
                         Spacer(modifier = GlanceModifier.height(6.dp))
                     }
                     WidgetTaskRow(
                         item = task,
                         palette = palette,
+                        compact = compact,
+                        onClick = actionStartActivity(
+                            widgetDeepLink(
+                                context,
+                                "taskflow://edit?id=${Uri.encode(task.id)}",
+                            ),
+                        ),
                     )
                 }
-                if (snapshot.overflowCount > 0) {
+                if (overflow > 0) {
                     Spacer(modifier = GlanceModifier.height(6.dp))
                     Row(
                         modifier = GlanceModifier
@@ -254,7 +308,7 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "+${snapshot.overflowCount} more in TaskFlow",
+                            text = if (compact) "+$overflow more" else "+$overflow more in TaskFlow",
                             style = TextStyle(
                                 color = palette.onSurfaceVariant,
                                 fontSize = 11.sp,
@@ -273,6 +327,8 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
 private fun WidgetTaskRow(
     item: WidgetTaskItem,
     palette: WidgetPalette,
+    compact: Boolean = false,
+    onClick: androidx.glance.action.Action,
 ) {
     Row(
         modifier = GlanceModifier
@@ -280,8 +336,9 @@ private fun WidgetTaskRow(
             .background(palette.surface)
             // Concentric: 24dp shell - 14dp padding = 10 (was 12).
             .cornerRadius(10.dp)
-            .clickable(actionStartActivity<MainActivity>())
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .semantics { contentDescription = "Edit task: ${item.title}" }
+            .clickable(onClick)
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -296,12 +353,12 @@ private fun WidgetTaskRow(
             modifier = GlanceModifier.defaultWeight(),
             style = TextStyle(
                 color = if (item.isOverdue) palette.error else palette.onSurface,
-                fontSize = 13.sp,
+                fontSize = if (compact) 12.sp else 13.sp,
                 fontWeight = FontWeight.Medium,
             ),
             maxLines = 1,
         )
-        item.dueLabel?.let { label ->
+        if (!compact) item.dueLabel?.let { label ->
             Spacer(modifier = GlanceModifier.width(8.dp))
             Text(
                 text = label,
@@ -323,6 +380,7 @@ private data class WidgetPalette(
     val onSurface: ColorProvider,
     val onSurfaceVariant: ColorProvider,
     val primary: ColorProvider,
+    val onPrimary: ColorProvider,
     val countBadgeBackground: ColorProvider,
     val onPrimaryContainer: ColorProvider,
     val error: ColorProvider,
@@ -351,9 +409,16 @@ private fun widgetPalette(appearance: WidgetAppearance): WidgetPalette {
         onSurface = color { it.onSurface },
         onSurfaceVariant = color { it.onSurfaceVariant },
         primary = color { it.primary },
+        onPrimary = color { it.onPrimary },
         countBadgeBackground = color { it.primaryContainer.copy(alpha = 0.85f) },
         onPrimaryContainer = color { it.onPrimaryContainer },
         error = color { it.error },
         overdueBadgeBackground = color { it.error.copy(alpha = 0.14f) },
     )
 }
+
+/** Explicit-component VIEW intent for a taskflow:// deep link. */
+private fun widgetDeepLink(context: Context, uri: String): Intent =
+    Intent(context, MainActivity::class.java)
+        .setAction(Intent.ACTION_VIEW)
+        .setData(Uri.parse(uri))

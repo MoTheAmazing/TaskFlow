@@ -20,6 +20,35 @@ data class AddTaskLink(
  * resolves ISO or natural language ("tomorrow 5pm") so timezone
  * handling lives in one place.
  */
+/**
+ * Pure parser for `taskflow://edit?id=<task-id>` (also
+ * `taskflow://edit/<task-id>`), used by widget task rows.
+ * Returns the task id, or null for anything else. Opening the
+ * link only opens that task in the composer for review.
+ */
+fun parseEditTaskUri(uri: String): String? {
+    val trimmed = uri.trim()
+    val schemeEnd = trimmed.indexOf("://")
+    if (schemeEnd <= 0) return null
+    if (!trimmed.substring(0, schemeEnd).equals("taskflow", ignoreCase = true)) return null
+    val rest = trimmed.substring(schemeEnd + 3)
+    val host = rest.substringBefore('?').substringBefore('/').lowercase()
+    if (host != "edit") return null
+    val pathId = rest.substringBefore('?').substringAfter('/', "")
+    val query = rest.substringAfter('?', "")
+    var queryId: String? = null
+    for (pair in query.split('&')) {
+        if (pair.substringBefore('=').lowercase() == "id") {
+            queryId = pair.substringAfter('=', "")
+        }
+    }
+    val raw = (queryId?.takeIf { it.isNotEmpty() } ?: pathId).trim()
+    if (raw.isEmpty()) return null
+    return runCatching {
+        URLDecoder.decode(raw, StandardCharsets.UTF_8.name())
+    }.getOrDefault(raw).trim().takeIf { it.isNotEmpty() }
+}
+
 fun parseAddTaskUri(uri: String): AddTaskLink? {
     val trimmed = uri.trim()
     val schemeEnd = trimmed.indexOf("://")
