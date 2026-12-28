@@ -116,11 +116,13 @@ internal fun UpcomingCalendarScreen(
     var stripWeekStartText by rememberSaveable { mutableStateOf(weekStart.toString()) }
     val stripWeekStart = runCatching { LocalDate.parse(stripWeekStartText) }.getOrElse { weekStart }
 
-    // The feed starts on the Monday of the selected week and extends
-    // indefinitely. Changing week re-anchors it; tapping a day inside the
-    // current feed only scrolls.
-    var feedStartText by rememberSaveable { mutableStateOf(weekStart.toString()) }
-    val feedStart = runCatching { LocalDate.parse(feedStartText) }.getOrElse { weekStart }
+    // The feed starts at today -- past days of the current week are not
+    // shown by default. They stay reachable: tapping a past day in the
+    // strip re-anchors the feed to that day (see scrollToDay), and from
+    // there today and everything after it is below. The feed then
+    // extends indefinitely as you scroll.
+    var feedStartText by rememberSaveable { mutableStateOf(today.toString()) }
+    val feedStart = runCatching { LocalDate.parse(feedStartText) }.getOrElse { today }
     var feedDayCount by rememberSaveable { mutableIntStateOf(INITIAL_FEED_DAYS) }
 
     val events = rememberCalendarEvents(
@@ -144,12 +146,15 @@ internal fun UpcomingCalendarScreen(
         // Days before the feed re-anchor it; days past the loaded end
         // extend it first so the target section exists.
         if (day < feedStart) {
-            val monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            feedStartText = monday.toString()
-            feedDayCount = INITIAL_FEED_DAYS
-            val index = ChronoUnit.DAYS.between(monday, day).toInt()
-            // Re-anchored feed: land directly, no second animation.
-            scope.launch { listState.scrollToItem(index, scrollOffsetPx) }
+            // Going back to a past day: anchor the feed exactly on that
+            // day (not its Monday), long enough to scroll forward
+            // through today and beyond.
+            feedStartText = day.toString()
+            val daysToToday = ChronoUnit.DAYS.between(day, today).toInt()
+            feedDayCount = maxOf(INITIAL_FEED_DAYS, daysToToday + INITIAL_FEED_DAYS)
+            // Re-anchored feed: land directly at its top, no second
+            // animation.
+            scope.launch { listState.scrollToItem(0, scrollOffsetPx) }
             return
         }
         val index = ChronoUnit.DAYS.between(feedStart, day).toInt()
