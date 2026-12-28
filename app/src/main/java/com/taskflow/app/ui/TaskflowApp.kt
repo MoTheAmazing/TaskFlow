@@ -109,6 +109,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
     val calendarEventsEnabled by viewModel.calendarEventsEnabled.collectAsState()
     val hiddenCalendarIds by viewModel.hiddenCalendarIds.collectAsState()
+    val expandedCalendarAccounts by viewModel.expandedCalendarAccounts.collectAsState()
+    val collapsedCalendarAccounts by viewModel.collapsedCalendarAccounts.collectAsState()
     val dailyBriefEnabled by viewModel.dailyBriefEnabled.collectAsState()
     val reminderLead by viewModel.reminderLead.collectAsState()
     val briefMorningMinutes by viewModel.briefMorningMinutes.collectAsState()
@@ -801,6 +803,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             },
                             hiddenCalendarIds = hiddenCalendarIds,
                             onCalendarHiddenChange = viewModel::setCalendarHidden,
+                            expandedCalendarAccounts = expandedCalendarAccounts,
+                            collapsedCalendarAccounts = collapsedCalendarAccounts,
+                            onCalendarAccountExpandedChange =
+                                viewModel::setCalendarAccountExpanded,
                         )
                         Destination.SEARCH -> {
                             val matchingTasks = if (query.isBlank()) {
