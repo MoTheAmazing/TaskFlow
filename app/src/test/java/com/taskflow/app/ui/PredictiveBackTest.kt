@@ -55,4 +55,12 @@ class PredictiveBackTest {
         assertEquals(0.96f, predictiveUnderlayScale(0f), 0.001f)
         assertEquals(1f, predictiveUnderlayScale(1f), 0.001f)
     }
+
+    @Test
+    fun foregroundFadesOnlyAtCommitEnd() {
+        assertEquals(1f, predictiveForegroundAlpha(0f), 0.001f)
+        assertEquals(1f, predictiveForegroundAlpha(0.65f), 0.001f)
+        assertTrue(predictiveForegroundAlpha(0.85f) in 0.4f..0.6f)
+        assertEquals(0f, predictiveForegroundAlpha(1f), 0.001f)
+    }
 }
