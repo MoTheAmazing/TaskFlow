@@ -141,6 +141,50 @@ internal fun UpcomingCalendarScreen(
     // day's heading lands at the top of the feed, clear of the strip.
     val scrollOffsetPx = 0
 
+    // ONE continuous movement, driven frame by frame. The old
+    // animateScrollBy(estimate) + animateScrollToItem(settle) was
+    // two animations back to back: glide to roughly the target,
+    // pause, then a second glide to exactly today -- the "two
+    // stages" the user kept seeing. Here a single loop recomputes
+    // the remaining distance every frame (exact once the target
+    // section is visible, estimated from visible section heights
+    // before that) and eases into it, so velocity is continuous
+    // from first frame to arrival with no settle phase.
+    suspend fun animateToIndex(index: Int) {
+        var lastFrameNanos = withFrameNanos { it }
+        while (true) {
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            val first = visible.firstOrNull() ?: break
+            val target = visible.firstOrNull { it.index == index }
+            // Distance still to travel: target top should land at
+            // the feed top (contentPadding top = 8dp, already in
+            // the offset space, so 0 is the resting position).
+            val distance = if (target != null) {
+                target.offset.toFloat()
+            } else {
+                val avgHeight = visible.map { it.size }.average().toFloat()
+                (index - first.index) * avgHeight - first.offset
+            }
+            if (target != null && abs(distance) <= 1f) break
+            val now = withFrameNanos { it }
+            val dtSeconds = ((now - lastFrameNanos) / 1_000_000_000f)
+                .coerceIn(0.001f, 0.05f)
+            lastFrameNanos = now
+            // Exponential approach (time constant ~140ms) capped
+            // at a fast but readable glide; near the target the
+            // step shrinks with the distance, so it lands softly
+            // in the same motion instead of stopping then nudging.
+            val maxStep = 9_000f * dtSeconds
+            val easedStep = abs(distance) * (dtSeconds / 0.14f)
+            val step = minOf(abs(distance), maxStep, maxOf(easedStep, 1f))
+            val consumed = listState.scrollBy(if (distance > 0f) step else -step)
+            if (consumed == 0f) break
+        }
+        // Sub-pixel exact landing only (<=1px away by now).
+        listState.scrollToItem(index, scrollOffsetPx)
+    }
+
     fun scrollToDay(day: LocalDate) {
         // Tapping a day is the only strip action that scrolls the feed.
         // Days before the feed re-anchor it; days past the loaded end
@@ -149,62 +193,46 @@ internal fun UpcomingCalendarScreen(
             // Going back to a past day: anchor the feed exactly on that
             // day (not its Monday), long enough to scroll forward
             // through today and beyond.
+            //
+            // The scroll must wait for the re-anchored feed to lay
+            // out. Firing scrollToItem(0) in the same frame scrolled
+            // the OLD list (item 0 was still today, so it was a
+            // no-op), then the keyed list kept the viewport anchored
+            // on today with the past days inserted above it -- the
+            // day only appeared, and a second tap was needed to
+            // actually scroll to it. So: remember which section is
+            // at the top now and where it will sit after the
+            // prepend, wait until layout shows it there, then glide
+            // to the new top in the same single movement.
+            val prepended = ChronoUnit.DAYS.between(day, feedStart).toInt()
+            val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull()
             feedStartText = day.toString()
             val daysToToday = ChronoUnit.DAYS.between(day, today).toInt()
             feedDayCount = maxOf(INITIAL_FEED_DAYS, daysToToday + INITIAL_FEED_DAYS)
-            // Re-anchored feed: land directly at its top, no second
-            // animation.
-            scope.launch { listState.scrollToItem(0, scrollOffsetPx) }
+            scrollJob?.cancel()
+            scrollJob = scope.launch {
+                if (anchor != null) {
+                    var frames = 0
+                    while (frames < 60) {
+                        val landed = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.key == anchor.key }
+                        if (landed != null && landed.index == anchor.index + prepended) {
+                            break
+                        }
+                        withFrameNanos { }
+                        frames++
+                    }
+                }
+                animateToIndex(0)
+            }
             return
         }
         val index = ChronoUnit.DAYS.between(feedStart, day).toInt()
         if (index >= feedDayCount) {
             feedDayCount = index + INITIAL_FEED_DAYS
         }
-        // ONE continuous movement, driven frame by frame. The old
-        // animateScrollBy(estimate) + animateScrollToItem(settle) was
-        // two animations back to back: glide to roughly the target,
-        // pause, then a second glide to exactly today -- the "two
-        // stages" the user kept seeing. Here a single loop recomputes
-        // the remaining distance every frame (exact once the target
-        // section is visible, estimated from visible section heights
-        // before that) and eases into it, so velocity is continuous
-        // from first frame to arrival with no settle phase.
         scrollJob?.cancel()
-        scrollJob = scope.launch {
-            var lastFrameNanos = withFrameNanos { it }
-            while (true) {
-                val info = listState.layoutInfo
-                val visible = info.visibleItemsInfo
-                val first = visible.firstOrNull() ?: break
-                val target = visible.firstOrNull { it.index == index }
-                // Distance still to travel: target top should land at
-                // the feed top (contentPadding top = 8dp, already in
-                // the offset space, so 0 is the resting position).
-                val distance = if (target != null) {
-                    target.offset.toFloat()
-                } else {
-                    val avgHeight = visible.map { it.size }.average().toFloat()
-                    (index - first.index) * avgHeight - first.offset
-                }
-                if (target != null && abs(distance) <= 1f) break
-                val now = withFrameNanos { it }
-                val dtSeconds = ((now - lastFrameNanos) / 1_000_000_000f)
-                    .coerceIn(0.001f, 0.05f)
-                lastFrameNanos = now
-                // Exponential approach (time constant ~140ms) capped
-                // at a fast but readable glide; near the target the
-                // step shrinks with the distance, so it lands softly
-                // in the same motion instead of stopping then nudging.
-                val maxStep = 9_000f * dtSeconds
-                val easedStep = abs(distance) * (dtSeconds / 0.14f)
-                val step = minOf(abs(distance), maxStep, maxOf(easedStep, 1f))
-                val consumed = listState.scrollBy(if (distance > 0f) step else -step)
-                if (consumed == 0f) break
-            }
-            // Sub-pixel exact landing only (<=1px away by now).
-            listState.scrollToItem(index, scrollOffsetPx)
-        }
+        scrollJob = scope.launch { animateToIndex(index) }
     }
 
     /** Arrows/swipe: change only the strip's week, feed stays put. */
