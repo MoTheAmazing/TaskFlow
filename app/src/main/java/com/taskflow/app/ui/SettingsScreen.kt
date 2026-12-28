@@ -176,6 +176,8 @@ fun SettingsScreen(
     onBlurEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
+    calendarEventsEnabled: Boolean = false,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit = {},
 ) {
     val view = LocalView.current
 
@@ -200,6 +202,8 @@ fun SettingsScreen(
     ) { page ->
         when (page) {
             SettingsPage.ROOT -> SettingsRootPage(
+                calendarEventsEnabled = calendarEventsEnabled,
+                onCalendarEventsEnabledChange = onCalendarEventsEnabledChange,
                 onOpenPage = { target ->
                     view.tickHaptic()
                     onPageChange(target)
@@ -238,6 +242,8 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsRootPage(
+    calendarEventsEnabled: Boolean,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit,
     onOpenPage: (SettingsPage) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -252,6 +258,20 @@ private fun SettingsRootPage(
                 Text("Make it yours", style = MaterialTheme.typography.headlineSmall)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
+        }
+        item {
+            SettingsSectionHeader(
+                title = "Calendar",
+                subtitle = "Optional, read-only events from this device.",
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Show calendar events",
+                subtitle = "Read-only access. TaskFlow never changes events.",
+                checked = calendarEventsEnabled,
+                onCheckedChange = onCalendarEventsEnabledChange,
+            )
         }
         item {
             SettingsRow(
