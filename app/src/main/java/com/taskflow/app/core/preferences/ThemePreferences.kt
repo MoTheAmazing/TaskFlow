@@ -33,6 +33,11 @@ class ThemePreferences(context: Context) {
     private val floatingNavigationKey = booleanPreferencesKey("floating_navigation")
     private val dailyBriefEnabledKey = booleanPreferencesKey("daily_brief_enabled")
     private val taskRemindersEnabledKey = booleanPreferencesKey("task_reminders_enabled")
+    private val calendarEventsEnabledKey = booleanPreferencesKey("calendar_events_enabled")
+    private val calendarOptInDismissedKey = booleanPreferencesKey("calendar_opt_in_dismissed")
+    private val hiddenCalendarIdsKey = stringSetPreferencesKey("hidden_calendar_ids")
+    private val expandedCalendarAccountsKey = stringSetPreferencesKey("expanded_calendar_accounts")
+    private val collapsedCalendarAccountsKey = stringSetPreferencesKey("collapsed_calendar_accounts")
     private val reminderLeadKey = stringPreferencesKey("reminder_lead")
     private val briefMorningMinutesKey = intPreferencesKey("brief_morning_minutes")
     private val briefAfternoonMinutesKey = intPreferencesKey("brief_afternoon_minutes")
@@ -70,6 +75,29 @@ class ThemePreferences(context: Context) {
     }
     val taskRemindersEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[taskRemindersEnabledKey] ?: true
+    }
+    val calendarEventsEnabled: Flow<Boolean> = store.data.map { preferences ->
+        preferences[calendarEventsEnabledKey] ?: false
+    }
+    /** "Not now" on the Today opt-in card: don't nag again. Cleared
+     * when calendar access is turned on, so a later permission revoke
+     * can explain itself with the card again. */
+    val calendarOptInDismissed: Flow<Boolean> = store.data.map { preferences ->
+        preferences[calendarOptInDismissedKey] ?: false
+    }
+    /** Device calendars the user hid in Settings > Calendar (e.g. holidays). */
+    val hiddenCalendarIds: Flow<Set<Long>> = store.data.map { preferences ->
+        preferences[hiddenCalendarIdsKey].orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .toSet()
+    }
+    /** Account groups the user explicitly expanded/collapsed in
+     * Settings > Calendar; absent from both = size-based default. */
+    val expandedCalendarAccounts: Flow<Set<String>> = store.data.map { preferences ->
+        preferences[expandedCalendarAccountsKey].orEmpty()
+    }
+    val collapsedCalendarAccounts: Flow<Set<String>> = store.data.map { preferences ->
+        preferences[collapsedCalendarAccountsKey].orEmpty()
     }
     val reminderLead: Flow<ReminderLead> = store.data.map { preferences ->
         ReminderLead.entries.firstOrNull { it.name == preferences[reminderLeadKey] }
@@ -118,6 +146,41 @@ class ThemePreferences(context: Context) {
 
     suspend fun setTaskRemindersEnabled(enabled: Boolean) {
         store.edit { it[taskRemindersEnabledKey] = enabled }
+    }
+
+    suspend fun setCalendarEventsEnabled(enabled: Boolean) {
+        store.edit { preferences ->
+            preferences[calendarEventsEnabledKey] = enabled
+            if (enabled) preferences[calendarOptInDismissedKey] = false
+        }
+    }
+
+    suspend fun setCalendarOptInDismissed(dismissed: Boolean) {
+        store.edit { it[calendarOptInDismissedKey] = dismissed }
+    }
+
+    suspend fun setCalendarHidden(calendarId: Long, hidden: Boolean) {
+        store.edit { preferences ->
+            val current = preferences[hiddenCalendarIdsKey].orEmpty().toMutableSet()
+            if (hidden) current += calendarId.toString() else current -= calendarId.toString()
+            preferences[hiddenCalendarIdsKey] = current
+        }
+    }
+
+    suspend fun setCalendarAccountExpanded(account: String, expanded: Boolean) {
+        store.edit { preferences ->
+            val expandedSet = preferences[expandedCalendarAccountsKey].orEmpty().toMutableSet()
+            val collapsedSet = preferences[collapsedCalendarAccountsKey].orEmpty().toMutableSet()
+            if (expanded) {
+                expandedSet += account
+                collapsedSet -= account
+            } else {
+                collapsedSet += account
+                expandedSet -= account
+            }
+            preferences[expandedCalendarAccountsKey] = expandedSet
+            preferences[collapsedCalendarAccountsKey] = collapsedSet
+        }
     }
 
     suspend fun setReminderLead(lead: ReminderLead) {

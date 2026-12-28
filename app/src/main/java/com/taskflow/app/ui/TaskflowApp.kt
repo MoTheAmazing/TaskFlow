@@ -1,5 +1,10 @@
 package com.taskflow.app.ui
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
@@ -45,6 +50,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -67,7 +74,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.MainActivity
 import com.taskflow.app.ShortcutAction
 import com.taskflow.app.TaskViewModel
@@ -101,6 +111,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val appearance by viewModel.appearance.collectAsState()
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
     val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
+    val calendarEventsEnabled by viewModel.calendarEventsEnabled.collectAsState()
+    val calendarOptInDismissed by viewModel.calendarOptInDismissed.collectAsState()
+    val hiddenCalendarIds by viewModel.hiddenCalendarIds.collectAsState()
+    val expandedCalendarAccounts by viewModel.expandedCalendarAccounts.collectAsState()
+    val collapsedCalendarAccounts by viewModel.collapsedCalendarAccounts.collectAsState()
     val dailyBriefEnabled by viewModel.dailyBriefEnabled.collectAsState()
     val reminderLead by viewModel.reminderLead.collectAsState()
     val briefMorningMinutes by viewModel.briefMorningMinutes.collectAsState()
@@ -108,6 +123,62 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val useSystemFont by viewModel.useSystemFont.collectAsState()
     val blurEnabledPref by viewModel.blurEnabled.collectAsState()
+    var calendarPermissionGranted by remember(context) {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_CALENDAR,
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    // Set when a permission request comes back denied, so a
+    // permanent denial (no rationale, system auto-denies further
+    // requests) can route to app Settings instead of a dead button.
+    var calendarPermissionDenied by remember(context) { mutableStateOf(false) }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        calendarPermissionGranted = granted
+        calendarPermissionDenied = !granted
+        viewModel.setCalendarEventsEnabled(granted)
+    }
+    LifecycleResumeEffect(calendarEventsEnabled, context) {
+        calendarPermissionGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CALENDAR,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (calendarPermissionGranted) calendarPermissionDenied = false
+        if (!calendarPermissionGranted && calendarEventsEnabled == true) {
+            viewModel.setCalendarEventsEnabled(false)
+        }
+        onPauseOrDispose { }
+    }
+    val activity = context as? MainActivity
+    val calendarPermissionPermanentlyDenied = !calendarPermissionGranted &&
+        calendarPermissionDenied && activity != null &&
+        !ActivityCompat.shouldShowRequestPermissionRationale(
+            activity,
+            Manifest.permission.READ_CALENDAR,
+        )
+    val enableCalendar: () -> Unit = {
+        when {
+            calendarPermissionGranted -> viewModel.setCalendarEventsEnabled(true)
+            calendarPermissionPermanentlyDenied -> {
+                // The system would auto-deny another request without
+                // showing anything; app Settings is the only route.
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null),
+                        ),
+                    )
+                }
+            }
+            else -> calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+        }
+    }
+    val calendarAccessAvailable = calendarPermissionGranted && calendarEventsEnabled == true
     HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
@@ -123,6 +194,18 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val darkTheme = colorTheme == ColorTheme.AMOLED_BLACK ||
         (loadedAppearance.darkTheme ?: isSystemInDarkTheme())
     var destination by remember { mutableStateOf(Destination.TODAY) }
+    // Bumped when the current tab is re-tapped (Today/Upcoming scroll
+    // back to top/today instead of doing nothing).
+    var retapTick by remember { mutableStateOf(0) }
+    val selectDestination: (Destination) -> Unit = { target ->
+        if (target == destination &&
+            (target == Destination.TODAY || target == Destination.UPCOMING)
+        ) {
+            retapTick++
+        } else {
+            destination = target
+        }
+    }
     var previousDestination by remember { mutableStateOf(Destination.TODAY) }
     var searchOrigin by remember { mutableStateOf(Destination.TODAY) }
     var settingsPage by remember { mutableStateOf(SettingsPage.ROOT) }
@@ -235,6 +318,21 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         editingTask = null
         composerProject = "Personal"
         showComposer.value = true
+        }
+    }
+    val addTaskOnDate: (java.time.LocalDate) -> Unit = { date ->
+        if (!morphState.inputLocked) {
+            morphState.originRect = morphState.fabRect
+            morphState.originIsFab = true
+            morphState.originCornerRadius = 24.dp
+            editingTask = null
+            composerProject = "Personal"
+            composerPrefillTitle = null
+            composerPrefillCategory = null
+            composerPrefillDate = date.toString()
+            composerPrefillPriority = null
+            composerPrefillRequestId = System.currentTimeMillis()
+            showComposer.value = true
         }
     }
     val addTaskToProject: (String) -> Unit = { project ->
@@ -522,7 +620,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         TaskflowNavigation(
                             selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
                             floating = false,
-                            onSelect = { destination = it },
+                            onSelect = selectDestination,
                         )
                     }
                 },
@@ -649,17 +747,32 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             onAdd = addTask,
-                        )
-                        Destination.UPCOMING -> TaskListScreen(
-                            title = "Coming up",
-                            subtitle = "A little preparation goes a long way.",
-                            tasks = tasks.filter {
-                                !it.isCompleted && it.dueAt?.let { due -> due > System.currentTimeMillis() && !isToday(due) } == true
+                            calendarEnabled = calendarAccessAvailable,
+                            hiddenCalendarIds = hiddenCalendarIds,
+                            // Only once both prefs have loaded, and
+                            // never again after "Not now".
+                            showCalendarOptIn = calendarEventsEnabled == false &&
+                                calendarOptInDismissed == false,
+                            onEnableCalendar = enableCalendar,
+                            onDismissCalendarOptIn = {
+                                viewModel.setCalendarOptInDismissed(true)
                             },
+                            calendarPermissionPermanentlyDenied =
+                                calendarPermissionPermanentlyDenied,
+                            onOpenEvent = { openCalendarEvent(context, it) },
+                            retapTick = retapTick,
+                        )
+                        Destination.UPCOMING -> UpcomingCalendarScreen(
+                            tasks = tasks,
+                            calendarEnabled = calendarAccessAvailable,
+                            hiddenCalendarIds = hiddenCalendarIds,
+                            onAddTaskOnDate = addTaskOnDate,
+                            onAddCalendarEvent = { date -> openNewCalendarEvent(context, date) },
+                            retapTick = retapTick,
                             onComplete = completeTask,
                             onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
-                            compactTasks = true,
+                            onOpenEvent = { openCalendarEvent(context, it) },
                         )
                         Destination.PROJECTS -> ProjectsScreen(
                             projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
@@ -722,6 +835,18 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onBlurEnabledChange = viewModel::setBlurEnabled,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
+                            calendarEventsEnabled = calendarEventsEnabled == true,
+                            calendarPermissionPermanentlyDenied =
+                                calendarPermissionPermanentlyDenied,
+                            onCalendarEventsEnabledChange = { enabled ->
+                                if (enabled) enableCalendar() else viewModel.setCalendarEventsEnabled(false)
+                            },
+                            hiddenCalendarIds = hiddenCalendarIds.orEmpty(),
+                            onCalendarHiddenChange = viewModel::setCalendarHidden,
+                            expandedCalendarAccounts = expandedCalendarAccounts,
+                            collapsedCalendarAccounts = collapsedCalendarAccounts,
+                            onCalendarAccountExpandedChange =
+                                viewModel::setCalendarAccountExpanded,
                         )
                         Destination.SEARCH -> {
                             val matchingTasks = if (query.isBlank()) {
@@ -827,7 +952,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     TaskflowNavigation(
                         selected = if (destination == Destination.PROJECT_TASKS) Destination.PROJECTS else destination,
                         floating = true,
-                        onSelect = { destination = it },
+                        onSelect = selectDestination,
                     )
                 }
             }
