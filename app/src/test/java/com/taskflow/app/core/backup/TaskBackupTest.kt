@@ -1,0 +1,330 @@
+package com.taskflow.app.core.backup
+
+import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.Task
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+
+class TaskBackupTest {
+    private val sampleInstant = Instant.parse("2026-12-28T22:15:00Z")
+
+    private val sampleTasks = listOf(
+        Task(
+            id = "task-1",
+            title = "Write \"quarterly\" report",
+            description = "Line 1\nLine 2\twith backslash \\ and emoji \uD83D\uDCDD",
+            category = "Work",
+            priority = Priority.HIGH,
+            dueAt = 1767000000000L,
+            hasDueTime = true,
+            isCompleted = false,
+            createdAt = 1766900000000L,
+        ),
+        Task(
+            id = "task-2",
+            title = "Buy groceries",
+            description = "",
+            category = "Personal",
+            priority = Priority.NONE,
+            dueAt = null,
+            hasDueTime = false,
+            isCompleted = true,
+            createdAt = 1766800000000L,
+        ),
+        Task(
+            id = "task-3",
+            title = "Revise chapter 4",
+            description = "Focus on graphs",
+            category = "Study",
+            priority = Priority.MEDIUM,
+            dueAt = 1767052800000L,
+            hasDueTime = false,
+            isCompleted = false,
+            createdAt = 1766850000000L,
+        ),
+    )
+
+    private val sampleProjects = listOf("Home", "Personal", "Study", "Work")
+
+    @Test
+    fun defaultFileNameMatchesExpectedDateFormat() {
+        assertEquals(
+            "taskflow-backup-2026-12-28.json",
+            defaultBackupFileName(LocalDate.of(2026, 12, 28)),
+        )
+    }
+
+    @Test
+    fun exportImportRoundTripPreservesEveryField() {
+        val original = TaskBackupCodec.createBackup(
+            tasks = sampleTasks,
+            projects = sampleProjects,
+            appVersion = "2.1.1",
+            exportedAt = sampleInstant,
+        )
+        val json = TaskBackupCodec.encode(original)
+        val parsed = TaskBackupCodec.decode(json)
+
+        assertTrue("Expected valid backup, got $parsed", parsed is BackupParseResult.Valid)
+        val restored = (parsed as BackupParseResult.Valid).backup
+
+        assertEquals(BACKUP_FORMAT_VERSION, restored.formatVersion)
+        assertEquals(sampleInstant.toString(), restored.exportedAt)
+        assertEquals("2.1.1", restored.appVersion)
+        assertEquals(sampleProjects, restored.projects)
+        assertEquals(sampleTasks.size, restored.tasks.size)
+        assertEquals(sampleTasks, restored.tasks.map { it.toTask() })
+        assertNull(restored.tasks[1].dueAt)
+        assertEquals(Priority.HIGH, restored.tasks[0].priority)
+        assertTrue(restored.tasks[0].hasDueTime)
+        assertFalse(restored.tasks[0].isCompleted)
+    }
+
+    @Test
+    fun mergeSkipsExactDuplicatesAndRemapsCollidingIds() {
+        val existing = listOf(
+            Task(
+                id = "dup-id",
+                title = "Exact match",
+                description = "Same body",
+                category = "Work",
+                priority = Priority.LOW,
+                dueAt = 1767000000000L,
+                hasDueTime = false,
+                isCompleted = false,
+                createdAt = 1000L,
+            ),
+            Task(
+                id = "collide-id",
+                title = "Existing task",
+                description = "Keep me",
+                category = "Personal",
+                priority = Priority.MEDIUM,
+                dueAt = null,
+                hasDueTime = false,
+                isCompleted = false,
+                createdAt = 2000L,
+            ),
+        )
+        val backup = TaskBackup(
+            formatVersion = BACKUP_FORMAT_VERSION,
+            exportedAt = sampleInstant.toString(),
+            appVersion = "2.1.1",
+            projects = listOf("work", "Errands"),
+            tasks = listOf(
+                // Exact duplicate with different id and case-different project name
+                BackupTask(
+                    id = "other-dup-id",
+                    title = "Exact match",
+                    description = "Same body",
+                    category = "work",
+                    priority = Priority.LOW,
+                    dueAt = 1767000000000L,
+                    hasDueTime = false,
+                    isCompleted = false,
+                    createdAt = 1000L,
+                ),
+                // Colliding id with different content -> must remap id
+                BackupTask(
+                    id = "collide-id",
+                    title = "Different imported task",
+                    description = "Imported body",
+                    category = "Errands",
+                    priority = Priority.HIGH,
+                    dueAt = 1767100000000L,
+                    hasDueTime = true,
+                    isCompleted = false,
+                    createdAt = 3000L,
+                ),
+                // Fresh task with no collision, linking to existing "Work" project case-insensitively
+                BackupTask(
+                    id = "fresh-id",
+                    title = "New work task",
+                    description = "",
+                    category = "work",
+                    priority = Priority.NONE,
+                    dueAt = null,
+                    hasDueTime = false,
+                    isCompleted = false,
+                    createdAt = 4000L,
+                ),
+            ),
+        )
+
+        val generated = ArrayDeque(listOf("collide-id", "remapped-1"))
+        val plan = TaskBackupPlanner.plan(
+            backup = backup,
+            existingTasks = existing,
+            existingProjects = listOf("Personal", "Work"),
+            mode = ImportMode.MERGE,
+            idGenerator = { generated.removeFirst() },
+        )
+
+        assertFalse(plan.replaceAll)
+        assertEquals(1, plan.skippedDuplicates)
+        assertEquals(1, plan.remappedIds)
+        assertEquals(2, plan.tasksToInsert.size)
+        assertEquals("remapped-1", plan.tasksToInsert[0].id)
+        assertEquals("Errands", plan.tasksToInsert[0].category)
+        assertEquals("fresh-id", plan.tasksToInsert[1].id)
+        assertEquals("Work", plan.tasksToInsert[1].category)
+        assertEquals(listOf("Personal", "Work", "Errands"), plan.projectsToSave)
+    }
+
+    @Test
+    fun replacePlansFullOverwriteAndPreservesBackupIdsAndProjects() {
+        val backup = TaskBackupCodec.createBackup(
+            tasks = sampleTasks.take(2),
+            projects = listOf("Custom"),
+            appVersion = "2.1.1",
+            exportedAt = sampleInstant,
+        )
+
+        val plan = TaskBackupPlanner.plan(
+            backup = backup,
+            existingTasks = listOf(sampleTasks[2]),
+            existingProjects = listOf("Personal", "Study", "Work"),
+            mode = ImportMode.REPLACE,
+        )
+
+        assertTrue(plan.replaceAll)
+        assertEquals(0, plan.skippedDuplicates)
+        assertEquals(0, plan.remappedIds)
+        assertEquals(sampleTasks.take(2), plan.tasksToInsert)
+        assertEquals(listOf("Personal", "Custom", "Work"), plan.projectsToSave)
+    }
+
+    @Test
+    fun decodeRejectsEmptyCorruptAndTrailingGarbage() {
+        assertInvalid("")
+        assertInvalid("   \n\t  ")
+        assertInvalid("{not valid json")
+        assertInvalid("[]")
+        assertInvalid("""{"formatVersion": 1} extra""")
+        assertInvalid("""{"formatVersion": 1, "formatVersion": 1}""")
+    }
+
+    @Test
+    fun decodeRejectsNewerAndUnsupportedFormatVersions() {
+        val newerJson = """
+            {
+              "formatVersion": 99,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "9.0.0",
+              "projects": ["Personal"],
+              "tasks": []
+            }
+        """.trimIndent()
+        val newerResult = TaskBackupCodec.decode(newerJson)
+        assertTrue(newerResult is BackupParseResult.Invalid)
+        assertTrue(
+            (newerResult as BackupParseResult.Invalid).message.contains("newer", ignoreCase = true),
+        )
+
+        val zeroVersionJson = newerJson.replace("99", "0")
+        assertInvalid(zeroVersionJson)
+    }
+
+    @Test
+    fun decodeRejectsMissingFieldsInvalidPriorityAndDuplicateIds() {
+        val missingDueAt = """
+            {
+              "formatVersion": 1,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.1.1",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "a",
+                  "title": "Test",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1234
+                }
+              ]
+            }
+        """.trimIndent()
+        assertInvalid(missingDueAt)
+
+        val invalidPriority = """
+            {
+              "formatVersion": 1,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.1.1",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "a",
+                  "title": "Test",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "URGENT",
+                  "dueAt": null,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1234
+                }
+              ]
+            }
+        """.trimIndent()
+        assertInvalid(invalidPriority)
+
+        val duplicateTaskIds = """
+            {
+              "formatVersion": 1,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.1.1",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "same-id",
+                  "title": "One",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": null,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1
+                },
+                {
+                  "id": "same-id",
+                  "title": "Two",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": null,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 2
+                }
+              ]
+            }
+        """.trimIndent()
+        assertInvalid(duplicateTaskIds)
+
+        val blankProject = """
+            {
+              "formatVersion": 1,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.1.1",
+              "projects": ["  "],
+              "tasks": []
+            }
+        """.trimIndent()
+        assertInvalid(blankProject)
+    }
+
+    private fun assertInvalid(json: String) {
+        val result = TaskBackupCodec.decode(json)
+        assertTrue("Expected Invalid for input:\n$json\nbut got $result", result is BackupParseResult.Invalid)
+    }
+}
