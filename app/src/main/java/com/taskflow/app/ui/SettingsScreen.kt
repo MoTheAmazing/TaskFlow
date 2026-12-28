@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -186,6 +187,9 @@ fun SettingsScreen(
     onCalendarEventsEnabledChange: (Boolean) -> Unit = {},
     hiddenCalendarIds: Set<Long> = emptySet(),
     onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
+    expandedCalendarAccounts: Set<String> = emptySet(),
+    collapsedCalendarAccounts: Set<String> = emptySet(),
+    onCalendarAccountExpandedChange: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val view = LocalView.current
 
@@ -246,6 +250,9 @@ fun SettingsScreen(
                 onCalendarEventsEnabledChange = onCalendarEventsEnabledChange,
                 hiddenCalendarIds = hiddenCalendarIds,
                 onCalendarHiddenChange = onCalendarHiddenChange,
+                expandedCalendarAccounts = expandedCalendarAccounts,
+                collapsedCalendarAccounts = collapsedCalendarAccounts,
+                onCalendarAccountExpandedChange = onCalendarAccountExpandedChange,
             )
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
@@ -265,7 +272,7 @@ private fun SettingsRootPage(
     ) {
         item {
             Column(modifier = Modifier.padding(bottom = 14.dp)) {
-                Text("Make it yours", style = MaterialTheme.typography.headlineSmall)
+                Text("Make it yours", style = MaterialTheme.typography.headlineMedium)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
@@ -389,7 +396,7 @@ private fun AppearanceSettingsPage(
         contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        item { SettingsSectionHeader("Colour theme") }
+        item { SettingsSectionHeader("Colour theme", firstOnPage = true) }
         item {
             ThemeChoice(
                 title = "Tide",
@@ -649,7 +656,7 @@ private fun NotificationsSettingsPage(
                         Spacer(Modifier.height(8.dp))
                     }
                 }
-                SettingsSectionHeader("Task reminders")
+                SettingsSectionHeader("Task reminders", firstOnPage = true)
             }
         }
         item {
@@ -737,6 +744,9 @@ private fun CalendarSettingsPage(
     onCalendarEventsEnabledChange: (Boolean) -> Unit,
     hiddenCalendarIds: Set<Long> = emptySet(),
     onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
+    expandedCalendarAccounts: Set<String> = emptySet(),
+    collapsedCalendarAccounts: Set<String> = emptySet(),
+    onCalendarAccountExpandedChange: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -754,7 +764,12 @@ private fun CalendarSettingsPage(
     }
     // Calendars grouped by account (school accounts can carry dozens);
     // large groups start collapsed so they don't clutter the page.
-    var expandedOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    // Explicit expand/collapse choices persist in DataStore, so leaving
+    // and returning (or restarting) keeps each group as the user left it.
+    val expandedOverrides = remember(expandedCalendarAccounts, collapsedCalendarAccounts) {
+        expandedCalendarAccounts.associateWith { true } +
+            collapsedCalendarAccounts.associateWith { false }
+    }
     val calendarGroups = remember(deviceCalendars) {
         deviceCalendars.groupBy { it.accountName?.takeIf { name -> name.isNotBlank() } ?: "On this device" }
             .entries.sortedBy { it.key.lowercase() }
@@ -769,6 +784,7 @@ private fun CalendarSettingsPage(
             SettingsSectionHeader(
                 title = "Calendar events",
                 subtitle = "Optional, read-only events from this device.",
+                firstOnPage = true,
             )
         }
         item {
@@ -787,11 +803,19 @@ private fun CalendarSettingsPage(
                     subtitle = "Choose which calendars appear in Today and Upcoming.",
                 )
             }
-            calendarGroups.forEach { (account, calendars) ->
+            calendarGroups.forEachIndexed { groupIndex, (account, calendars) ->
                 val expanded = expandedOverrides[account] ?: (calendars.size <= 8)
+                if (groupIndex > 0) {
+                    // Clear breathing room between account groups so it
+                    // is obvious where one email's calendars end and
+                    // the next begins (rows inside a group stay 2dp).
+                    item(key = "account-gap-$account") {
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
                 item(key = "account-$account") {
                     Card(
-                        onClick = { expandedOverrides = expandedOverrides + (account to !expanded) },
+                        onClick = { onCalendarAccountExpandedChange(account, !expanded) },
                         shape = segmentShape(
                             if (expanded && calendars.isNotEmpty()) SegmentPosition.FIRST
                             else SegmentPosition.SINGLE,
@@ -805,7 +829,12 @@ private fun CalendarSettingsPage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(account, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                Text(
+                                        account,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
                                 Text(
                                     "${calendars.count { it.id !in hiddenCalendarIds }} of ${calendars.size} shown",
                                     style = MaterialTheme.typography.labelMedium,
@@ -813,10 +842,15 @@ private fun CalendarSettingsPage(
                                     color = colors.onSurfaceVariant,
                                 )
                             }
+                            val chevronRotation by animateFloatAsState(
+                                targetValue = if (expanded) 180f else 0f,
+                                animationSpec = Motion.standard(),
+                                label = "calendarGroupChevron",
+                            )
                             Icon(
                                 Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = if (expanded) "Collapse $account" else "Expand $account",
-                                modifier = Modifier.size(22.dp).rotate(if (expanded) 180f else 0f),
+                                modifier = Modifier.size(22.dp).rotate(chevronRotation),
                                 tint = colors.onSurfaceVariant,
                             )
                         }
@@ -850,7 +884,12 @@ private fun CalendarSettingsPage(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    Text(calendar.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        calendar.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
                                 }
                                 Switch(
                                     checked = shown,
@@ -978,11 +1017,23 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
-private fun SettingsSectionHeader(title: String, subtitle: String? = null) {
+private fun SettingsSectionHeader(
+    title: String,
+    subtitle: String? = null,
+    firstOnPage: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     Column(
-        // Sameer section label: titleMedium, 16/16/8 padding.
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+        // Sameer section label: titleMedium, 16/16/8 padding. The
+        // first header on a page drops its top padding: the page
+        // already rests PAGE_TOP_MARGIN below the top bar, and the
+        // extra 16dp made Settings sub-pages start 32dp down while
+        // every main page heading starts at 16dp.
+        modifier = Modifier.padding(
+            start = 16.dp,
+            top = if (firstOnPage) 0.dp else 16.dp,
+            bottom = 8.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
