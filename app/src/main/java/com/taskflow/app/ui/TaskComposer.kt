@@ -192,10 +192,10 @@ internal class ComposerMorphState {
     val progress = Animatable(0f)
     var originRect by mutableStateOf<Rect?>(null)
     var originIsFab by mutableStateOf(true)
-    // Nominal corner radius of the origin surface (FAB/card 24dp,
-    // momentum next-up row 12dp) so the morph clip starts from the
+    // Nominal corner radius of the origin surface (FAB/card 28dp,
+    // momentum next-up row 16dp) so the morph clip starts from the
     // exact squircle the tapped surface was wearing.
-    var originCornerRadius by mutableStateOf(24.dp)
+    var originCornerRadius by mutableStateOf(28.dp)
     // Exact colour of a non-card origin (momentum next-up row);
     // morph lerps from/to it so close lands seamlessly.
     var originColor by mutableStateOf<Color?>(null)
@@ -381,7 +381,7 @@ internal fun TaskComposer(
     val sheetProgress = morphState?.progress ?: remember { Animatable(0f) }
     var morphOrigin by remember { mutableStateOf<Rect?>(null) }
     var morphFromFab by remember { mutableStateOf(true) }
-    var morphOriginCornerRadius by remember { mutableStateOf(24.dp) }
+    var morphOriginCornerRadius by remember { mutableStateOf(28.dp) }
     var morphOriginColor by remember { mutableStateOf<Color?>(null) }
     val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     // REDO (overnight): ime-anchored layout + clip morph. The sheet
@@ -603,7 +603,7 @@ internal fun TaskComposer(
                 if (morphOrigin == null || sheetProgress.value < 0.05f) {
                     morphOrigin = morphState?.originRect ?: morphState?.fabRect
                     morphFromFab = morphState?.originIsFab ?: true
-                    morphOriginCornerRadius = morphState?.originCornerRadius ?: 24.dp
+                    morphOriginCornerRadius = morphState?.originCornerRadius ?: 28.dp
                     morphOriginColor = morphState?.originColor
                 }
                 // Pin the sheet bottom at the cached full IME
@@ -884,12 +884,12 @@ internal fun TaskComposer(
                         val originCorner = morphOriginCornerRadius.toPx()
                         val maxCorner = min(rect.width, rect.height) / 2f
                         val topCorner = (originCorner +
-                            (32.dp.toPx() - originCorner) * cornerFraction)
+                            (36.dp.toPx() - originCorner) * cornerFraction)
                             .coerceAtMost(maxCorner)
                         val bottomCorner = (originCorner * (1f - cornerFraction))
                             .coerceAtMost(maxCorner)
                         // Same squircle language as the FAB/card and
-                        // the sheet's 32dp top corners, so the clip
+                        // the sheet's 36dp top corners, so the clip
                         // never pops between corner styles mid-morph.
                         fun morphPath(r: Rect) = squirclePath(
                             rect = r,
@@ -1008,8 +1008,8 @@ internal fun TaskComposer(
                                 )
                             }
                             // Filled title field. Concentric in the
-                            // sheet: 32dp top corners - 20dp horizontal
-                            // inset = 12dp = extraSmall (was medium/20;
+                            // sheet: 36dp top corners - 20dp horizontal
+                            // inset = 16dp = extraSmall (
                             // the note field below matches).
                             Box(
                                 modifier = Modifier

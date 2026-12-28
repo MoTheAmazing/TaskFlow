@@ -122,19 +122,19 @@ enum class SettingsPage(val title: String) {
 private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
 
-/** Position of a row inside a segmented group (Sameer: 24dp outer corners,
- * 4dp inner corners, 2dp gaps between surfaceBright rows, no dividers). */
+/** Position of a row inside a segmented group (Sameer/Overcast: 28dp outer
+ * corners, 6dp inner corners, 2dp gaps between surfaceBright rows). */
 private enum class SegmentPosition { SINGLE, FIRST, MIDDLE, LAST }
 
-// Squircle outer corners to match the card scale; the 4dp inner
+// Squircle outer corners to match the card scale; the 6dp inner
 // corners stay near-square so stacked rows read as one group. No
 // outer shell or padding wraps a group, so there is no concentric
 // inset to subtract here.
 private fun segmentShape(position: SegmentPosition) = when (position) {
-    SegmentPosition.SINGLE -> SquircleShape(24.dp)
-    SegmentPosition.FIRST -> SquircleShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-    SegmentPosition.MIDDLE -> SquircleShape(4.dp)
-    SegmentPosition.LAST -> SquircleShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+    SegmentPosition.SINGLE -> SquircleShape(28.dp)
+    SegmentPosition.FIRST -> SquircleShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+    SegmentPosition.MIDDLE -> SquircleShape(6.dp)
+    SegmentPosition.LAST -> SquircleShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
 }
 
 @Composable
