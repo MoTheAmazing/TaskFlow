@@ -90,6 +90,9 @@ internal fun TopBar(
                     Text(pageTitle, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
                 }
             } else {
+                // Logo cluster: always present. The collapsing
+                // greeting is a single overlay text that pins
+                // BELOW this bar; it never takes the logo's slot.
                 Row(
                     modifier = Modifier.padding(start = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -16,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -52,11 +55,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -79,6 +84,7 @@ import com.taskflow.app.core.update.PreviewCheckResult
 import com.taskflow.app.core.update.UpdateInfo
 import com.taskflow.app.core.update.UpdatePreferences
 import com.taskflow.app.ui.theme.TaskflowTheme
+import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
@@ -508,6 +514,33 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     .padding(innerPadding),
             ) {
                 val density = LocalDensity.current
+                // Collapsing greeting wiring. Today's list state is
+                // hoisted here so the single overlay greeting and
+                // the subtitle read one scroll position; progress
+                // is a derivedStateOf over the first visible item,
+                // read only inside graphicsLayer, so scrolling
+                // recomposes neither. The gate is a State (never
+                // read in composition here) that fades the
+                // greeting out on other tabs. Reduced motion uses
+                // the same system signal as the blur gate.
+                val todayListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+                val collapseDistancePx = with(density) { GREETING_COLLAPSE_DISTANCE_DP.dp.toPx() }
+                val todayCollapseProgress = remember(todayListState, collapseDistancePx) {
+                    derivedStateOf {
+                        greetingCollapseProgress(
+                            firstVisibleItemIndex = todayListState.firstVisibleItemIndex,
+                            firstVisibleItemScrollOffsetPx = todayListState.firstVisibleItemScrollOffset,
+                            collapseDistancePx = collapseDistancePx,
+                        )
+                    }
+                }
+                val greetingGate = animateFloatAsState(
+                    targetValue = if (destination == Destination.TODAY) 1f else 0f,
+                    animationSpec = Motion.fade(180),
+                    label = "greetingCollapseGate",
+                )
+                val greeting = greetingForHour(LocalTime.now().hour)
+                val reducedMotion = isReducedMotionEnabled(context)
                 val statusBarTop = with(density) {
                     WindowInsets.statusBars.getTop(density).toDp()
                 }
@@ -624,6 +657,9 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             onAdd = addTask,
+                            listState = todayListState,
+                            collapseProgress = todayCollapseProgress,
+                            reducedMotion = reducedMotion,
                         )
                         Destination.UPCOMING -> TaskListScreen(
                             title = "Coming up",
@@ -763,6 +799,59 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 ),
                             ),
                         ),
+                )
+                // The collapsing greeting: ONE text, rendered here
+                // above the progressive blur and legibility
+                // gradient, so it is sharp at every scroll
+                // position — no duplicate copy crossfading behind
+                // blur. It shrinks in place (28sp -> 20sp) and
+                // pins as a small header just below the top bar;
+                // the logo in the bar never moves or fades. The
+                // backdrop strip fades in behind the pinned
+                // greeting so cards scrolling underneath melt
+                // instead of colliding with the text. Both read
+                // progress/gate only in graphicsLayer.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = statusBarTop + TOP_BAR_HEIGHT)
+                        .height(44.dp)
+                        .graphicsLayer {
+                            alpha = greetingStripAlpha(
+                                todayCollapseProgress.value,
+                                reducedMotion,
+                            ) * greetingGate.value
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to colors.background.copy(alpha = 0.96f),
+                                    0.65f to colors.background.copy(alpha = 0.88f),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+                Text(
+                    "$greeting,",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.onBackground,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 22.dp, top = statusBarTop + TOP_BAR_HEIGHT + 16.dp)
+                        .graphicsLayer {
+                            val progress = todayCollapseProgress.value
+                            val scale = greetingScale(progress, reducedMotion)
+                            scaleX = scale
+                            scaleY = scale
+                            // Shrink toward the left gutter, in
+                            // place — not into the logo's slot.
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            translationY = greetingTranslationYDp(progress, reducedMotion).dp.toPx()
+                            alpha = greetingAlpha(progress, reducedMotion) * greetingGate.value
+                        },
                 )
                 Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                 TopBar(

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
@@ -67,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taskflow.app.core.data.Task
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.runtime.getValue
@@ -81,6 +82,11 @@ internal fun TodayScreen(
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
     onAdd: () -> Unit,
+    // Hoisted by TaskflowApp so the single overlay greeting can
+    // read the same scroll position in its layer phase.
+    listState: LazyListState,
+    collapseProgress: State<Float>,
+    reducedMotion: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val momentum = momentumCounts(allTasks, System.currentTimeMillis())
@@ -142,26 +148,29 @@ internal fun TodayScreen(
         } else {
             null
         }
-    val greeting = when (LocalTime.now().hour) {
-        in 5..11 -> "Good morning,"
-        in 12..16 -> "Good afternoon,"
-        else -> "Good evening,"
-    }
-
     LazyColumn(
-        state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = topContentPadding(marginBelowBar = 16.dp), bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Column {
-                Text(
-                    greeting,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.onBackground,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // The greeting itself is ONE overlay text in
+                // TaskflowApp (above the top blur, always sharp,
+                // shrinking in place and pinning below the top
+                // bar). This spacer reserves its resting space so
+                // the subtitle and cards sit exactly where they
+                // always did and nothing jumps at rest.
+                Spacer(Modifier.height(GREETING_REST_HEIGHT_DP.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.graphicsLayer {
+                        val progress = collapseProgress.value
+                        alpha = subtitleAlpha(progress)
+                        translationY = subtitleTranslationYDp(progress, reducedMotion).dp.toPx()
+                    },
+                ) {
                     Text(
                         "Make room for what matters.",
                         style = MaterialTheme.typography.bodyLarge,
