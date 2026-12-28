@@ -1,6 +1,8 @@
 package com.taskflow.app.widget
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -13,7 +15,8 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
-import androidx.glance.action.actionStartActivity
+import androidx.glance.LocalContext
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -34,6 +37,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -110,7 +115,12 @@ class TodayWidget : GlanceAppWidget() {
 @Composable
 private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
     val palette = widgetPalette(snapshot.appearance)
-    val openApp = actionStartActivity<MainActivity>()
+    val context = LocalContext.current
+    val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
+    // Distinct data URIs per action: Glance wraps these in
+    // PendingIntents, which Android conflates when intents differ
+    // only by extras (Intent.filterEquals ignores extras).
+    val addTask = actionStartActivity(widgetDeepLink(context, "taskflow://add"))
 
     Column(
         modifier = GlanceModifier
@@ -121,12 +131,14 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
             .padding(14.dp),
     ) {
         Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .clickable(openApp),
+            modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(openApp),
+            ) {
                 Text(
                     text = "Today",
                     style = TextStyle(
@@ -183,6 +195,23 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     )
                 }
             }
+            Spacer(modifier = GlanceModifier.width(8.dp))
+            Box(
+                modifier = GlanceModifier
+                    .size(32.dp)
+                    .background(palette.primary)
+                    .cornerRadius(16.dp)
+                    .semantics { contentDescription = "Add task" }
+                    .clickable(addTask),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_widget_add),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(palette.onPrimary),
+                    modifier = GlanceModifier.size(18.dp),
+                )
+            }
         }
 
         Spacer(modifier = GlanceModifier.height(10.dp))
@@ -197,7 +226,8 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     // 14dp padding: 24 - 14 = 10 (was 16). Glance
                     // cornerRadius is circular-only, no squircle here.
                     .cornerRadius(10.dp)
-                    .clickable(openApp)
+                    .semantics { contentDescription = "Add task" }
+                    .clickable(addTask)
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalAlignment = Alignment.CenterVertically,
@@ -242,6 +272,12 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     WidgetTaskRow(
                         item = task,
                         palette = palette,
+                        onClick = actionStartActivity(
+                            widgetDeepLink(
+                                context,
+                                "taskflow://edit?id=${Uri.encode(task.id)}",
+                            ),
+                        ),
                     )
                 }
                 if (snapshot.overflowCount > 0) {
@@ -273,6 +309,7 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
 private fun WidgetTaskRow(
     item: WidgetTaskItem,
     palette: WidgetPalette,
+    onClick: androidx.glance.action.Action,
 ) {
     Row(
         modifier = GlanceModifier
@@ -280,7 +317,8 @@ private fun WidgetTaskRow(
             .background(palette.surface)
             // Concentric: 24dp shell - 14dp padding = 10 (was 12).
             .cornerRadius(10.dp)
-            .clickable(actionStartActivity<MainActivity>())
+            .semantics { contentDescription = "Edit task: ${item.title}" }
+            .clickable(onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -323,6 +361,7 @@ private data class WidgetPalette(
     val onSurface: ColorProvider,
     val onSurfaceVariant: ColorProvider,
     val primary: ColorProvider,
+    val onPrimary: ColorProvider,
     val countBadgeBackground: ColorProvider,
     val onPrimaryContainer: ColorProvider,
     val error: ColorProvider,
@@ -351,9 +390,16 @@ private fun widgetPalette(appearance: WidgetAppearance): WidgetPalette {
         onSurface = color { it.onSurface },
         onSurfaceVariant = color { it.onSurfaceVariant },
         primary = color { it.primary },
+        onPrimary = color { it.onPrimary },
         countBadgeBackground = color { it.primaryContainer.copy(alpha = 0.85f) },
         onPrimaryContainer = color { it.onPrimaryContainer },
         error = color { it.error },
         overdueBadgeBackground = color { it.error.copy(alpha = 0.14f) },
     )
 }
+
+/** Explicit-component VIEW intent for a taskflow:// deep link. */
+private fun widgetDeepLink(context: Context, uri: String): Intent =
+    Intent(context, MainActivity::class.java)
+        .setAction(Intent.ACTION_VIEW)
+        .setData(Uri.parse(uri))
