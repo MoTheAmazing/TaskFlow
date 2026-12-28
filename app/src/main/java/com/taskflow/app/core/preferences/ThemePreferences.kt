@@ -33,6 +33,7 @@ class ThemePreferences(context: Context) {
     private val floatingNavigationKey = booleanPreferencesKey("floating_navigation")
     private val dailyBriefEnabledKey = booleanPreferencesKey("daily_brief_enabled")
     private val taskRemindersEnabledKey = booleanPreferencesKey("task_reminders_enabled")
+    private val calendarEventsEnabledKey = booleanPreferencesKey("calendar_events_enabled")
     private val reminderLeadKey = stringPreferencesKey("reminder_lead")
     private val briefMorningMinutesKey = intPreferencesKey("brief_morning_minutes")
     private val briefAfternoonMinutesKey = intPreferencesKey("brief_afternoon_minutes")
@@ -70,6 +71,9 @@ class ThemePreferences(context: Context) {
     }
     val taskRemindersEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[taskRemindersEnabledKey] ?: true
+    }
+    val calendarEventsEnabled: Flow<Boolean> = store.data.map { preferences ->
+        preferences[calendarEventsEnabledKey] ?: false
     }
     val reminderLead: Flow<ReminderLead> = store.data.map { preferences ->
         ReminderLead.entries.firstOrNull { it.name == preferences[reminderLeadKey] }
@@ -118,6 +122,10 @@ class ThemePreferences(context: Context) {
 
     suspend fun setTaskRemindersEnabled(enabled: Boolean) {
         store.edit { it[taskRemindersEnabledKey] = enabled }
+    }
+
+    suspend fun setCalendarEventsEnabled(enabled: Boolean) {
+        store.edit { it[calendarEventsEnabledKey] = enabled }
     }
 
     suspend fun setReminderLead(lead: ReminderLead) {

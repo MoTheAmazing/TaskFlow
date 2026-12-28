@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
@@ -116,6 +117,7 @@ enum class SettingsPage(val title: String) {
     ROOT("Settings"),
     APPEARANCE("Appearance"),
     NOTIFICATIONS("Notifications"),
+    CALENDAR("Calendar"),
     ABOUT("About"),
 }
 
@@ -176,6 +178,8 @@ fun SettingsScreen(
     onBlurEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
+    calendarEventsEnabled: Boolean = false,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit = {},
 ) {
     val view = LocalView.current
 
@@ -231,6 +235,10 @@ fun SettingsScreen(
                 briefAfternoonMinutes = briefAfternoonMinutes,
                 onBriefAfternoonMinutesChange = onBriefAfternoonMinutesChange,
             )
+            SettingsPage.CALENDAR -> CalendarSettingsPage(
+                calendarEventsEnabled = calendarEventsEnabled,
+                onCalendarEventsEnabledChange = onCalendarEventsEnabledChange,
+            )
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
     }
@@ -267,6 +275,14 @@ private fun SettingsRootPage(
                 title = "Notifications",
                 subtitle = "Daily briefs and reminders",
                 onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.CalendarMonth,
+                title = "Calendar",
+                subtitle = "Show events from this device",
+                onClick = { onOpenPage(SettingsPage.CALENDAR) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
             )
         }
         item {
@@ -703,6 +719,35 @@ private fun NotificationsSettingsPage(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CalendarSettingsPage(
+    calendarEventsEnabled: Boolean,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit,
+) {
+    LazyColumn(
+        state = rememberSaveable("settings-list-4", saver = LazyListState.Saver) { LazyListState() },
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item {
+            SettingsSectionHeader(
+                title = "Calendar events",
+                subtitle = "Optional, read-only events from this device.",
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Show calendar events",
+                subtitle = "Read-only access. TaskFlow never changes events.",
+                checked = calendarEventsEnabled,
+                onCheckedChange = onCalendarEventsEnabledChange,
+                position = SegmentPosition.SINGLE,
+            )
         }
     }
 }

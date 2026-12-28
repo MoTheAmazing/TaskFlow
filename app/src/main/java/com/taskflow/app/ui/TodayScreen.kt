@@ -33,12 +33,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -66,8 +64,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taskflow.app.core.data.Task
+import com.taskflow.app.core.calendar.CalendarEvent
+import com.taskflow.app.core.calendar.mergeCalendarTimeline
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.runtime.getValue
@@ -81,8 +82,20 @@ internal fun TodayScreen(
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
     onAdd: () -> Unit,
+    calendarEnabled: Boolean,
+    onEnableCalendar: () -> Unit,
+    onOpenEvent: (CalendarEvent) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val today = LocalDate.now()
+    val calendarEvents = rememberCalendarEvents(today, today.plusDays(1), calendarEnabled)
+    val timeline = mergeCalendarTimeline(
+        tasks = tasks,
+        events = calendarEvents,
+        date = today,
+        zone = ZoneId.systemDefault(),
+        includeOverdueTasks = true,
+    )
     val momentum = momentumCounts(allTasks, System.currentTimeMillis())
     val completedToday = momentum.completedToday
     val totalToday = momentum.totalToday
@@ -129,7 +142,6 @@ internal fun TodayScreen(
     // on Undo (see LeaveReturn.kt). Momentum counts above still read
     // the real data, so next-up updates the moment a task commits,
     // while its card is still collapsing below.
-    val focusLeaveReturn = rememberLeaveReturn(tasks, key = { it.id })
     val horizonLeaveReturn = rememberLeaveReturn(upcoming, key = { it.id })
     // Placement springs only while a leave/return is running: at rest
     // they lag the momentum card's height spring and draw items over
@@ -137,7 +149,7 @@ internal fun TodayScreen(
     // collapse/expand siblings should spring with the height change
     // and absorb the final spacing shift when a ghost drops.
     val placementSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset>? =
-        if (focusLeaveReturn.isAnimating || horizonLeaveReturn.isAnimating) {
+        if (horizonLeaveReturn.isAnimating) {
             Motion.gentle()
         } else {
             null
@@ -421,67 +433,22 @@ internal fun TodayScreen(
                 }
             }
         }
-        if (focusLeaveReturn.entries.isNotEmpty()) {
-            item(key = "focus-header") {
-                Row(
-                    // Placement spring only during leave/return (see
-                    // placementSpec above); otherwise layout pushes
-                    // this rigidly with the momentum card.
-                    modifier = Modifier.animateItem(
-                        placementSpec = placementSpec,
-                        fadeInSpec = Motion.effects(),
-                        fadeOutSpec = Motion.effects(),
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Your focus", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "${focusLeaveReturn.entries.size} ${if (focusLeaveReturn.entries.size == 1) "task" else "tasks"} on your list",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = onAdd) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add task", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+        if (!calendarEnabled) {
+            item(key = "calendar-opt-in") {
+                CalendarOptInCard(onEnable = onEnableCalendar)
             }
-            items(focusLeaveReturn.entries, key = { it.key }) { entry ->
-                val task = entry.item
-                LeaveReturnItem(
-                    entry = entry,
-                    modifier = Modifier.animateItem(
-                        placementSpec = placementSpec,
-                        // LeaveReturnItem drives fade/scale/slide/height.
-                        fadeInSpec = null,
-                        fadeOutSpec = null,
-                    ),
-                ) {
-                    TaskCard(
-                        task = task,
-                        onComplete = { onComplete(task) },
-                        onClick = { onEdit(task) },
-                        onDelete = { onDelete(task) },
-                        compact = true,
-                    )
-                }
-            }
-        } else if (horizonLeaveReturn.entries.isEmpty()) {
-            item(key = "empty-day-action") {
-                EmptyState(
-                    icon = Icons.Rounded.WbSunny,
-                    title = "A clear day",
-                    message = "Nothing planned for today yet.",
-                    modifier = Modifier.animateItem(
-                        placementSpec = placementSpec,
-                        fadeInSpec = Motion.effects(),
-                        fadeOutSpec = Motion.effects(),
-                    ),
-                    ctaLabel = "Plan a task",
-                    onCta = onAdd,
+        }
+        item(key = "today-timeline") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Your day", style = MaterialTheme.typography.titleLarge)
+                CalendarTimeline(
+                    entries = timeline,
+                    onComplete = onComplete,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onOpenEvent = onOpenEvent,
+                    emptyTitle = "A clear day",
+                    emptyMessage = "Nothing planned for today yet.",
                 )
             }
         }
