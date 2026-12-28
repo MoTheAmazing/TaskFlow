@@ -22,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.invokeOnCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
@@ -444,7 +443,7 @@ object AppUpdate {
         var connection: HttpURLConnection? = null
         // Cancelling the coroutine must also drop the socket, or a
         // blocked read would keep the download alive until timeout.
-        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCancellation {
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCancellation(onCancelling = true, invokeImmediately = true) {
             runCatching { connection?.disconnect() }
         }
         try {
