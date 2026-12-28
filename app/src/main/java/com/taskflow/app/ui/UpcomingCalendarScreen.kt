@@ -464,8 +464,7 @@ internal fun UpcomingCalendarScreen(
         val showBackToToday by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 6 }
         }
-        with(boxScope) {
-        AnimatedVisibility(
+        boxScope.AnimatedVisibility(
             visible = showBackToToday,
             enter = fadeIn(Motion.fade(180)) + slideInVertically(Motion.standard()) { it / 2 },
             exit = fadeOut(Motion.fade(140)) + slideOutVertically(Motion.standard()) { it / 2 },
@@ -501,7 +500,6 @@ internal fun UpcomingCalendarScreen(
                     Text("Today", style = MaterialTheme.typography.labelLarge)
                 }
             }
-        }
         }
         }
     }
