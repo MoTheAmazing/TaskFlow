@@ -15,6 +15,12 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
+import androidx.room.withTransaction
+import com.taskflow.app.core.backup.ImportMode
+import com.taskflow.app.core.backup.ImportPlan
+import com.taskflow.app.core.backup.TaskBackup
+import com.taskflow.app.core.backup.TaskBackupCodec
+import com.taskflow.app.core.backup.TaskBackupPlanner
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.deeplink.parseAddTaskUri
 import com.taskflow.app.core.deeplink.parseEditTaskUri
@@ -24,6 +30,7 @@ import com.taskflow.app.core.data.TaskRepository
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
 import com.taskflow.app.core.preferences.ThemePreferences
+import com.taskflow.app.core.update.AppUpdate
 import androidx.core.app.NotificationManagerCompat
 import com.taskflow.app.notifications.DailyBriefScheduler
 import com.taskflow.app.notifications.NotificationHealth
@@ -474,6 +481,78 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             themePreferences.removeProject(name)
             TodayWidgetUpdater.refresh(getApplication())
         }
+    }
+
+    suspend fun exportBackupJson(): String {
+        val allTasks = database.taskDao().getAll()
+        val allProjects = themePreferences.projects.first()
+        val appVersion = AppUpdate.currentVersion(getApplication())
+        val backup = TaskBackupCodec.createBackup(
+            tasks = allTasks,
+            projects = allProjects,
+            appVersion = appVersion,
+        )
+        return TaskBackupCodec.encode(backup)
+    }
+
+    /**
+     * Atomically applies a validated [backup] using [mode], then reschedules
+     * task reminders and daily briefs and refreshes the home screen widget.
+     */
+    suspend fun importBackup(backup: TaskBackup, mode: ImportMode): ImportPlan {
+        val existingTasks = database.taskDao().getAll()
+        val existingProjects = themePreferences.projects.first()
+        val plan = TaskBackupPlanner.plan(
+            backup = backup,
+            existingTasks = existingTasks,
+            existingProjects = existingProjects,
+            mode = mode,
+        )
+        val dao = database.taskDao()
+        database.withTransaction {
+            if (plan.replaceAll) {
+                dao.deleteAll()
+            }
+            if (plan.tasksToInsert.isNotEmpty()) {
+                dao.upsertAll(plan.tasksToInsert)
+            }
+        }
+        if (plan.replaceAll) {
+            themePreferences.replaceProjects(plan.projectsToSave)
+        } else {
+            themePreferences.mergeProjects(plan.projectsToSave)
+        }
+
+        val currentTasks = dao.getAll()
+        val currentIds = currentTasks.mapTo(HashSet()) { it.id }
+        val notificationManager = NotificationManagerCompat.from(getApplication())
+        if (plan.replaceAll) {
+            existingTasks.forEach { oldTask ->
+                if (oldTask.id !in currentIds) {
+                    reminderScheduler.cancel(oldTask.id)
+                    notificationManager.cancel(oldTask.id.hashCode())
+                }
+            }
+        }
+        if (themePreferences.taskRemindersEnabled.first()) {
+            currentTasks.forEach { task ->
+                if (!task.isCompleted) {
+                    reminderScheduler.schedule(task)
+                } else {
+                    reminderScheduler.cancel(task.id)
+                    notificationManager.cancel(task.id.hashCode())
+                }
+            }
+        } else {
+            currentTasks.forEach { task -> reminderScheduler.cancel(task.id) }
+        }
+        if (themePreferences.dailyBriefEnabled.first()) {
+            dailyBriefScheduler.schedule()
+        } else {
+            dailyBriefScheduler.cancel()
+        }
+        TodayWidgetUpdater.refresh(getApplication())
+        return plan
     }
 
     override fun onCleared() {

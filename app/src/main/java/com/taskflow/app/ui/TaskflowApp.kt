@@ -847,6 +847,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             collapsedCalendarAccounts = collapsedCalendarAccounts,
                             onCalendarAccountExpandedChange =
                                 viewModel::setCalendarAccountExpanded,
+                            onExportBackup = viewModel::exportBackupJson,
+                            onImportBackup = viewModel::importBackup,
                         )
                         Destination.SEARCH -> {
                             val matchingTasks = if (query.isBlank()) {
