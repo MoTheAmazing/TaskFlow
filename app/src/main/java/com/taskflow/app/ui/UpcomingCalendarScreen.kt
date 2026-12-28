@@ -1,9 +1,6 @@
 package com.taskflow.app.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -385,7 +382,6 @@ internal fun UpcomingCalendarScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-        val boxScope = this
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -464,19 +460,14 @@ internal fun UpcomingCalendarScreen(
         val showBackToToday by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 6 }
         }
-        boxScope.AnimatedVisibility(
-            visible = showBackToToday,
-            enter = fadeIn(Motion.fade(180)) + slideInVertically(Motion.standard()) { it / 2 },
-            exit = fadeOut(Motion.fade(140)) + slideOutVertically(Motion.standard()) { it / 2 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 176.dp),
-        ) {
+        if (showBackToToday) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = colors.surfaceContainerHigh,
                 shadowElevation = 6.dp,
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 176.dp)
                     .clip(RoundedCornerShape(50))
                     .clickable {
                         selectedDateText = today.toString()
