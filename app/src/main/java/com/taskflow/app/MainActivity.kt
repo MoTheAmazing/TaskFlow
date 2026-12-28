@@ -17,6 +17,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.deeplink.parseAddTaskUri
+import com.taskflow.app.core.deeplink.parseEditTaskUri
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.data.TaskDatabase
 import com.taskflow.app.core.data.TaskRepository
@@ -44,7 +45,7 @@ data class ThemeAppearance(
 )
 
 /** Where a launcher shortcut / deep link wants the app to land. */
-enum class ShortcutAction { NEW_TASK, SEARCH, TODAY }
+enum class ShortcutAction { NEW_TASK, EDIT_TASK, SEARCH, TODAY }
 
 /**
  * One shortcut/deep-link request. [id] makes every tap distinct so
@@ -59,6 +60,8 @@ data class ShortcutRequest(
     val category: String? = null,
     val date: String? = null,
     val priority: Priority? = null,
+    /** Task to open in the composer, for EDIT_TASK (widget rows). */
+    val taskId: String? = null,
 )
 
 class MainActivity : ComponentActivity() {
@@ -112,6 +115,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_TODAY = "com.taskflow.app.action.TODAY"
         const val EXTRA_TITLE = "com.taskflow.app.extra.TITLE"
         const val EXTRA_CATEGORY = "com.taskflow.app.extra.CATEGORY"
+        const val EXTRA_TASK_ID = "com.taskflow.app.extra.TASK_ID"
     }
 }
 
@@ -131,6 +135,7 @@ internal fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
         Intent.ACTION_SEND -> ShortcutAction.NEW_TASK
         Intent.ACTION_VIEW -> when (intent.data?.host?.lowercase()) {
             "add", "new" -> ShortcutAction.NEW_TASK
+            "edit" -> ShortcutAction.EDIT_TASK
             "search" -> ShortcutAction.SEARCH
             "today" -> ShortcutAction.TODAY
             else -> return null
@@ -156,6 +161,9 @@ internal fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
         category = category,
         date = link?.date,
         priority = link?.priority,
+        taskId = intent.dataString?.let { parseEditTaskUri(it) }
+            ?: intent.getStringExtra(MainActivity.EXTRA_TASK_ID)
+                ?.trim()?.takeIf { it.isNotEmpty() },
     )
 }
 

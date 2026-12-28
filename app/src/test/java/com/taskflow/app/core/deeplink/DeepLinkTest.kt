@@ -37,6 +37,22 @@ class DeepLinkTest {
         assertEquals(AddTaskLink(), parseAddTaskUri("taskflow://add"))
     }
 
+    @Test fun editLinkByQuery() {
+        assertEquals("abc-123", parseEditTaskUri("taskflow://edit?id=abc-123"))
+    }
+
+    @Test fun editLinkByPathAndEncoded() {
+        assertEquals("a b", parseEditTaskUri("taskflow://edit/a%20b"))
+        assertEquals("x/y", parseEditTaskUri("taskflow://edit?id=x%2Fy"))
+    }
+
+    @Test fun editLinkRejectsMissingIdAndOtherHosts() {
+        assertNull(parseEditTaskUri("taskflow://edit"))
+        assertNull(parseEditTaskUri("taskflow://edit?id="))
+        assertNull(parseEditTaskUri("taskflow://add?id=abc"))
+        assertNull(parseEditTaskUri("https://edit?id=abc"))
+    }
+
     @Test fun rejectsOtherHostsAndSchemes() {
         assertNull(parseAddTaskUri("taskflow://search?title=x"))
         assertNull(parseAddTaskUri("https://add?title=x"))
