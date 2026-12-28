@@ -118,14 +118,20 @@ internal val TOP_BAR_HEIGHT = 72.dp
 internal val TOP_EDGE_TAIL = 16.dp
 
 /**
- * Top content padding matching the pre-blur layout exactly: status-bar
- * inset + [TOP_BAR_HEIGHT] + [marginBelowBar] (16dp feeds, 10dp
- * Settings, 0dp Search field — a little tighter than the pre-blur
- * 24/16dp so content sits closer to the bar). The blur strip is
- * status + bar + [TOP_EDGE_TAIL] (16dp): feeds rest exactly at the
- * strip end (radius 0) and Settings 6dp inside the tail where radius
- * is under 1dp, so first content is sharp at rest and only melts
- * once scrolled under the bar.
+ * The one top margin below the top bar for every main page
+ * (Today/Upcoming/Projects/Done/Settings/Search): first heading (or
+ * the search field) rests this far below the bar, exactly at the
+ * blur strip's end (radius 0), sharp at rest.
+ */
+internal val PAGE_TOP_MARGIN = 16.dp
+
+/** Top content padding: status-bar inset + [TOP_BAR_HEIGHT] + [PAGE_TOP_MARGIN]. */
+@Composable
+internal fun pageTopPadding(): Dp = topContentPadding(marginBelowBar = PAGE_TOP_MARGIN)
+
+/**
+ * Top content padding: status-bar inset + [TOP_BAR_HEIGHT] +
+ * [marginBelowBar]. Prefer [pageTopPadding] so pages stay unified.
  */
 @Composable
 internal fun topContentPadding(marginBelowBar: Dp): Dp {
@@ -263,3 +269,4 @@ internal fun Modifier.uniformBlur(enabled: Boolean, radius: Dp): Modifier {
     if (!enabled || radius <= 0.dp) return this
     return this.blur(radius)
 }
+
