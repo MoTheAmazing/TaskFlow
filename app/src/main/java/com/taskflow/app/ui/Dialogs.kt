@@ -95,8 +95,8 @@ internal fun TaskflowDialog(
                     shape = SquircleShape(
                         topStart = concentricRadius(36.dp, 12.dp),
                         topEnd = concentricRadius(36.dp, 12.dp),
-                        bottomStart = if (hasActions) 4.dp else concentricRadius(36.dp, 12.dp),
-                        bottomEnd = if (hasActions) 4.dp else concentricRadius(36.dp, 12.dp),
+                        bottomStart = if (hasActions) 6.dp else concentricRadius(36.dp, 12.dp),
+                        bottomEnd = if (hasActions) 6.dp else concentricRadius(36.dp, 12.dp),
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -143,7 +143,7 @@ internal fun TaskflowDialog(
                                     topStart = 6.dp,
                                     topEnd = 6.dp,
                                     bottomStart = concentricRadius(36.dp, 12.dp),
-                                    bottomEnd = if (confirmLabel != null) 4.dp else concentricRadius(36.dp, 12.dp),
+                                    bottomEnd = if (confirmLabel != null) 6.dp else concentricRadius(36.dp, 12.dp),
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
@@ -166,7 +166,7 @@ internal fun TaskflowDialog(
                                 shape = SquircleShape(
                                     topStart = 6.dp,
                                     topEnd = 6.dp,
-                                    bottomStart = if (dismissLabel != null) 4.dp else concentricRadius(36.dp, 12.dp),
+                                    bottomStart = if (dismissLabel != null) 6.dp else concentricRadius(36.dp, 12.dp),
                                     bottomEnd = concentricRadius(36.dp, 12.dp),
                                 ),
                                 modifier = Modifier.weight(1f),
