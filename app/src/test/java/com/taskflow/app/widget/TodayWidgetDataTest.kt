@@ -90,6 +90,15 @@ class TodayWidgetDataTest {
     }
 
     @Test
+    fun taskLimitShrinksForTwoByTwo() {
+        assertEquals(2, widgetTaskLimit(110f, 110f))
+        assertEquals(3, widgetTaskLimit(250f, 180f))
+        assertEquals(5, widgetTaskLimit(320f, 300f))
+        assertTrue(widgetIsCompact(110f, 110f))
+        assertFalse(widgetIsCompact(320f, 300f))
+    }
+
+    @Test
     fun formatsCompactWidgetDueLabels() {
         val todayTimed = millisAt(today, 15, 30)
         val expectedTime = LocalTime.of(15, 30).format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
