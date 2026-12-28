@@ -47,6 +47,11 @@ Requires Android 8.0 (API 26)+. In-app update checks are built in
 - **Local-first** — Room + DataStore on-device. Nothing leaves the phone
   except optional update checks against GitHub Releases.
 - **Extras** — home-screen widget, app shortcuts, haptics.
+- **Deep links & share** — share text to TaskFlow, or open
+  `taskflow://add?title=Gym&date=tomorrow%205pm&project=Personal&priority=high`
+  (`date` also accepts `2026-12-29` / `2026-12-29T17:00`; priority
+  `low|medium|high`). Opens the composer prefilled for review — never
+  saves silently.
 
 ## Build from source
 
