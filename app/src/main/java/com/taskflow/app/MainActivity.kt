@@ -509,18 +509,26 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             mode = mode,
         )
         val dao = database.taskDao()
-        database.withTransaction {
+        // Projects (DataStore) and tasks (Room) can't share one transaction,
+        // so save projects first and roll them back if the Room write fails;
+        // that keeps a failed import from half-applying.
+        try {
             if (plan.replaceAll) {
-                dao.deleteAll()
+                themePreferences.replaceProjects(plan.projectsToSave)
+            } else {
+                themePreferences.mergeProjects(plan.projectsToSave)
             }
-            if (plan.tasksToInsert.isNotEmpty()) {
-                dao.upsertAll(plan.tasksToInsert)
+            database.withTransaction {
+                if (plan.replaceAll) {
+                    dao.deleteAll()
+                }
+                if (plan.tasksToInsert.isNotEmpty()) {
+                    dao.upsertAll(plan.tasksToInsert)
+                }
             }
-        }
-        if (plan.replaceAll) {
-            themePreferences.replaceProjects(plan.projectsToSave)
-        } else {
-            themePreferences.mergeProjects(plan.projectsToSave)
+        } catch (e: Exception) {
+            runCatching { themePreferences.replaceProjects(existingProjects) }
+            throw e
         }
 
         val currentTasks = dao.getAll()
