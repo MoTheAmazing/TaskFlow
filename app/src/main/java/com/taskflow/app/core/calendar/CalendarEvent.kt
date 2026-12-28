@@ -74,7 +74,13 @@ fun CalendarEvent.occursOn(date: LocalDate, zone: ZoneId): Boolean {
     if (allDay) {
         val startDate = Instant.ofEpochMilli(startMillis).atZone(ZoneOffset.UTC).toLocalDate()
         val endDate = Instant.ofEpochMilli(endMillis).atZone(ZoneOffset.UTC).toLocalDate()
-        return date >= startDate && date < endDate
+        // Some providers emit zero-length all-day events (end == start);
+        // treat those as the single start day instead of never showing.
+        return if (endDate > startDate) {
+            date >= startDate && date < endDate
+        } else {
+            date == startDate
+        }
     }
     val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
     val nextDayStart = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
