@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -82,10 +82,9 @@ internal fun TodayScreen(
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
     onAdd: () -> Unit,
-    // Hoisted by TaskflowApp so the top bar can read the same scroll
-    // position in its layer phase for the collapsing greeting.
+    // Hoisted by TaskflowApp so the single overlay greeting can
+    // read the same scroll position in its layer phase.
     listState: LazyListState,
-    greeting: String,
     collapseProgress: State<Float>,
     reducedMotion: Boolean,
 ) {
@@ -157,31 +156,13 @@ internal fun TodayScreen(
     ) {
         item {
             Column {
-                // Collapsing greeting: every transform is a pure
-                // function of scroll progress, read inside
-                // graphicsLayer so scrolling never recomposes this
-                // header — only the draw layer moves. Layout (and
-                // therefore list spacing and the resting top
-                // padding under the blur strip) never changes, so
-                // there is no jump at either end and reversing
-                // mid-scroll or flinging just retraces the same
-                // curve. See CollapsingGreeting.kt for the geometry.
-                Text(
-                    "$greeting,",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.onBackground,
-                    modifier = Modifier.graphicsLayer {
-                        val progress = collapseProgress.value
-                        val scale = greetingScale(progress, reducedMotion)
-                        scaleX = scale
-                        scaleY = scale
-                        // Shrink toward the left gutter the compact
-                        // top-bar greeting lands on, not the centre.
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        translationY = greetingTranslationYDp(progress, reducedMotion).dp.toPx()
-                        alpha = greetingAlpha(progress, reducedMotion)
-                    },
-                )
+                // The greeting itself is ONE overlay text in
+                // TaskflowApp (above the top blur, always sharp,
+                // shrinking in place and pinning below the top
+                // bar). This spacer reserves its resting space so
+                // the subtitle and cards sit exactly where they
+                // always did and nothing jumps at rest.
+                Spacer(Modifier.height(GREETING_REST_HEIGHT_DP.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.graphicsLayer {
