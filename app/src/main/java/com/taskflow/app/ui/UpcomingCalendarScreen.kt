@@ -1,5 +1,12 @@
 package com.taskflow.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -65,14 +72,7 @@ internal fun UpcomingCalendarScreen(
     val selectedDate = runCatching { LocalDate.parse(selectedDateText) }.getOrElse { LocalDate.now() }
     val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val weekEnd = weekStart.plusDays(7)
-    val events = rememberCalendarEvents(weekStart, weekEnd, calendarEnabled)
-    val days = (0L..6L).map(weekStart::plusDays)
-    val dayTasks = tasks.filter { task ->
-        !task.isCompleted && task.dueAt?.let {
-            Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == selectedDate
-        } == true
-    }
-    val timeline = mergeCalendarTimeline(dayTasks, events, selectedDate, zone)
+    val events = rememberCalendarEvents(weekStart.minusDays(7), weekEnd.plusDays(7), calendarEnabled)
     val colors = MaterialTheme.colorScheme
     val locale = Locale.getDefault()
 
@@ -115,6 +115,17 @@ internal fun UpcomingCalendarScreen(
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                 }
             }
+            AnimatedContent(
+                targetState = weekStart,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (slideInHorizontally(Motion.standard()) { if (forward) it / 3 else -it / 3 } +
+                        fadeIn(Motion.fade(180))) togetherWith
+                        (slideOutHorizontally(Motion.standard()) { if (forward) -it / 3 else it / 3 } +
+                            fadeOut(Motion.fade(120))) using SizeTransform(clip = false)
+                },
+                label = "weekStrip",
+            ) { targetWeekStart ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -134,7 +145,7 @@ internal fun UpcomingCalendarScreen(
                     },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                days.forEach { day ->
+                (0L..6L).map(targetWeekStart::plusDays).forEach { day ->
                     val dayTaskCount = tasks.count { task ->
                         !task.isCompleted && task.dueAt?.let {
                             Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == day
@@ -200,17 +211,38 @@ internal fun UpcomingCalendarScreen(
                     }
                 }
             }
+            }
         }
 
+        AnimatedContent(
+            targetState = selectedDate,
+            transitionSpec = {
+                val forward = targetState > initialState
+                (slideInHorizontally(Motion.standard()) { if (forward) it / 4 else -it / 4 } +
+                    fadeIn(Motion.fade(180))) togetherWith
+                    (slideOutHorizontally(Motion.standard()) { if (forward) -it / 4 else it / 4 } +
+                        fadeOut(Motion.fade(120))) using SizeTransform(clip = false)
+            },
+            label = "dayTimeline",
+        ) { targetDate ->
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                selectedDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)),
+                targetDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)),
                 style = MaterialTheme.typography.titleLarge,
             )
             CalendarTimeline(
-                entries = timeline,
+                entries = mergeCalendarTimeline(
+                    tasks.filter { task ->
+                        !task.isCompleted && task.dueAt?.let {
+                            Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == targetDate
+                        } == true
+                    },
+                    events,
+                    targetDate,
+                    zone,
+                ),
                 onComplete = onComplete,
                 onEdit = onEdit,
                 onDelete = onDelete,
@@ -218,6 +250,7 @@ internal fun UpcomingCalendarScreen(
                 emptyTitle = "Nothing planned",
                 emptyMessage = "Tasks and calendar events for this day will appear here.",
             )
+        }
         }
     }
 }
