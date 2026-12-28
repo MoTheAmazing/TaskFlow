@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.Button
@@ -56,7 +55,8 @@ internal fun rememberCalendarEvents(
         enabled,
         zone,
     ) {
-        value = emptyList()
+        // Keep previous events while the new range loads: resetting to
+        // empty made dots/timeline flash out and back on week switches.
         value = if (enabled) {
             withContext(Dispatchers.IO) {
                 CalendarEventReader(context).read(startDate, endDateExclusive, zone)
@@ -87,37 +87,22 @@ internal fun CalendarTimeline(
             )
         } else {
             entries.forEach { entry ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Text(
-                        text = when (entry) {
-                            is CalendarTimelineEntry.TaskEntry -> entry.task.timelineTimeLabel()
-                            is CalendarTimelineEntry.EventEntry -> entry.event.timelineTimeLabel()
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .width(72.dp)
-                            .padding(top = 16.dp),
+                // Full-width cards; time lives inside the card (task due
+                // chip / event subtitle), no side gutter.
+                when (entry) {
+                    is CalendarTimelineEntry.TaskEntry -> TaskCard(
+                        task = entry.task,
+                        onComplete = { onComplete(entry.task) },
+                        onClick = { onEdit(entry.task) },
+                        onDelete = { onDelete(entry.task) },
+                        compact = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.width(8.dp))
-                    when (entry) {
-                        is CalendarTimelineEntry.TaskEntry -> TaskCard(
-                            task = entry.task,
-                            onComplete = { onComplete(entry.task) },
-                            onClick = { onEdit(entry.task) },
-                            onDelete = { onDelete(entry.task) },
-                            compact = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        is CalendarTimelineEntry.EventEntry -> CalendarEventCard(
-                            event = entry.event,
-                            onClick = { onOpenEvent(entry.event) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    is CalendarTimelineEntry.EventEntry -> CalendarEventCard(
+                        event = entry.event,
+                        onClick = { onOpenEvent(entry.event) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -180,7 +165,7 @@ private fun CalendarEventCard(
     Card(
         onClick = onClick,
         modifier = modifier.semantics {
-            contentDescription = "Calendar event: ${event.title.ifBlank { "Untitled event" }}. Opens in calendar."
+            contentDescription = "Calendar event: ${event.title.ifBlank { "Untitled event" }}, ${event.timelineTimeLabel()}. Opens in calendar."
         },
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = background),
@@ -207,7 +192,7 @@ private fun CalendarEventCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "Calendar event · Opens in calendar",
+                    "${event.timelineTimeLabel()} · Calendar event",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -216,18 +201,13 @@ private fun CalendarEventCard(
     }
 }
 
-private fun Task.timelineTimeLabel(): String =
-    if (hasDueTime && dueAt != null) {
-        DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-            .format(java.time.Instant.ofEpochMilli(dueAt).atZone(ZoneId.systemDefault()))
-    } else {
-        "No time"
-    }
-
 private fun CalendarEvent.timelineTimeLabel(): String {
     if (allDay) return "All day"
-    return DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-        .format(java.time.Instant.ofEpochMilli(startMillis).atZone(ZoneId.systemDefault()))
+    val formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    val zone = ZoneId.systemDefault()
+    val start = formatter.format(java.time.Instant.ofEpochMilli(startMillis).atZone(zone))
+    val end = formatter.format(java.time.Instant.ofEpochMilli(endMillis).atZone(zone))
+    return if (endMillis > startMillis) "$start – $end" else start
 }
 
 internal fun openCalendarEvent(context: Context, event: CalendarEvent) {
