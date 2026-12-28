@@ -60,7 +60,7 @@ class PredictiveBackTest {
     fun foregroundFadesOnlyAtCommitEnd() {
         assertEquals(1f, predictiveForegroundAlpha(0f), 0.001f)
         assertEquals(1f, predictiveForegroundAlpha(0.65f), 0.001f)
-        assertTrue(predictiveForegroundAlpha(0.85f) in 0.4f..0.6f)
+        assertTrue(predictiveForegroundAlpha(0.85f) in 0.3f..0.4f)
         assertEquals(0f, predictiveForegroundAlpha(1f), 0.001f)
     }
 }
