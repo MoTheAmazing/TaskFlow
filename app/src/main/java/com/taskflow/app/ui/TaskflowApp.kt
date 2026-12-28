@@ -136,6 +136,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     // does — saving still needs the user's Add task tap.
     var composerPrefillTitle by remember { mutableStateOf<String?>(null) }
     var composerPrefillCategory by remember { mutableStateOf<String?>(null) }
+    var composerPrefillDate by remember { mutableStateOf<String?>(null) }
+    var composerPrefillPriority by remember {
+        mutableStateOf<com.taskflow.app.core.data.Priority?>(null)
+    }
     var composerPrefillRequestId by remember { mutableStateOf(0L) }
     val shortcutRequest by viewModel.shortcutRequest.collectAsState()
     // The composer observes this state in its own restart scope. Reading it
@@ -317,6 +321,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 composerPrefillTitle = request.title
                 composerPrefillCategory = request.category
                     ?.takeIf { it in savedProjects }
+                composerPrefillDate = request.date
+                composerPrefillPriority = request.priority
                 composerPrefillRequestId = request.id
                 showComposer.value = true
             }
@@ -807,6 +813,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 initialCategory = composerProject,
                 prefillTitle = composerPrefillTitle,
                 prefillCategory = composerPrefillCategory,
+                prefillDate = composerPrefillDate,
+                prefillPriority = composerPrefillPriority,
                 prefillRequestId = composerPrefillRequestId,
                 projectOptions = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
                 onDismiss = { showComposer.value = false },
