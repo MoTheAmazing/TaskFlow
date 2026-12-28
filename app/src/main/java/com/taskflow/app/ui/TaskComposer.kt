@@ -104,6 +104,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -112,7 +113,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -194,7 +197,7 @@ internal class ComposerMorphState {
     var originIsFab by mutableStateOf(true)
     // Nominal corner radius of the origin surface (FAB/card 24dp,
     // momentum next-up row 12dp) so the morph clip starts from the
-    // exact squircle the tapped surface was wearing.
+    // exact corner the tapped surface was wearing.
     var originCornerRadius by mutableStateOf(24.dp)
     // Exact colour of a non-card origin (momentum next-up row);
     // morph lerps from/to it so close lands seamlessly.
@@ -888,16 +891,20 @@ internal fun TaskComposer(
                             .coerceAtMost(maxCorner)
                         val bottomCorner = (originCorner * (1f - cornerFraction))
                             .coerceAtMost(maxCorner)
-                        // Same squircle language as the FAB/card and
-                        // the sheet's 32dp top corners, so the clip
-                        // never pops between corner styles mid-morph.
-                        fun morphPath(r: Rect) = squirclePath(
-                            rect = r,
-                            topLeftRadiusPx = topCorner,
-                            topRightRadiusPx = topCorner,
-                            bottomRightRadiusPx = bottomCorner,
-                            bottomLeftRadiusPx = bottomCorner,
-                        )
+                        // Normal circular-arc corners, matching the
+                        // FAB/card and the sheet's 32dp top corners,
+                        // so the clip never pops mid-morph.
+                        fun morphPath(r: Rect) = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    rect = r,
+                                    topLeft = CornerRadius(topCorner),
+                                    topRight = CornerRadius(topCorner),
+                                    bottomRight = CornerRadius(bottomCorner),
+                                    bottomLeft = CornerRadius(bottomCorner),
+                                ),
+                            )
+                        }
                         // Soft fake shadow following the morph rect
                         // (graphicsLayer elevation would shadow the
                         // full sheet bounds, not the clipped shape).

@@ -1,6 +1,7 @@
 package com.taskflow.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -93,7 +95,7 @@ internal fun TaskflowDialog(
                     // Concentric with the 32dp shell across its 12dp
                     // padding: 32 - 12 = 20 (was 24, which pinched
                     // the gap at the diagonal).
-                    shape = SquircleShape(
+                    shape = RoundedCornerShape(
                         topStart = concentricRadius(32.dp, 12.dp),
                         topEnd = concentricRadius(32.dp, 12.dp),
                         bottomStart = if (hasActions) 4.dp else concentricRadius(32.dp, 12.dp),
@@ -140,7 +142,7 @@ internal fun TaskflowDialog(
                                 onClick = onDismiss,
                                 containerColor = colors.surfaceBright,
                                 contentColor = colors.onSurfaceVariant,
-                                shape = SquircleShape(
+                                shape = RoundedCornerShape(
                                     topStart = 4.dp,
                                     topEnd = 4.dp,
                                     bottomStart = concentricRadius(32.dp, 12.dp),
@@ -164,7 +166,7 @@ internal fun TaskflowDialog(
                                 } else {
                                     colors.onPrimaryContainer
                                 },
-                                shape = SquircleShape(
+                                shape = RoundedCornerShape(
                                     topStart = 4.dp,
                                     topEnd = 4.dp,
                                     bottomStart = if (dismissLabel != null) 4.dp else concentricRadius(32.dp, 12.dp),
@@ -217,3 +219,11 @@ internal fun DialogCenteredContent(content: @Composable () -> Unit) {
         content()
     }
 }
+
+/**
+ * Concentric radius rule: a rounded surface nested inside another with
+ * [padding] of inset on the corner axes keeps a constant gap to the
+ * outer corner only when inner = outer - padding (floored at 0).
+ */
+internal fun concentricRadius(outer: Dp, padding: Dp): Dp =
+    if (outer > padding) outer - padding else 0.dp
