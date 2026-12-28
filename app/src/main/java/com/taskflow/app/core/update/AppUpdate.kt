@@ -443,8 +443,10 @@ object AppUpdate {
         var connection: HttpURLConnection? = null
         // Cancelling the coroutine must also drop the socket, or a
         // blocked read would keep the download alive until timeout.
-        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCancellation(onCancelling = true, invokeImmediately = true) {
-            runCatching { connection?.disconnect() }
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                runCatching { connection?.disconnect() }
+            }
         }
         try {
             val conn = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
