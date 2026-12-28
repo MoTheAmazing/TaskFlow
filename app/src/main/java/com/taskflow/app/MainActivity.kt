@@ -16,6 +16,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.deeplink.parseAddTaskUri
 import com.taskflow.app.core.data.Task
 import com.taskflow.app.core.data.TaskDatabase
 import com.taskflow.app.core.data.TaskRepository
@@ -56,6 +57,8 @@ data class ShortcutRequest(
     val action: ShortcutAction,
     val title: String? = null,
     val category: String? = null,
+    val date: String? = null,
+    val priority: Priority? = null,
 )
 
 class MainActivity : ComponentActivity() {
@@ -125,30 +128,34 @@ internal fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
         MainActivity.ACTION_NEW_TASK -> ShortcutAction.NEW_TASK
         MainActivity.ACTION_SEARCH -> ShortcutAction.SEARCH
         MainActivity.ACTION_TODAY -> ShortcutAction.TODAY
+        Intent.ACTION_SEND -> ShortcutAction.NEW_TASK
         Intent.ACTION_VIEW -> when (intent.data?.host?.lowercase()) {
-            "new" -> ShortcutAction.NEW_TASK
+            "add", "new" -> ShortcutAction.NEW_TASK
             "search" -> ShortcutAction.SEARCH
             "today" -> ShortcutAction.TODAY
             else -> return null
         }
         else -> return null
     }
+    // taskflow://add?... parsed by the pure, unit-tested parser;
+    // extras/share text are the fallback for shortcuts and ACTION_SEND.
+    val link = intent.dataString?.let { parseAddTaskUri(it) }
     val title = (
         intent.getStringExtra(MainActivity.EXTRA_TITLE)
             ?: intent.getStringExtra(Intent.EXTRA_TEXT)
-            ?: intent.data?.getQueryParameter("title")
-            ?: intent.data?.getQueryParameter("text")
+            ?: link?.title
         )?.trim()?.takeIf { it.isNotEmpty() }
     val category = (
         intent.getStringExtra(MainActivity.EXTRA_CATEGORY)
-            ?: intent.data?.getQueryParameter("category")
-            ?: intent.data?.getQueryParameter("project")
+            ?: link?.project
         )?.trim()?.takeIf { it.isNotEmpty() }
     return ShortcutRequest(
         id = System.nanoTime(),
         action = action,
         title = title,
         category = category,
+        date = link?.date,
+        priority = link?.priority,
     )
 }
 
