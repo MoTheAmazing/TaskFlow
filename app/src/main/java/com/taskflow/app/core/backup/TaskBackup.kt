@@ -218,7 +218,7 @@ object TaskBackupCodec {
 
     private fun parseTask(obj: Map<*, *>, @Suppress("UNUSED_PARAMETER") index: Int): BackupTask? {
         val id = obj.requireNonBlankString("id") ?: return null
-        val title = obj.requireNonBlankString("title") ?: return null
+        val title = (obj["title"] as? String)?.takeIf { it.isNotBlank() } ?: return null // preserve exact title spacing
         val description = obj["description"] as? String ?: return null
         val category = obj.requireNonBlankString("category") ?: return null
         val priorityName = obj.requireNonBlankString("priority") ?: return null
