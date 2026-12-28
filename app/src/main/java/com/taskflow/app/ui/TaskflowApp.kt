@@ -819,10 +819,18 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 floatingActionButton = {
                     AnimatedVisibility(
                         visible = destination != Destination.SETTINGS && destination != Destination.SEARCH,
-                        enter = scaleIn(
-                            initialScale = 0.8f,
-                            animationSpec = Motion.snappy(),
-                        ) + fadeIn(Motion.fade(180)),
+                        // No enter animation on a predictive
+                        // commit: the underlay already showed this
+                        // page, chrome animating back in reads as
+                        // the previous page re-entering.
+                        enter = if (predictiveBack.commitSnap) {
+                            EnterTransition.None
+                        } else {
+                            scaleIn(
+                                initialScale = 0.8f,
+                                animationSpec = Motion.snappy(),
+                            ) + fadeIn(Motion.fade(180))
+                        },
                         exit = scaleOut(
                             targetScale = 0.8f,
                             animationSpec = Motion.snappy(),
@@ -873,8 +881,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     AnimatedVisibility(
                         visible = destination != Destination.SETTINGS &&
                             destination != Destination.SEARCH && !floatingNavigation,
-                        enter = fadeIn(Motion.fade(190)) +
-                            slideInVertically(Motion.standard()) { it / 3 },
+                        enter = if (predictiveBack.commitSnap) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(Motion.fade(190)) +
+                                slideInVertically(Motion.standard()) { it / 3 }
+                        },
                         exit = fadeOut(Motion.fade(130)) +
                             slideOutVertically(Motion.standard()) { it / 4 },
                     ) {
@@ -1062,9 +1074,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             alpha = 1f - p
                             translationY = 12.dp.toPx() * p
                         },
-                    enter = fadeIn(Motion.fade(190)) +
-                        slideInVertically(Motion.standard()) { it / 3 } +
-                        scaleIn(initialScale = 0.96f, animationSpec = Motion.snappy()),
+                    enter = if (predictiveBack.commitSnap) {
+                        EnterTransition.None
+                    } else {
+                        fadeIn(Motion.fade(190)) +
+                            slideInVertically(Motion.standard()) { it / 3 } +
+                            scaleIn(initialScale = 0.96f, animationSpec = Motion.snappy())
+                    },
                     exit = fadeOut(Motion.fade(130)) +
                         slideOutVertically(Motion.standard()) { it / 4 } +
                         scaleOut(targetScale = 0.98f, animationSpec = Motion.snappy()),
