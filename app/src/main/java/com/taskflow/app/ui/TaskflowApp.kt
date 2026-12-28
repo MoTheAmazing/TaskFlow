@@ -45,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -513,15 +515,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             ) {
                 val density = LocalDensity.current
                 // Collapsing greeting wiring. Today's list state is
-                // hoisted here so the top bar and the large header
-                // read one scroll position; progress is a
-                // derivedStateOf over the first visible item, and
-                // both consumers read it only inside graphicsLayer,
-                // so scrolling recomposes neither. The gate is a
-                // State (never read in composition here) that fades
-                // the compact greeting back to the logo cluster on
-                // other tabs. Reduced motion uses the same system
-                // signal as the blur gate, untouched.
+                // hoisted here so the single overlay greeting and
+                // the subtitle read one scroll position; progress
+                // is a derivedStateOf over the first visible item,
+                // read only inside graphicsLayer, so scrolling
+                // recomposes neither. The gate is a State (never
+                // read in composition here) that fades the
+                // greeting out on other tabs. Reduced motion uses
+                // the same system signal as the blur gate.
                 val todayListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
                 val collapseDistancePx = with(density) { GREETING_COLLAPSE_DISTANCE_DP.dp.toPx() }
                 val todayCollapseProgress = remember(todayListState, collapseDistancePx) {
@@ -657,7 +658,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onDelete = deleteTask,
                             onAdd = addTask,
                             listState = todayListState,
-                            greeting = greeting,
                             collapseProgress = todayCollapseProgress,
                             reducedMotion = reducedMotion,
                         )
@@ -800,6 +800,59 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             ),
                         ),
                 )
+                // The collapsing greeting: ONE text, rendered here
+                // above the progressive blur and legibility
+                // gradient, so it is sharp at every scroll
+                // position — no duplicate copy crossfading behind
+                // blur. It shrinks in place (28sp -> 20sp) and
+                // pins as a small header just below the top bar;
+                // the logo in the bar never moves or fades. The
+                // backdrop strip fades in behind the pinned
+                // greeting so cards scrolling underneath melt
+                // instead of colliding with the text. Both read
+                // progress/gate only in graphicsLayer.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = statusBarTop + TOP_BAR_HEIGHT)
+                        .height(44.dp)
+                        .graphicsLayer {
+                            alpha = greetingStripAlpha(
+                                todayCollapseProgress.value,
+                                reducedMotion,
+                            ) * greetingGate.value
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to colors.background.copy(alpha = 0.96f),
+                                    0.65f to colors.background.copy(alpha = 0.88f),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+                Text(
+                    "$greeting,",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.onBackground,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 22.dp, top = statusBarTop + TOP_BAR_HEIGHT + 16.dp)
+                        .graphicsLayer {
+                            val progress = todayCollapseProgress.value
+                            val scale = greetingScale(progress, reducedMotion)
+                            scaleX = scale
+                            scaleY = scale
+                            // Shrink toward the left gutter, in
+                            // place — not into the logo's slot.
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            translationY = greetingTranslationYDp(progress, reducedMotion).dp.toPx()
+                            alpha = greetingAlpha(progress, reducedMotion) * greetingGate.value
+                        },
+                )
                 Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                 TopBar(
                     settingsPage = destination == Destination.SETTINGS,
@@ -815,10 +868,6 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             else -> closeProject()
                         }
                     },
-                    compactTitle = greeting,
-                    collapseProgress = todayCollapseProgress,
-                    collapseGate = greetingGate,
-                    reducedMotion = reducedMotion,
                 )
                 }
                 AnimatedVisibility(
