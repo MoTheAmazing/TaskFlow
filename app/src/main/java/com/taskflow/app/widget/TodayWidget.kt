@@ -241,7 +241,7 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     .background(palette.surface)
                     // Concentric in the 24dp widget shell across its
                     // 14dp padding: 24 - 14 = 10 (was 16). Glance
-                    // cornerRadius is circular-only, no squircle here.
+                    // cornerRadius is circular, matching the app.
                     .cornerRadius(10.dp)
                     .semantics { contentDescription = "Add task" }
                     .clickable(addTask)
