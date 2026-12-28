@@ -1,0 +1,497 @@
+package com.taskflow.app.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.taskflow.app.core.calendar.CalendarEvent
+import com.taskflow.app.core.calendar.mergeCalendarTimeline
+import com.taskflow.app.core.calendar.occursOn
+import com.taskflow.app.core.data.Task
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.abs
+import kotlinx.coroutines.launch
+
+private const val INITIAL_FEED_DAYS = 21
+private const val FEED_EXTENSION_DAYS = 14
+
+/**
+ * Todoist-style Upcoming: the week strip stays pinned at the top and the
+ * days below it form one continuous feed. Tapping a day in the strip
+ * scrolls the feed to that day's section; scrolling on just keeps going
+ * through the following days (the feed extends as you near the end).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun UpcomingCalendarScreen(
+    tasks: List<Task>,
+    calendarEnabled: Boolean,
+    hiddenCalendarIds: Set<Long> = emptySet(),
+    onAddTaskOnDate: (LocalDate) -> Unit = {},
+    onAddCalendarEvent: (LocalDate) -> Unit = {},
+    retapTick: Int = 0,
+    onComplete: (Task) -> Unit,
+    onEdit: (Task) -> Unit,
+    onDelete: (Task) -> Unit,
+    onOpenEvent: (CalendarEvent) -> Unit,
+) {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now()
+    var selectedDateText by rememberSaveable { mutableStateOf(today.toString()) }
+    val selectedDate = runCatching { LocalDate.parse(selectedDateText) }.getOrElse { today }
+    val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    // Strip week is independent of the feed: arrows/swipe only change
+    // which week the strip shows, never scroll the feed. Only tapping
+    // a day scrolls.
+    var stripWeekStartText by rememberSaveable { mutableStateOf(weekStart.toString()) }
+    val stripWeekStart = runCatching { LocalDate.parse(stripWeekStartText) }.getOrElse { weekStart }
+
+    // The feed starts on the Monday of the selected week and extends
+    // indefinitely. Changing week re-anchors it; tapping a day inside the
+    // current feed only scrolls.
+    var feedStartText by rememberSaveable { mutableStateOf(weekStart.toString()) }
+    val feedStart = runCatching { LocalDate.parse(feedStartText) }.getOrElse { weekStart }
+    var feedDayCount by rememberSaveable { mutableIntStateOf(INITIAL_FEED_DAYS) }
+
+    val events = rememberCalendarEvents(
+        minOf(feedStart, stripWeekStart).minusDays(7),
+        maxOf(feedStart.plusDays(feedDayCount.toLong()), stripWeekStart.plusDays(7))
+            .plusDays(7),
+        calendarEnabled,
+        hiddenCalendarIds,
+    )
+    val colors = MaterialTheme.colorScheme
+    val locale = Locale.getDefault()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // The feed viewport starts below the fixed week strip, so a tapped
+    // day's heading lands at the top of the feed, clear of the strip.
+    val scrollOffsetPx = 0
+
+    fun scrollToDay(day: LocalDate) {
+        // Tapping a day is the only strip action that scrolls the feed.
+        // Days before the feed re-anchor it; days past the loaded end
+        // extend it first so the target section exists.
+        if (day < feedStart) {
+            val monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            feedStartText = monday.toString()
+            feedDayCount = INITIAL_FEED_DAYS
+            val index = ChronoUnit.DAYS.between(monday, day).toInt()
+            scope.launch { listState.animateScrollToItem(index, scrollOffsetPx) }
+            return
+        }
+        val index = ChronoUnit.DAYS.between(feedStart, day).toInt()
+        if (index >= feedDayCount) {
+            feedDayCount = index + INITIAL_FEED_DAYS
+        }
+        scope.launch {
+            listState.animateScrollToItem(index, scrollOffsetPx)
+        }
+    }
+
+    /** Arrows/swipe: change only the strip's week, feed stays put. */
+    fun changeStripWeek(deltaWeeks: Long) {
+        stripWeekStartText = stripWeekStart.plusWeeks(deltaWeeks).toString()
+    }
+
+    // Re-tapping Upcoming in the nav scrolls back to today.
+    LaunchedEffect(retapTick) {
+        if (retapTick > 0) {
+            selectedDateText = today.toString()
+            stripWeekStartText =
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
+            scrollToDay(today)
+        }
+    }
+
+    // Extend the feed as the end approaches, so it never runs out.
+    LaunchedEffect(listState, feedDayCount) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { lastVisible ->
+                if (lastVisible >= feedDayCount - 5) {
+                    feedDayCount += FEED_EXTENSION_DAYS
+                }
+            }
+    }
+
+    // Fixed header + week strip BELOW the top-bar blur strip: the strip
+    // used to be a stickyHeader inside the feed, so when pinned it sat
+    // at the very top of the screen inside the progressive-blur zone
+    // and rendered blurred/clipped under the top bar. Now it lives
+    // outside the scrolling feed, resting sharp under the bar, and the
+    // feed scrolls beneath it.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = 22.dp,
+                end = 22.dp,
+                top = topContentPadding(marginBelowBar = 16.dp),
+            ),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Coming up",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = { changeStripWeek(-1) },
+                modifier = Modifier.semantics { contentDescription = "Previous week" },
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = null)
+            }
+            Text(
+                "${stripWeekStart.format(DateTimeFormatter.ofPattern("MMM d", locale))} – " +
+                    stripWeekStart.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d", locale)),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            IconButton(
+                onClick = { changeStripWeek(1) },
+                modifier = Modifier.semantics { contentDescription = "Next week" },
+            ) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.background)
+                .padding(top = 4.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AnimatedContent(
+                targetState = stripWeekStart,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (slideInHorizontally(Motion.standard()) { if (forward) it / 3 else -it / 3 } +
+                        fadeIn(Motion.fade(180))) togetherWith
+                        (slideOutHorizontally(Motion.standard()) { if (forward) -it / 3 else it / 3 } +
+                            fadeOut(Motion.fade(120))) using SizeTransform(clip = false)
+                },
+                label = "weekStrip",
+            ) { targetWeekStart ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(stripWeekStart) {
+                            var dragDistance = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragDistance = 0f },
+                                onHorizontalDrag = { _, amount -> dragDistance += amount },
+                                onDragEnd = {
+                                    if (abs(dragDistance) > 72f) {
+                                        changeStripWeek(if (dragDistance < 0f) 1 else -1)
+                                    }
+                                },
+                            )
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    (0L..6L).map(targetWeekStart::plusDays).forEach { day ->
+                        val dayTaskCount = tasks.count { task ->
+                            !task.isCompleted && task.dueAt?.let {
+                                Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == day
+                            } == true
+                        }
+                        val dayEvents = events.filter { it.occursOn(day, zone) }
+                        val isSelected = day == selectedDate
+                        // Every day gets the same fixed-size pill, centred
+                        // in its cell, so the selected day is a balanced
+                        // 40x60dp shape instead of a tall oval stretched
+                        // to the full cell height.
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(64.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .width(40.dp)
+                                    .height(60.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(
+                                        if (isSelected) colors.primaryContainer
+                                        else Color.Transparent,
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            selectedDateText = day.toString()
+                                            scrollToDay(day)
+                                        },
+                                        onLongClick = { onAddTaskOnDate(day) },
+)
+                                    .semantics(mergeDescendants = true) {
+                                        selected = isSelected
+                                        role = Role.RadioButton
+                                        contentDescription = buildString {
+                                            append(
+                                                day.format(
+                                                    DateTimeFormatter.ofPattern(
+                                                        "EEEE, MMMM d",
+                                                        locale,
+                                                    ),
+                                                ),
+                                            )
+                                            if (dayTaskCount > 0) append(", $dayTaskCount tasks")
+                                            if (dayEvents.isNotEmpty()) {
+                                                append(", ${dayEvents.size} events")
+                                            }
+                                            if (isSelected) append(", selected")
+                                        }
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    day.format(DateTimeFormatter.ofPattern("EEEEE", locale)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) {
+                                        colors.onPrimaryContainer
+                                    } else {
+                                        colors.onSurfaceVariant
+                                    },
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    day.dayOfMonth.toString(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isSelected) {
+                                        colors.onPrimaryContainer
+                                    } else {
+                                        colors.onSurface
+                                    },
+                                    textAlign = TextAlign.Center,
+                                )
+                                // Fixed-height, centred dot row: the same
+                                // space whether or not there are dots, so
+                                // nothing shifts between days.
+                                Row(
+                                    modifier = Modifier
+                                        .padding(top = 3.dp)
+                                        .height(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        3.dp,
+                                        Alignment.CenterHorizontally,
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (dayTaskCount > 0) {
+                                        Box(
+                                            Modifier
+                                                .size(4.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) {
+                                                        colors.onPrimaryContainer
+                                                    } else {
+                                                        colors.primary
+                                                    },
+                                                ),
+                                        )
+                                    }
+                                    dayEvents.take(2).forEach { event ->
+                                        Box(
+                                            Modifier
+                                                .size(4.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) {
+                                                        colors.onPrimaryContainer
+                                                    } else {
+                                                        event.color?.let(::Color)
+                                                            ?: colors.tertiary
+                                                    },
+                                                ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = FEED_BOTTOM_CLEARANCE),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+        items(
+            count = feedDayCount,
+            key = { index -> feedStart.plusDays(index.toLong()).toString() },
+        ) { index ->
+            val day = feedStart.plusDays(index.toLong())
+            val entries = mergeCalendarTimeline(
+                tasks.filter { task ->
+                    !task.isCompleted && task.dueAt?.let {
+                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == day
+                    } == true
+                },
+                events,
+                day,
+                zone,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (day) {
+                        today -> "Today · " +
+                            day.format(DateTimeFormatter.ofPattern("d MMMM", locale))
+                        today.plusDays(1) -> "Tomorrow · " +
+                            day.format(DateTimeFormatter.ofPattern("d MMMM", locale))
+                        else -> day.format(
+                            DateTimeFormatter.ofPattern("EEEE, d MMMM", locale),
+                        )
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { onAddTaskOnDate(day) },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Add task on " +
+                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
+                    },
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                }
+                IconButton(
+                    onClick = { onAddCalendarEvent(day) },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Add calendar event on " +
+                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
+                    },
+                ) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
+                }
+                }
+                if (entries.isEmpty()) {
+                    Text(
+                        "Nothing planned",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                } else {
+                    CalendarTimeline(
+                        entries = entries,
+                        onComplete = onComplete,
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        onOpenEvent = onOpenEvent,
+                        emptyTitle = "Nothing planned",
+                        emptyMessage = "Tasks and calendar events for this day will appear here.",
+                    )
+                }
+            }
+        }
+        }
+        val showBackToToday by remember {
+            derivedStateOf { listState.firstVisibleItemIndex > 6 }
+        }
+        if (showBackToToday) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = colors.surfaceContainerHigh,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 176.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        selectedDateText = today.toString()
+                        stripWeekStartText =
+                            today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                                .toString()
+                        scrollToDay(today)
+                    }
+                    .semantics { contentDescription = "Back to today" },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.ArrowUpward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text("Today", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        }
+    }
+}

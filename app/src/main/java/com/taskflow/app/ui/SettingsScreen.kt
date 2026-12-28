@@ -41,11 +41,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
@@ -74,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -99,6 +102,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.R
 import com.taskflow.app.ui.theme.DisabledAlpha
 import com.taskflow.app.ui.theme.projectColors
+import com.taskflow.app.core.calendar.CalendarEventReader
+import com.taskflow.app.core.calendar.DeviceCalendar
 import com.taskflow.app.core.preferences.ColorTheme
 import com.taskflow.app.core.preferences.ReminderLead
 import com.taskflow.app.core.update.AppUpdate
@@ -110,12 +115,15 @@ import com.taskflow.app.notifications.NotificationHealth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class SettingsPage(val title: String) {
     ROOT("Settings"),
     APPEARANCE("Appearance"),
     NOTIFICATIONS("Notifications"),
+    CALENDAR("Calendar"),
     ABOUT("About"),
 }
 
@@ -176,6 +184,10 @@ fun SettingsScreen(
     onBlurEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
+    calendarEventsEnabled: Boolean = false,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit = {},
+    hiddenCalendarIds: Set<Long> = emptySet(),
+    onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
 ) {
     val view = LocalView.current
 
@@ -231,6 +243,12 @@ fun SettingsScreen(
                 briefAfternoonMinutes = briefAfternoonMinutes,
                 onBriefAfternoonMinutesChange = onBriefAfternoonMinutesChange,
             )
+            SettingsPage.CALENDAR -> CalendarSettingsPage(
+                calendarEventsEnabled = calendarEventsEnabled,
+                onCalendarEventsEnabledChange = onCalendarEventsEnabledChange,
+                hiddenCalendarIds = hiddenCalendarIds,
+                onCalendarHiddenChange = onCalendarHiddenChange,
+            )
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
     }
@@ -267,6 +285,14 @@ private fun SettingsRootPage(
                 title = "Notifications",
                 subtitle = "Daily briefs and reminders",
                 onClick = { onOpenPage(SettingsPage.NOTIFICATIONS) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.CalendarMonth,
+                title = "Calendar",
+                subtitle = "Show events from this device",
+                onClick = { onOpenPage(SettingsPage.CALENDAR) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
             )
         }
         item {
@@ -701,6 +727,111 @@ private fun NotificationsSettingsPage(
                         enabled = dailyBriefEnabled,
                         onMinutesChange = onBriefAfternoonMinutesChange,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarSettingsPage(
+    calendarEventsEnabled: Boolean,
+    onCalendarEventsEnabledChange: (Boolean) -> Unit,
+    hiddenCalendarIds: Set<Long> = emptySet(),
+    onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    // Device calendars for the show/hide filter; only readable once
+    // calendar access is on, empty otherwise.
+    val deviceCalendars by produceState(
+        initialValue = emptyList<DeviceCalendar>(),
+        calendarEventsEnabled,
+    ) {
+        value = if (calendarEventsEnabled) {
+            withContext(Dispatchers.IO) { CalendarEventReader(context).readCalendars() }
+        } else {
+            emptyList()
+        }
+    }
+    LazyColumn(
+        state = rememberSaveable("settings-list-4", saver = LazyListState.Saver) { LazyListState() },
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = SETTINGS_HORIZONTAL_GUTTER, end = SETTINGS_HORIZONTAL_GUTTER, top = settingsTopPadding(), bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item {
+            SettingsSectionHeader(
+                title = "Calendar events",
+                subtitle = "Optional, read-only events from this device.",
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Show calendar events",
+                subtitle = "Read-only access. TaskFlow never changes events.",
+                checked = calendarEventsEnabled,
+                onCheckedChange = onCalendarEventsEnabledChange,
+                position = SegmentPosition.SINGLE,
+            )
+        }
+        if (calendarEventsEnabled && deviceCalendars.isNotEmpty()) {
+            item {
+                SettingsSectionHeader(
+                    title = "Calendars",
+                    subtitle = "Choose which calendars appear in Today and Upcoming.",
+                )
+            }
+            items(deviceCalendars.size) { index ->
+                val calendar = deviceCalendars[index]
+                val shown = calendar.id !in hiddenCalendarIds
+                val position = when {
+                    deviceCalendars.size == 1 -> SegmentPosition.SINGLE
+                    index == 0 -> SegmentPosition.FIRST
+                    index == deviceCalendars.lastIndex -> SegmentPosition.LAST
+                    else -> SegmentPosition.MIDDLE
+                }
+                Card(
+                    onClick = { onCalendarHiddenChange(calendar.id, shown) },
+                    shape = segmentShape(position),
+                    colors = CardDefaults.cardColors(containerColor = colors.surfaceBright),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    calendar.color?.let { Color(it) } ?: colors.tertiary,
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(calendar.name, style = MaterialTheme.typography.titleSmall)
+                            calendar.accountName?.takeIf { it.isNotBlank() }?.let { account ->
+                                Text(
+                                    account,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Normal,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = shown,
+                            onCheckedChange = { show ->
+                                onCalendarHiddenChange(calendar.id, !show)
+                            },
+                        )
+                    }
                 }
             }
         }
