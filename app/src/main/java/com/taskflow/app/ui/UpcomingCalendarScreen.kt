@@ -25,7 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +79,7 @@ import java.time.temporal.TemporalAdjusters
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private const val INITIAL_FEED_DAYS = 21
@@ -132,6 +134,7 @@ internal fun UpcomingCalendarScreen(
     val locale = Locale.getDefault()
     val listState = rememberSaveable(saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
     val scope = rememberCoroutineScope()
+    var scrollJob by remember { mutableStateOf<Job?>(null) }
     // The feed viewport starts below the fixed week strip, so a tapped
     // day's heading lands at the top of the feed, clear of the strip.
     val scrollOffsetPx = 0
@@ -153,23 +156,49 @@ internal fun UpcomingCalendarScreen(
         if (index >= feedDayCount) {
             feedDayCount = index + INITIAL_FEED_DAYS
         }
-        scope.launch {
-            // One continuous scroll: animateScrollToItem to a far item
-            // jumps near the target first, then animates (two
-            // movements via a random day). Scroll by the estimated
-            // distance in a single animation, then settle exactly.
-            val info = listState.layoutInfo
-            val first = info.visibleItemsInfo.firstOrNull()
-            val distance = if (first != null && info.visibleItemsInfo.isNotEmpty()) {
-                val avgHeight = info.visibleItemsInfo.map { it.size }.average().toFloat()
-                (index - first.index) * avgHeight - first.offset
-            } else {
-                0f
+        // ONE continuous movement, driven frame by frame. The old
+        // animateScrollBy(estimate) + animateScrollToItem(settle) was
+        // two animations back to back: glide to roughly the target,
+        // pause, then a second glide to exactly today -- the "two
+        // stages" the user kept seeing. Here a single loop recomputes
+        // the remaining distance every frame (exact once the target
+        // section is visible, estimated from visible section heights
+        // before that) and eases into it, so velocity is continuous
+        // from first frame to arrival with no settle phase.
+        scrollJob?.cancel()
+        scrollJob = scope.launch {
+            var lastFrameNanos = withFrameNanos { it }
+            while (true) {
+                val info = listState.layoutInfo
+                val visible = info.visibleItemsInfo
+                val first = visible.firstOrNull() ?: break
+                val target = visible.firstOrNull { it.index == index }
+                // Distance still to travel: target top should land at
+                // the feed top (contentPadding top = 8dp, already in
+                // the offset space, so 0 is the resting position).
+                val distance = if (target != null) {
+                    target.offset.toFloat()
+                } else {
+                    val avgHeight = visible.map { it.size }.average().toFloat()
+                    (index - first.index) * avgHeight - first.offset
+                }
+                if (target != null && abs(distance) <= 1f) break
+                val now = withFrameNanos { it }
+                val dtSeconds = ((now - lastFrameNanos) / 1_000_000_000f)
+                    .coerceIn(0.001f, 0.05f)
+                lastFrameNanos = now
+                // Exponential approach (time constant ~140ms) capped
+                // at a fast but readable glide; near the target the
+                // step shrinks with the distance, so it lands softly
+                // in the same motion instead of stopping then nudging.
+                val maxStep = 9_000f * dtSeconds
+                val easedStep = abs(distance) * (dtSeconds / 0.14f)
+                val step = minOf(abs(distance), maxStep, maxOf(easedStep, 1f))
+                val consumed = listState.scrollBy(if (distance > 0f) step else -step)
+                if (consumed == 0f) break
             }
-            if (kotlin.math.abs(distance) > info.viewportSize.height) {
-                listState.animateScrollBy(distance, Motion.fade(650))
-            }
-            listState.animateScrollToItem(index, scrollOffsetPx)
+            // Sub-pixel exact landing only (<=1px away by now).
+            listState.scrollToItem(index, scrollOffsetPx)
         }
     }
 
@@ -364,10 +393,15 @@ internal fun UpcomingCalendarScreen(
                                 Text(
                                     day.dayOfMonth.toString(),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = if (isSelected) {
-                                        colors.onPrimaryContainer
+                                    fontWeight = if (day == today) {
+                                        FontWeight.Bold
                                     } else {
-                                        colors.onSurface
+                                        FontWeight.Normal
+                                    },
+                                    color = when {
+                                        isSelected -> colors.onPrimaryContainer
+                                        day == today -> colors.primary
+                                        else -> colors.onSurface
                                     },
                                     textAlign = TextAlign.Center,
                                 )
