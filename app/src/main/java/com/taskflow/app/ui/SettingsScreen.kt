@@ -1025,7 +1025,19 @@ private fun BackupRestoreSettingsPage(
                     val input = context.contentResolver.openInputStream(uri)
                         ?: error("Could not open the selected file.")
                     input.use { stream ->
-                        stream.bufferedReader(Charsets.UTF_8).readText()
+                        // Cap import size so a huge file can't OOM the app.
+                        val reader = stream.bufferedReader(Charsets.UTF_8)
+                        val out = StringBuilder()
+                        val buffer = CharArray(8192)
+                        while (true) {
+                            val read = reader.read(buffer)
+                            if (read < 0) break
+                            out.append(buffer, 0, read)
+                            if (out.length > 10_000_000) {
+                                error("That backup file is too large to import.")
+                            }
+                        }
+                        out.toString()
                     }
                 }
                 when (val result = TaskBackupCodec.decode(json)) {
@@ -1065,7 +1077,7 @@ private fun BackupRestoreSettingsPage(
                 statusDialog = "Import complete" to message
             } catch (e: Exception) {
                 statusDialog = "Import failed" to
-                    "Nothing was changed. ${e.message ?: "Could not restore the backup."}"
+                    "The import did not finish, so your existing data was kept where possible. ${e.message ?: "Could not restore the backup."}"
             } finally {
                 busy = false
             }
