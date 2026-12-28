@@ -130,7 +130,7 @@ internal fun UpcomingCalendarScreen(
     )
     val colors = MaterialTheme.colorScheme
     val locale = Locale.getDefault()
-    val listState = rememberLazyListState()
+    val listState = rememberSaveable(saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
     val scope = rememberCoroutineScope()
     // The feed viewport starts below the fixed week strip, so a tapped
     // day's heading lands at the top of the feed, clear of the strip.
@@ -216,25 +216,48 @@ internal fun UpcomingCalendarScreen(
             Text(
                 "Coming up",
                 style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.weight(1f),
             )
             IconButton(
                 onClick = { changeStripWeek(-1) },
-                modifier = Modifier.semantics { contentDescription = "Previous week" },
+                modifier = Modifier.size(40.dp)
+                    .semantics { contentDescription = "Previous week" },
             ) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = null)
+                Icon(
+                    Icons.Rounded.ChevronLeft,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
             }
             Text(
                 "${stripWeekStart.format(DateTimeFormatter.ofPattern("MMM d", locale))} – " +
                     stripWeekStart.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d", locale)),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        stripWeekStartText = today
+                            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                            .toString()
+                    }
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .semantics { contentDescription = "Back to current week" },
             )
             IconButton(
                 onClick = { changeStripWeek(1) },
-                modifier = Modifier.semantics { contentDescription = "Next week" },
+                modifier = Modifier.size(40.dp)
+                    .semantics { contentDescription = "Next week" },
             ) {
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
         Column(
