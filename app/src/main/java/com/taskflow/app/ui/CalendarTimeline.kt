@@ -5,6 +5,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -190,6 +191,7 @@ internal fun CalendarOptInCard(
                     Button(
                         onClick = onEnable,
                         shape = MaterialTheme.shapes.large,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Text(
                             if (permissionPermanentlyDenied) {
@@ -197,10 +199,12 @@ internal fun CalendarOptInCard(
                             } else {
                                 "Allow calendar access"
                             },
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("Not now")
+                        Text("Not now", maxLines = 1, softWrap = false)
                     }
                 }
             }

@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -107,6 +109,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.R
 import com.taskflow.app.ui.theme.DisabledAlpha
 import com.taskflow.app.ui.theme.projectColors
+import com.taskflow.app.core.backup.BACKUP_MIME_TYPE
+import com.taskflow.app.core.backup.BackupParseResult
+import com.taskflow.app.core.backup.ImportMode
+import com.taskflow.app.core.backup.ImportPlan
+import com.taskflow.app.core.backup.TaskBackup
+import com.taskflow.app.core.backup.TaskBackupCodec
+import com.taskflow.app.core.backup.defaultBackupFileName
 import com.taskflow.app.core.calendar.CalendarEventReader
 import com.taskflow.app.core.calendar.DeviceCalendar
 import com.taskflow.app.core.preferences.ColorTheme
@@ -129,6 +138,7 @@ enum class SettingsPage(val title: String) {
     APPEARANCE("Appearance"),
     NOTIFICATIONS("Notifications"),
     CALENDAR("Calendar"),
+    BACKUP_RESTORE("Backup & restore"),
     ABOUT("About"),
 }
 
@@ -193,6 +203,10 @@ fun SettingsScreen(
     expandedCalendarAccounts: Set<String> = emptySet(),
     collapsedCalendarAccounts: Set<String> = emptySet(),
     onCalendarAccountExpandedChange: (String, Boolean) -> Unit = { _, _ -> },
+    onExportBackup: suspend () -> String = { "" },
+    onImportBackup: suspend (TaskBackup, ImportMode) -> ImportPlan = { _, mode ->
+        ImportPlan(mode, emptyList(), 0, 0, emptyList(), mode == ImportMode.REPLACE)
+    },
 ) {
     val view = LocalView.current
 
@@ -259,6 +273,10 @@ fun SettingsScreen(
                 collapsedCalendarAccounts = collapsedCalendarAccounts,
                 onCalendarAccountExpandedChange = onCalendarAccountExpandedChange,
             )
+            SettingsPage.BACKUP_RESTORE -> BackupRestoreSettingsPage(
+                onExportBackup = onExportBackup,
+                onImportBackup = onImportBackup,
+            )
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
     }
@@ -303,6 +321,14 @@ private fun SettingsRootPage(
                 title = "Calendar",
                 subtitle = "Show events from this device",
                 onClick = { onOpenPage(SettingsPage.CALENDAR) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Backup,
+                title = "Backup & restore",
+                subtitle = "Export or import your tasks and projects",
+                onClick = { onOpenPage(SettingsPage.BACKUP_RESTORE) }, position = SegmentPosition.MIDDLE, pastelIcon = true,
             )
         }
         item {
@@ -941,6 +967,282 @@ private fun CalendarSettingsPage(
         }
     }
 }
+
+@Composable
+private fun BackupRestoreSettingsPage(
+    onExportBackup: suspend () -> String,
+    onImportBackup: suspend (TaskBackup, ImportMode) -> ImportPlan,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+
+    var busy by remember { mutableStateOf(false) }
+    var pendingBackup by remember { mutableStateOf<TaskBackup?>(null) }
+    var confirmReplaceBackup by remember { mutableStateOf<TaskBackup?>(null) }
+    var statusDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE),
+    ) { uri ->
+        if (uri == null || busy) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            try {
+                val json = withContext(Dispatchers.IO) { onExportBackup() }
+                withContext(Dispatchers.IO) {
+                    val output = context.contentResolver.openOutputStream(uri)
+                        ?: error("Could not open the selected file for writing.")
+                    output.use { stream ->
+                        stream.write(json.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    }
+                }
+                val parsed = TaskBackupCodec.decode(json)
+                val summary = if (parsed is BackupParseResult.Valid) {
+                    "Saved ${pluralize(parsed.backup.tasks.size, "task")} and ${pluralize(parsed.backup.projects.size, "project")}."
+                } else {
+                    "Your backup file was saved."
+                }
+                statusDialog = "Backup exported" to summary
+            } catch (e: Exception) {
+                statusDialog = "Export failed" to (e.message ?: "Could not save the backup file.")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || busy) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            try {
+                val json = withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("Could not open the selected file.")
+                    input.use { stream ->
+                        // Cap import size so a huge file can't OOM the app.
+                        val reader = stream.bufferedReader(Charsets.UTF_8)
+                        val out = StringBuilder()
+                        val buffer = CharArray(8192)
+                        while (true) {
+                            val read = reader.read(buffer)
+                            if (read < 0) break
+                            out.append(buffer, 0, read)
+                            if (out.length > 10_000_000) {
+                                error("That backup file is too large to import.")
+                            }
+                        }
+                        out.toString()
+                    }
+                }
+                when (val result = TaskBackupCodec.decode(json)) {
+                    is BackupParseResult.Valid -> pendingBackup = result.backup
+                    is BackupParseResult.Invalid -> {
+                        statusDialog = "Invalid backup" to result.message
+                    }
+                }
+            } catch (e: Exception) {
+                statusDialog = "Import failed" to (e.message ?: "Could not read the selected file.")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun runImport(backup: TaskBackup, mode: ImportMode) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val plan = withContext(Dispatchers.IO) { onImportBackup(backup, mode) }
+                val message = when (plan.mode) {
+                    ImportMode.MERGE -> buildString {
+                        append("Added ${pluralize(plan.tasksToInsert.size, "task")}")
+                        if (plan.skippedDuplicates > 0) {
+                            append(", skipped ${pluralize(plan.skippedDuplicates, "exact duplicate")}")
+                        }
+                        if (plan.remappedIds > 0) {
+                            append(", remapped ${pluralize(plan.remappedIds, "conflicting ID")}")
+                        }
+                        append(".")
+                    }
+                    ImportMode.REPLACE ->
+                        "Restored ${pluralize(plan.tasksToInsert.size, "task")} and ${pluralize(plan.projectsToSave.size, "project")}."
+                }
+                statusDialog = "Import complete" to message
+            } catch (e: Exception) {
+                statusDialog = "Import failed" to
+                    "The import did not finish, so your existing data was kept where possible. ${e.message ?: "Could not restore the backup."}"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LazyColumn(
+        state = rememberSaveable("settings-list-5", saver = LazyListState.Saver) { LazyListState() },
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = SETTINGS_HORIZONTAL_GUTTER,
+            end = SETTINGS_HORIZONTAL_GUTTER,
+            top = settingsTopPadding(),
+            bottom = 40.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item {
+            SettingsSectionHeader(
+                title = "Backup & restore",
+                subtitle = "Save your tasks and projects to a JSON file, or restore one later.",
+                firstOnPage = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Upload,
+                title = "Export backup",
+                subtitle = if (busy) "Working…" else "Save tasks and projects to a JSON file",
+                onClick = {
+                    if (!busy) {
+                        view.tickHaptic()
+                        exportLauncher.launch(defaultBackupFileName())
+                    }
+                },
+                position = SegmentPosition.FIRST,
+                pastelIcon = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Download,
+                title = "Import backup",
+                subtitle = "Validate and merge or replace from a JSON file",
+                onClick = {
+                    if (!busy) {
+                        view.tickHaptic()
+                        importLauncher.launch(arrayOf(BACKUP_MIME_TYPE, "text/plain", "*/*"))
+                    }
+                },
+                position = SegmentPosition.LAST,
+                pastelIcon = true,
+            )
+        }
+    }
+
+    pendingBackup?.let { backup ->
+        TaskflowDialog(
+            onDismissRequest = { pendingBackup = null },
+            title = "Import backup?",
+            dismissLabel = "Cancel",
+            onDismiss = { pendingBackup = null },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Found ${pluralize(backup.tasks.size, "task")} and ${pluralize(backup.projects.size, "project")} " +
+                        "(app v${backup.appVersion}). Choose how to import:",
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Surface(
+                        onClick = {
+                            view.tickHaptic()
+                            pendingBackup = null
+                            runImport(backup, ImportMode.MERGE)
+                        },
+                        shape = segmentShape(SegmentPosition.FIRST),
+                        color = colors.primaryContainer,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                "Merge",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onPrimaryContainer,
+                            )
+                            Text(
+                                "Keep existing items, skip exact duplicates, and remap colliding IDs.",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = colors.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            view.tickHaptic()
+                            pendingBackup = null
+                            confirmReplaceBackup = backup
+                        },
+                        shape = segmentShape(SegmentPosition.LAST),
+                        color = colors.errorContainer,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                "Replace",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onErrorContainer,
+                            )
+                            Text(
+                                "Wipe current tasks and projects, then restore this backup.",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = colors.onErrorContainer.copy(alpha = 0.85f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    confirmReplaceBackup?.let { backup ->
+        TaskflowDialog(
+            onDismissRequest = { confirmReplaceBackup = null },
+            title = "Replace all data?",
+            confirmLabel = "Replace all",
+            confirmDestructive = true,
+            onConfirm = {
+                confirmReplaceBackup = null
+                runImport(backup, ImportMode.REPLACE)
+            },
+            dismissLabel = "Cancel",
+            onDismiss = { confirmReplaceBackup = null },
+        ) {
+            Text(
+                "This deletes all current tasks and replaces your saved projects with " +
+                    "${pluralize(backup.tasks.size, "task")} and ${pluralize(backup.projects.size, "project")} " +
+                    "from this backup.",
+            )
+        }
+    }
+
+    statusDialog?.let { (title, message) ->
+        TaskflowDialog(
+            onDismissRequest = { statusDialog = null },
+            title = title,
+            confirmLabel = "OK",
+            onConfirm = { statusDialog = null },
+        ) {
+            Text(message)
+        }
+    }
+}
+
+private fun pluralize(count: Int, singular: String): String =
+    "$count $singular${if (count == 1) "" else "s"}"
 
 @Composable
 private fun NotificationPermissionWarningCard(
