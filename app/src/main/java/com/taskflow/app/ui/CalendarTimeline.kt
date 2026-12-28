@@ -19,7 +19,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,6 +54,13 @@ internal fun rememberCalendarEvents(
 ): List<CalendarEvent> {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
+    // Re-read on resume: adding/editing an event in the calendar app
+    // and coming back should show it without restarting TaskFlow.
+    var resumeTick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumeTick++
+        onPauseOrDispose { }
+    }
     val events = produceState(
         initialValue = emptyList<CalendarEvent>(),
         startDate,
@@ -56,6 +68,7 @@ internal fun rememberCalendarEvents(
         enabled,
         hiddenCalendarIds,
         zone,
+        resumeTick,
     ) {
         // Keep previous events while the new range loads: resetting to
         // empty made dots/timeline flash out and back on week switches.
@@ -170,7 +183,10 @@ private fun CalendarEventCard(
         modifier = modifier.semantics {
             contentDescription = "Calendar event: ${event.title.ifBlank { "Untitled event" }}, ${event.timelineTimeLabel()}. Opens in calendar."
         },
-        shape = MaterialTheme.shapes.extraLarge,
+        // Same large (24dp) radius as the task cards beside it in
+        // the timeline; extraLarge made events look like a different
+        // component family.
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = background),
     ) {
         Row(
@@ -208,9 +224,19 @@ private fun CalendarEvent.timelineTimeLabel(): String {
     if (allDay) return "All day"
     val formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
     val zone = ZoneId.systemDefault()
-    val start = formatter.format(java.time.Instant.ofEpochMilli(startMillis).atZone(zone))
-    val end = formatter.format(java.time.Instant.ofEpochMilli(endMillis).atZone(zone))
-    return if (endMillis > startMillis) "$start – $end" else start
+    val startAt = java.time.Instant.ofEpochMilli(startMillis).atZone(zone)
+    val endAt = java.time.Instant.ofEpochMilli(endMillis).atZone(zone)
+    val start = formatter.format(startAt)
+    if (endMillis <= startMillis) return start
+    val end = formatter.format(endAt)
+    // Multi-day events name the end day; "9:00 AM – 5:00 PM" alone
+    // reads as same-day for a three-day trip.
+    return if (endAt.toLocalDate() == startAt.toLocalDate()) {
+        "$start – $end"
+    } else {
+        val dayFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+        "$start – ${dayFormatter.format(endAt)}, $end"
+    }
 }
 
 internal fun openCalendarEvent(context: Context, event: CalendarEvent) {
