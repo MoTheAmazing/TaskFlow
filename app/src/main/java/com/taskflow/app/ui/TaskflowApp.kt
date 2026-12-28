@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -668,7 +670,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             }
         val showFloatingNav = destination != Destination.SETTINGS &&
             destination != Destination.SEARCH && floatingNavigation
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
             // Underlay: the real back-target screen, composed only
             // while the predictive gesture is active, dimmed and
             // blurred (Sameer's UnderlayBlur: 0.25 dim, 12dp blur,
@@ -679,6 +681,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        // The underlay is bare destination content
+                        // (no Scaffold): without its own background,
+                        // transparent surfaces (icon buttons, empty
+                        // areas) showed the black window behind.
+                        .background(colors.background)
                         .clearAndSetSemantics { }
                         .pointerInput(Unit) {
                             awaitPointerEventScope {
@@ -698,7 +705,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 0f
                             }
                             renderEffect = if (blurPx > 0.5f) {
-                                BlurEffect(blurPx, blurPx, TileMode.Decal)
+                                BlurEffect(blurPx, blurPx, TileMode.Clamp)
                             } else {
                                 null
                             }
@@ -762,6 +769,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         )
                         shadowElevation = 16.dp.toPx() *
                             predictiveEased(p)
+                        alpha = predictiveForegroundAlpha(p)
                     }
                 },
                 containerColor = colors.background,
@@ -917,7 +925,12 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 AnimatedContent(
                     targetState = destination,
                     transitionSpec = {
-                        if (targetState == Destination.PROJECT_TASKS || initialState == Destination.PROJECT_TASKS) {
+                        if (predictiveBack.commitSnap) {
+                            // Predictive commit already animated the
+                            // exit over the underlay; running this
+                            // transition too was the double animation.
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else if (targetState == Destination.PROJECT_TASKS || initialState == Destination.PROJECT_TASKS) {
                             val openingProject = targetState == Destination.PROJECT_TASKS
                             (
                                 fadeIn(Motion.fade(240)) +
