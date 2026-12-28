@@ -7,9 +7,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -86,6 +87,9 @@ private const val FEED_EXTENSION_DAYS = 14
 internal fun UpcomingCalendarScreen(
     tasks: List<Task>,
     calendarEnabled: Boolean,
+    hiddenCalendarIds: Set<Long> = emptySet(),
+    onAddTaskOnDate: (LocalDate) -> Unit = {},
+    onAddCalendarEvent: (LocalDate) -> Unit = {},
     onComplete: (Task) -> Unit,
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
@@ -96,6 +100,11 @@ internal fun UpcomingCalendarScreen(
     var selectedDateText by rememberSaveable { mutableStateOf(today.toString()) }
     val selectedDate = runCatching { LocalDate.parse(selectedDateText) }.getOrElse { today }
     val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    // Strip week is independent of the feed: arrows/swipe only change
+    // which week the strip shows, never scroll the feed. Only tapping
+    // a day scrolls.
+    var stripWeekStartText by rememberSaveable { mutableStateOf(weekStart.toString()) }
+    val stripWeekStart = runCatching { LocalDate.parse(stripWeekStartText) }.getOrElse { weekStart }
 
     // The feed starts on the Monday of the selected week and extends
     // indefinitely. Changing week re-anchors it; tapping a day inside the
@@ -105,37 +114,44 @@ internal fun UpcomingCalendarScreen(
     var feedDayCount by rememberSaveable { mutableIntStateOf(INITIAL_FEED_DAYS) }
 
     val events = rememberCalendarEvents(
-        feedStart.minusDays(7),
-        feedStart.plusDays(feedDayCount.toLong() + 7),
+        minOf(feedStart, stripWeekStart).minusDays(7),
+        maxOf(feedStart.plusDays(feedDayCount.toLong()), stripWeekStart.plusDays(7))
+            .plusDays(7),
         calendarEnabled,
+        hiddenCalendarIds,
     )
     val colors = MaterialTheme.colorScheme
     val locale = Locale.getDefault()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    // Land the tapped day's heading just below the pinned week strip.
-    val scrollOffsetPx = with(density) { -132.dp.roundToPx() }
+    // The feed viewport starts below the fixed week strip, so a tapped
+    // day's heading lands at the top of the feed, clear of the strip.
+    val scrollOffsetPx = 0
 
     fun scrollToDay(day: LocalDate) {
+        // Tapping a day is the only strip action that scrolls the feed.
+        // Days before the feed re-anchor it; days past the loaded end
+        // extend it first so the target section exists.
+        if (day < feedStart) {
+            val monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            feedStartText = monday.toString()
+            feedDayCount = INITIAL_FEED_DAYS
+            val index = ChronoUnit.DAYS.between(monday, day).toInt()
+            scope.launch { listState.animateScrollToItem(index, scrollOffsetPx) }
+            return
+        }
         val index = ChronoUnit.DAYS.between(feedStart, day).toInt()
-        if (index < 0) return
+        if (index >= feedDayCount) {
+            feedDayCount = index + INITIAL_FEED_DAYS
+        }
         scope.launch {
-            listState.animateScrollToItem(index + 2, scrollOffsetPx)
+            listState.animateScrollToItem(index, scrollOffsetPx)
         }
     }
 
-    fun jumpToWeek(day: LocalDate) {
-        selectedDateText = day.toString()
-        feedStartText = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
-        feedDayCount = INITIAL_FEED_DAYS
-        val index = ChronoUnit.DAYS.between(
-            day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
-            day,
-        ).toInt()
-        scope.launch {
-            listState.animateScrollToItem(index + 2, scrollOffsetPx)
-        }
+    /** Arrows/swipe: change only the strip's week, feed stays put. */
+    fun changeStripWeek(deltaWeeks: Long) {
+        stripWeekStartText = stripWeekStart.plusWeeks(deltaWeeks).toString()
     }
 
     // Extend the feed as the end approaches, so it never runs out.
@@ -148,204 +164,198 @@ internal fun UpcomingCalendarScreen(
             }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 22.dp,
-            end = 22.dp,
-            top = topContentPadding(marginBelowBar = 16.dp),
-            bottom = FEED_BOTTOM_CLEARANCE,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    // Fixed header + week strip BELOW the top-bar blur strip: the strip
+    // used to be a stickyHeader inside the feed, so when pinned it sat
+    // at the very top of the screen inside the progressive-blur zone
+    // and rendered blurred/clipped under the top bar. Now it lives
+    // outside the scrolling feed, resting sharp under the bar, and the
+    // feed scrolls beneath it.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = 22.dp,
+                end = 22.dp,
+                top = topContentPadding(marginBelowBar = 16.dp),
+            ),
     ) {
-        item(key = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Coming up", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "A little preparation goes a long way.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Coming up",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = { changeStripWeek(-1) },
+                modifier = Modifier.semantics { contentDescription = "Previous week" },
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = null)
+            }
+            Text(
+                "${stripWeekStart.format(DateTimeFormatter.ofPattern("MMM d", locale))} – " +
+                    stripWeekStart.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d", locale)),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            IconButton(
+                onClick = { changeStripWeek(1) },
+                modifier = Modifier.semantics { contentDescription = "Next week" },
+            ) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
             }
         }
-
-        stickyHeader(key = "weekStrip") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.background)
-                    .padding(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { jumpToWeek(selectedDate.minusWeeks(1)) },
-                        modifier = Modifier.semantics { contentDescription = "Previous week" },
-                    ) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = null)
-                    }
-                    Text(
-                        "${weekStart.format(DateTimeFormatter.ofPattern("MMM d", locale))} – " +
-                            weekStart.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d", locale)),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    IconButton(
-                        onClick = { jumpToWeek(selectedDate.plusWeeks(1)) },
-                        modifier = Modifier.semantics { contentDescription = "Next week" },
-                    ) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
-                    }
-                }
-                AnimatedContent(
-                    targetState = weekStart,
-                    transitionSpec = {
-                        val forward = targetState > initialState
-                        (slideInHorizontally(Motion.standard()) { if (forward) it / 3 else -it / 3 } +
-                            fadeIn(Motion.fade(180))) togetherWith
-                            (slideOutHorizontally(Motion.standard()) { if (forward) -it / 3 else it / 3 } +
-                                fadeOut(Motion.fade(120))) using SizeTransform(clip = false)
-                    },
-                    label = "weekStrip",
-                ) { targetWeekStart ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(selectedDate) {
-                                var dragDistance = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dragDistance = 0f },
-                                    onHorizontalDrag = { _, amount -> dragDistance += amount },
-                                    onDragEnd = {
-                                        if (abs(dragDistance) > 72f) {
-                                            jumpToWeek(
-                                                selectedDate.plusWeeks(
-                                                    if (dragDistance < 0f) 1 else -1,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                )
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        (0L..6L).map(targetWeekStart::plusDays).forEach { day ->
-                            val dayTaskCount = tasks.count { task ->
-                                !task.isCompleted && task.dueAt?.let {
-                                    Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == day
-                                } == true
-                            }
-                            val dayEvents = events.filter { it.occursOn(day, zone) }
-                            val isSelected = day == selectedDate
-                            // Every day gets the same fixed-size pill, centred
-                            // in its cell, so the selected day is a balanced
-                            // 40x60dp shape instead of a tall oval stretched
-                            // to the full cell height.
-                            Box(
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.background)
+                .padding(top = 4.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AnimatedContent(
+                targetState = stripWeekStart,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (slideInHorizontally(Motion.standard()) { if (forward) it / 3 else -it / 3 } +
+                        fadeIn(Motion.fade(180))) togetherWith
+                        (slideOutHorizontally(Motion.standard()) { if (forward) -it / 3 else it / 3 } +
+                            fadeOut(Motion.fade(120))) using SizeTransform(clip = false)
+                },
+                label = "weekStrip",
+            ) { targetWeekStart ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(stripWeekStart) {
+                            var dragDistance = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragDistance = 0f },
+                                onHorizontalDrag = { _, amount -> dragDistance += amount },
+                                onDragEnd = {
+                                    if (abs(dragDistance) > 72f) {
+                                        changeStripWeek(if (dragDistance < 0f) 1 else -1)
+                                    }
+                                },
+                            )
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    (0L..6L).map(targetWeekStart::plusDays).forEach { day ->
+                        val dayTaskCount = tasks.count { task ->
+                            !task.isCompleted && task.dueAt?.let {
+                                Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == day
+                            } == true
+                        }
+                        val dayEvents = events.filter { it.occursOn(day, zone) }
+                        val isSelected = day == selectedDate
+                        // Every day gets the same fixed-size pill, centred
+                        // in its cell, so the selected day is a balanced
+                        // 40x60dp shape instead of a tall oval stretched
+                        // to the full cell height.
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(64.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(64.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .width(40.dp)
-                                        .height(60.dp)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(
-                                            if (isSelected) colors.primaryContainer
-                                            else Color.Transparent,
-                                        )
-                                        .clickable {
+                                    .width(40.dp)
+                                    .height(60.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(
+                                        if (isSelected) colors.primaryContainer
+                                        else Color.Transparent,
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
                                             selectedDateText = day.toString()
                                             scrollToDay(day)
-                                        }
-                                        .semantics(mergeDescendants = true) {
-                                            selected = isSelected
-                                            role = Role.RadioButton
-                                            contentDescription = buildString {
-                                                append(
-                                                    day.format(
-                                                        DateTimeFormatter.ofPattern(
-                                                            "EEEE, MMMM d",
-                                                            locale,
-                                                        ),
+                                        },
+                                        onLongClick = { onAddTaskOnDate(day) },
+)
+                                    .semantics(mergeDescendants = true) {
+                                        selected = isSelected
+                                        role = Role.RadioButton
+                                        contentDescription = buildString {
+                                            append(
+                                                day.format(
+                                                    DateTimeFormatter.ofPattern(
+                                                        "EEEE, MMMM d",
+                                                        locale,
                                                     ),
-                                                )
-                                                if (dayTaskCount > 0) append(", $dayTaskCount tasks")
-                                                if (dayEvents.isNotEmpty()) {
-                                                    append(", ${dayEvents.size} events")
-                                                }
-                                                if (isSelected) append(", selected")
+                                                ),
+                                            )
+                                            if (dayTaskCount > 0) append(", $dayTaskCount tasks")
+                                            if (dayEvents.isNotEmpty()) {
+                                                append(", ${dayEvents.size} events")
                                             }
-                                        },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
+                                            if (isSelected) append(", selected")
+                                        }
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    day.format(DateTimeFormatter.ofPattern("EEEEE", locale)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) {
+                                        colors.onPrimaryContainer
+                                    } else {
+                                        colors.onSurfaceVariant
+                                    },
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    day.dayOfMonth.toString(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isSelected) {
+                                        colors.onPrimaryContainer
+                                    } else {
+                                        colors.onSurface
+                                    },
+                                    textAlign = TextAlign.Center,
+                                )
+                                // Fixed-height, centred dot row: the same
+                                // space whether or not there are dots, so
+                                // nothing shifts between days.
+                                Row(
+                                    modifier = Modifier
+                                        .padding(top = 3.dp)
+                                        .height(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        3.dp,
+                                        Alignment.CenterHorizontally,
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        day.format(DateTimeFormatter.ofPattern("EEEEE", locale)),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) {
-                                            colors.onPrimaryContainer
-                                        } else {
-                                            colors.onSurfaceVariant
-                                        },
-                                        textAlign = TextAlign.Center,
-                                    )
-                                    Text(
-                                        day.dayOfMonth.toString(),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (isSelected) {
-                                            colors.onPrimaryContainer
-                                        } else {
-                                            colors.onSurface
-                                        },
-                                        textAlign = TextAlign.Center,
-                                    )
-                                    // Fixed-height, centred dot row: the same
-                                    // space whether or not there are dots, so
-                                    // nothing shifts between days.
-                                    Row(
-                                        modifier = Modifier
-                                            .padding(top = 3.dp)
-                                            .height(6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(
-                                            3.dp,
-                                            Alignment.CenterHorizontally,
-                                        ),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (dayTaskCount > 0) {
-                                            Box(
-                                                Modifier
-                                                    .size(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) {
-                                                            colors.onPrimaryContainer
-                                                        } else {
-                                                            colors.primary
-                                                        },
-                                                    ),
-                                            )
-                                        }
-                                        dayEvents.take(2).forEach { event ->
-                                            Box(
-                                                Modifier
-                                                    .size(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) {
-                                                            colors.onPrimaryContainer
-                                                        } else {
-                                                            event.color?.let(::Color)
-                                                                ?: colors.tertiary
-                                                        },
-                                                    ),
-                                            )
-                                        }
+                                    if (dayTaskCount > 0) {
+                                        Box(
+                                            Modifier
+                                                .size(4.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) {
+                                                        colors.onPrimaryContainer
+                                                    } else {
+                                                        colors.primary
+                                                    },
+                                                ),
+                                        )
+                                    }
+                                    dayEvents.take(2).forEach { event ->
+                                        Box(
+                                            Modifier
+                                                .size(4.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) {
+                                                        colors.onPrimaryContainer
+                                                    } else {
+                                                        event.color?.let(::Color)
+                                                            ?: colors.tertiary
+                                                    },
+                                                ),
+                                        )
                                     }
                                 }
                             }
@@ -355,6 +365,14 @@ internal fun UpcomingCalendarScreen(
             }
         }
 
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = FEED_BOTTOM_CLEARANCE),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         items(
             count = feedDayCount,
             key = { index -> feedStart.plusDays(index.toLong()).toString() },
@@ -371,6 +389,7 @@ internal fun UpcomingCalendarScreen(
                 zone,
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when (day) {
                         today -> "Today · " +
@@ -382,7 +401,27 @@ internal fun UpcomingCalendarScreen(
                         )
                     },
                     style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
                 )
+                IconButton(
+                    onClick = { onAddTaskOnDate(day) },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Add task on " +
+                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
+                    },
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                }
+                IconButton(
+                    onClick = { onAddCalendarEvent(day) },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Add calendar event on " +
+                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
+                    },
+                ) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
+                }
+                }
                 if (entries.isEmpty()) {
                     Text(
                         "Nothing planned",
@@ -401,6 +440,7 @@ internal fun UpcomingCalendarScreen(
                     )
                 }
             }
+        }
         }
     }
 }

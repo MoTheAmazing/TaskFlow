@@ -19,6 +19,7 @@ class CalendarEventReader(context: Context) {
             .build()
         val projection = arrayOf(
             CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.CALENDAR_ID,
             CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END,
@@ -45,6 +46,7 @@ class CalendarEventReader(context: Context) {
             }
             cursor.use {
                 val eventId = it.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_ID)
+                val calendarId = it.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_ID)
                 val title = it.getColumnIndexOrThrow(CalendarContract.Instances.TITLE)
                 val begin = it.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN)
                 val end = it.getColumnIndexOrThrow(CalendarContract.Instances.END)
@@ -68,10 +70,52 @@ class CalendarEventReader(context: Context) {
                                 endMillis = it.getLong(end),
                                 allDay = it.getInt(allDay) != 0,
                                 color = color,
+                                calendarId = it.getLong(calendarId),
                             ),
                         )
                     }
                 }
+            }
+        } catch (exception: SecurityException) {
+            Log.w(TAG, "Calendar permission is no longer available", exception)
+            emptyList()
+        }
+    }
+
+    /** All calendars on the device, for the show/hide filter. */
+    fun readCalendars(): List<DeviceCalendar> {
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.CALENDAR_COLOR,
+            CalendarContract.Calendars.ACCOUNT_NAME,
+        )
+        return try {
+            val cursor = resolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                null,
+                null,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " COLLATE NOCASE ASC",
+            ) ?: return emptyList()
+            cursor.use {
+                val id = it.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
+                val name = it.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
+                val color = it.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_COLOR)
+                val account = it.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)
+                buildList {
+                    while (it.moveToNext()) {
+                        add(
+                            DeviceCalendar(
+                                id = it.getLong(id),
+                                name = it.getString(name)?.takeIf { n -> n.isNotBlank() }
+                                    ?: "Calendar",
+                                color = if (it.isNull(color)) null else it.getInt(color),
+                                accountName = it.getString(account),
+                            ),
+                        )
+                    }
+                }.distinctBy { it.id }
             }
         } catch (exception: SecurityException) {
             Log.w(TAG, "Calendar permission is no longer available", exception)

@@ -45,6 +45,7 @@ internal fun rememberCalendarEvents(
     startDate: LocalDate,
     endDateExclusive: LocalDate,
     enabled: Boolean,
+    hiddenCalendarIds: Set<Long> = emptySet(),
 ): List<CalendarEvent> {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
@@ -53,6 +54,7 @@ internal fun rememberCalendarEvents(
         startDate,
         endDateExclusive,
         enabled,
+        hiddenCalendarIds,
         zone,
     ) {
         // Keep previous events while the new range loads: resetting to
@@ -60,6 +62,7 @@ internal fun rememberCalendarEvents(
         value = if (enabled) {
             withContext(Dispatchers.IO) {
                 CalendarEventReader(context).read(startDate, endDateExclusive, zone)
+                    .filter { it.calendarId !in hiddenCalendarIds }
             }
         } else {
             emptyList()
@@ -219,5 +222,28 @@ internal fun openCalendarEvent(context: Context, event: CalendarEvent) {
         context.startActivity(intent)
     } catch (exception: android.content.ActivityNotFoundException) {
         Toast.makeText(context, "No calendar app is available to open this event.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * Open the default calendar app's new-event screen preset to [date]
+ * (9-10am that day). ACTION_INSERT on the Events URI is the standard
+ * hand-off; no calendar write permission needed, the calendar app
+ * owns saving.
+ */
+internal fun openNewCalendarEvent(context: Context, date: LocalDate) {
+    val zone = ZoneId.systemDefault()
+    val begin = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+    val intent = Intent(Intent.ACTION_INSERT)
+        .setData(android.provider.CalendarContract.Events.CONTENT_URI)
+        .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+        .putExtra(
+            android.provider.CalendarContract.EXTRA_EVENT_END_TIME,
+            begin + 60 * 60 * 1000L,
+        )
+    try {
+        context.startActivity(intent)
+    } catch (exception: android.content.ActivityNotFoundException) {
+        Toast.makeText(context, "No calendar app is available to add an event.", Toast.LENGTH_SHORT).show()
     }
 }

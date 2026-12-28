@@ -13,6 +13,15 @@ data class CalendarEvent(
     val endMillis: Long,
     val allDay: Boolean,
     val color: Int?,
+    val calendarId: Long = 0L,
+)
+
+/** One calendar on the device, for the Settings show/hide filter. */
+data class DeviceCalendar(
+    val id: Long,
+    val name: String,
+    val color: Int?,
+    val accountName: String?,
 )
 
 sealed interface CalendarTimelineEntry {

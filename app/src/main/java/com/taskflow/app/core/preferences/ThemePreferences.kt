@@ -34,6 +34,7 @@ class ThemePreferences(context: Context) {
     private val dailyBriefEnabledKey = booleanPreferencesKey("daily_brief_enabled")
     private val taskRemindersEnabledKey = booleanPreferencesKey("task_reminders_enabled")
     private val calendarEventsEnabledKey = booleanPreferencesKey("calendar_events_enabled")
+    private val hiddenCalendarIdsKey = stringSetPreferencesKey("hidden_calendar_ids")
     private val reminderLeadKey = stringPreferencesKey("reminder_lead")
     private val briefMorningMinutesKey = intPreferencesKey("brief_morning_minutes")
     private val briefAfternoonMinutesKey = intPreferencesKey("brief_afternoon_minutes")
@@ -74,6 +75,12 @@ class ThemePreferences(context: Context) {
     }
     val calendarEventsEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[calendarEventsEnabledKey] ?: false
+    }
+    /** Device calendars the user hid in Settings > Calendar (e.g. holidays). */
+    val hiddenCalendarIds: Flow<Set<Long>> = store.data.map { preferences ->
+        preferences[hiddenCalendarIdsKey].orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .toSet()
     }
     val reminderLead: Flow<ReminderLead> = store.data.map { preferences ->
         ReminderLead.entries.firstOrNull { it.name == preferences[reminderLeadKey] }
@@ -126,6 +133,14 @@ class ThemePreferences(context: Context) {
 
     suspend fun setCalendarEventsEnabled(enabled: Boolean) {
         store.edit { it[calendarEventsEnabledKey] = enabled }
+    }
+
+    suspend fun setCalendarHidden(calendarId: Long, hidden: Boolean) {
+        store.edit { preferences ->
+            val current = preferences[hiddenCalendarIdsKey].orEmpty().toMutableSet()
+            if (hidden) current += calendarId.toString() else current -= calendarId.toString()
+            preferences[hiddenCalendarIdsKey] = current
+        }
     }
 
     suspend fun setReminderLead(lead: ReminderLead) {

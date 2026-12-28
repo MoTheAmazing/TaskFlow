@@ -83,12 +83,13 @@ internal fun TodayScreen(
     onDelete: (Task) -> Unit,
     onAdd: () -> Unit,
     calendarEnabled: Boolean,
+    hiddenCalendarIds: Set<Long> = emptySet(),
     onEnableCalendar: () -> Unit,
     onOpenEvent: (CalendarEvent) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
-    val calendarEvents = rememberCalendarEvents(today, today.plusDays(1), calendarEnabled)
+    val calendarEvents = rememberCalendarEvents(today, today.plusDays(1), calendarEnabled, hiddenCalendarIds)
     val timeline = mergeCalendarTimeline(
         tasks = tasks,
         events = calendarEvents,

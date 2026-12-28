@@ -108,6 +108,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
     val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
     val calendarEventsEnabled by viewModel.calendarEventsEnabled.collectAsState()
+    val hiddenCalendarIds by viewModel.hiddenCalendarIds.collectAsState()
     val dailyBriefEnabled by viewModel.dailyBriefEnabled.collectAsState()
     val reminderLead by viewModel.reminderLead.collectAsState()
     val briefMorningMinutes by viewModel.briefMorningMinutes.collectAsState()
@@ -274,6 +275,21 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         editingTask = null
         composerProject = "Personal"
         showComposer.value = true
+        }
+    }
+    val addTaskOnDate: (java.time.LocalDate) -> Unit = { date ->
+        if (!morphState.inputLocked) {
+            morphState.originRect = morphState.fabRect
+            morphState.originIsFab = true
+            morphState.originCornerRadius = 24.dp
+            editingTask = null
+            composerProject = "Personal"
+            composerPrefillTitle = null
+            composerPrefillCategory = null
+            composerPrefillDate = date.toString()
+            composerPrefillPriority = null
+            composerPrefillRequestId = System.currentTimeMillis()
+            showComposer.value = true
         }
     }
     val addTaskToProject: (String) -> Unit = { project ->
@@ -689,12 +705,16 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onDelete = deleteTask,
                             onAdd = addTask,
                             calendarEnabled = calendarAccessAvailable,
+                            hiddenCalendarIds = hiddenCalendarIds,
                             onEnableCalendar = enableCalendar,
                             onOpenEvent = { openCalendarEvent(context, it) },
                         )
                         Destination.UPCOMING -> UpcomingCalendarScreen(
                             tasks = tasks,
                             calendarEnabled = calendarAccessAvailable,
+                            hiddenCalendarIds = hiddenCalendarIds,
+                            onAddTaskOnDate = addTaskOnDate,
+                            onAddCalendarEvent = { date -> openNewCalendarEvent(context, date) },
                             onComplete = completeTask,
                             onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
@@ -765,6 +785,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onCalendarEventsEnabledChange = { enabled ->
                                 if (enabled) enableCalendar() else viewModel.setCalendarEventsEnabled(false)
                             },
+                            hiddenCalendarIds = hiddenCalendarIds,
+                            onCalendarHiddenChange = viewModel::setCalendarHidden,
                         )
                         Destination.SEARCH -> {
                             val matchingTasks = if (query.isBlank()) {
