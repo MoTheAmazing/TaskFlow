@@ -160,7 +160,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             activity,
             Manifest.permission.READ_CALENDAR,
         )
-    val enableCalendar = {
+    val enableCalendar: () -> Unit = {
         when {
             calendarPermissionGranted -> viewModel.setCalendarEventsEnabled(true)
             calendarPermissionPermanentlyDenied -> {
