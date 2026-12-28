@@ -88,7 +88,7 @@ internal fun SearchScreen(
             onValueChange = onQueryChange,
             modifier = Modifier
                 .padding(horizontal = 22.dp)
-                .padding(top = topContentPadding(marginBelowBar = 0.dp), bottom = 8.dp),
+                .padding(top = pageTopPadding(), bottom = 8.dp),
             autoFocus = true,
         )
         // Blur-off fallback (toggle / battery saver / pre-API-31 /
