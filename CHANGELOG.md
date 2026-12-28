@@ -2,6 +2,11 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 2.1.1 — 2026-12-28
+
+- **Deep-link and share add:** share text from any app into TaskFlow, or open a `taskflow://add?title=…&date=tomorrow%205pm` link — the composer opens prefilled (title, date, project, priority) for you to confirm, never creating a task silently.
+- **Update hardening:** downloads can be cancelled, old update APKs are cleaned out of the cache instead of piling up, automatic update checks can be turned off in About, and update checks are cached more efficiently.
+
 ## 2.1 — 2026-12-27
 
 - **Squircle corners:** cards, dialogs, the composer sheet and segmented groups now use continuous-curvature corners, with nested radii retuned so inner elements sit concentrically inside their containers.
