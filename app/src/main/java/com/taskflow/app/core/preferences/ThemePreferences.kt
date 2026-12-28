@@ -229,6 +229,50 @@ class ThemePreferences(context: Context) {
         }
     }
 
+    /** Atomically adds any imported projects without removing existing ones. */
+    suspend fun mergeProjects(imported: List<String>) {
+        store.edit { preferences ->
+            val deleted = preferences[deletedProjectsKey].orEmpty().toMutableSet()
+            val existing = (DEFAULT_PROJECTS + preferences[projectsKey].orEmpty())
+                .filterNot { it in deleted }
+            val canonical = LinkedHashMap<String, String>()
+            fun register(raw: String) {
+                val trimmed = raw.trim()
+                if (trimmed.isBlank()) return
+                canonical.putIfAbsent(trimmed.lowercase(), trimmed)
+            }
+            register("Personal")
+            existing.forEach(::register)
+            imported.forEach(::register)
+            val finalNames = canonical.values.toSet()
+            val finalLower = canonical.keys
+            preferences[projectsKey] = finalNames
+            preferences[deletedProjectsKey] = DEFAULT_PROJECTS
+                .filter { it.lowercase() !in finalLower }
+                .toSet()
+        }
+    }
+
+    /** Atomically replaces the saved project list with the imported projects. */
+    suspend fun replaceProjects(imported: List<String>) {
+        store.edit { preferences ->
+            val canonical = LinkedHashMap<String, String>()
+            fun register(raw: String) {
+                val trimmed = raw.trim()
+                if (trimmed.isBlank()) return
+                canonical.putIfAbsent(trimmed.lowercase(), trimmed)
+            }
+            register("Personal")
+            imported.forEach(::register)
+            val finalNames = canonical.values.toSet()
+            val finalLower = canonical.keys
+            preferences[projectsKey] = finalNames
+            preferences[deletedProjectsKey] = DEFAULT_PROJECTS
+                .filter { it.lowercase() !in finalLower }
+                .toSet()
+        }
+    }
+
     companion object {
         const val DEFAULT_BRIEF_MORNING_MINUTES = 7 * 60
         const val DEFAULT_BRIEF_AFTERNOON_MINUTES = 16 * 60
