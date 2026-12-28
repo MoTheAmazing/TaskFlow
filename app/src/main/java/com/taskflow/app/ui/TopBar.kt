@@ -33,7 +33,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,15 +59,6 @@ internal fun TopBar(
     onSettingsClick: () -> Unit,
     onBackClick: () -> Unit,
     onSearchClick: () -> Unit,
-    // Collapsing greeting (Today only): [compactTitle] is the same
-    // greeting the large header shows, landed in the bar. Progress
-    // and gate are read only inside graphicsLayer below, so scroll
-    // frames never recompose the bar. The gate fades the compact
-    // greeting back to the logo cluster when leaving Today.
-    compactTitle: String? = null,
-    collapseProgress: State<Float>? = null,
-    collapseGate: State<Float>? = null,
-    reducedMotion: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -103,76 +90,28 @@ internal fun TopBar(
                     Text(pageTitle, style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
                 }
             } else {
-                // Logo cluster and compact greeting share the left
-                // slot and crossfade on scroll progress: the logo
-                // leaves first (0.1-0.5), then the greeting the
-                // large header shrank into lands at the same 22dp
-                // gutter (0.5-1). Both transforms live in the layer
-                // phase; layout never moves, so the search/settings
-                // icons cannot shift mid-scroll.
-                val effectiveProgress = {
-                    ((collapseProgress?.value ?: 0f) * (collapseGate?.value ?: 1f))
-                        .coerceIn(0f, 1f)
-                }
-                Box {
-                    Row(
+                // Logo cluster: always present. The collapsing
+                // greeting is a single overlay text that pins
+                // BELOW this bar; it never takes the logo's slot.
+                Row(
+                    modifier = Modifier.padding(start = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .padding(start = 22.dp)
-                            .graphicsLayer {
-                                val progress = effectiveProgress()
-                                alpha = topBarLogoAlpha(progress, reducedMotion)
-                                val scale = topBarLogoScale(progress, reducedMotion)
-                                scaleX = scale
-                                scaleY = scale
-                                transformOrigin = TransformOrigin(0f, 0.5f)
-                                translationY = topBarLogoTranslationYDp(progress, reducedMotion).dp.toPx()
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(colors.primary),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .background(colors.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            "TaskFlow",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = colors.onBackground,
-                        )
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
                     }
-                    if (compactTitle != null) {
-                        Text(
-                            compactTitle,
-                            // titleLarge (20sp SemiBold) is exactly
-                            // headlineMedium scaled by 20/28, so the
-                            // crossfade hands over at the same size
-                            // and weight the header shrank to.
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.onBackground,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 22.dp)
-                                // Decorative duplicate: the large
-                                // greeting in the list is the one
-                                // screen readers announce.
-                                .clearAndSetSemantics {}
-                                .graphicsLayer {
-                                    val progress = effectiveProgress()
-                                    alpha = compactGreetingAlpha(progress, reducedMotion)
-                                    val scale = compactGreetingScale(progress, reducedMotion)
-                                    scaleX = scale
-                                    scaleY = scale
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                    translationY = compactGreetingTranslationYDp(progress, reducedMotion).dp.toPx()
-                                },
-                        )
-                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "TaskFlow",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.onBackground,
+                    )
                 }
             }
         }
