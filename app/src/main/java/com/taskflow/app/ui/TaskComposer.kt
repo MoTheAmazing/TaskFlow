@@ -228,6 +228,8 @@ internal fun TaskComposer(
     // reviews and taps Add task (or dismisses, keeping the draft).
     prefillTitle: String? = null,
     prefillCategory: String? = null,
+    prefillDate: String? = null,
+    prefillPriority: Priority? = null,
     prefillRequestId: Long = 0L,
     projectOptions: List<String>,
     onDismiss: () -> Unit,
@@ -291,6 +293,33 @@ internal fun TaskComposer(
         prefillCategory?.takeIf { it.isNotBlank() }?.let { project ->
             category = project
             ComposerDraft.category = project
+        }
+        prefillPriority?.let {
+            priority = it
+            ComposerDraft.priority = it
+        }
+        // Date param: ISO date/datetime, or natural language
+        // ("tomorrow 5pm") via the same NLP parser as typed titles.
+        // Applied as a manual pick so it wins over title parsing;
+        // still only a prefill — saving needs the Add task tap.
+        prefillDate?.takeIf { it.isNotBlank() }?.let { raw ->
+            val zone = ZoneId.systemDefault()
+            val iso = runCatching {
+                LocalDateTime.parse(raw.trim())
+            }.getOrNull() ?: runCatching {
+                LocalDate.parse(raw.trim()).atStartOfDay()
+            }.getOrNull()
+            val parsedDate = iso ?: parser.parse("task $raw").dueAt
+            if (parsedDate != null) {
+                val hasTime = iso?.let { it.toLocalTime() != java.time.LocalTime.MIDNIGHT }
+                    ?: parser.parse("task $raw").recognizedTime
+                selectedDueAt = parsedDate.atZone(zone).toInstant().toEpochMilli()
+                selectedHasDueTime = hasTime
+                manualDueOverride = true
+                ComposerDraft.dueAt = selectedDueAt
+                ComposerDraft.hasDueTime = hasTime
+                ComposerDraft.manualDueOverride = true
+            }
         }
     }
     var showDatePicker by remember { mutableStateOf(false) }
