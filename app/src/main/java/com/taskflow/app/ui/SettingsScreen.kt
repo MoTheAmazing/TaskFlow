@@ -94,6 +94,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -184,6 +186,7 @@ fun SettingsScreen(
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
     calendarEventsEnabled: Boolean = false,
+    calendarPermissionPermanentlyDenied: Boolean = false,
     onCalendarEventsEnabledChange: (Boolean) -> Unit = {},
     hiddenCalendarIds: Set<Long> = emptySet(),
     onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
@@ -247,6 +250,8 @@ fun SettingsScreen(
             )
             SettingsPage.CALENDAR -> CalendarSettingsPage(
                 calendarEventsEnabled = calendarEventsEnabled,
+                calendarPermissionPermanentlyDenied =
+                    calendarPermissionPermanentlyDenied,
                 onCalendarEventsEnabledChange = onCalendarEventsEnabledChange,
                 hiddenCalendarIds = hiddenCalendarIds,
                 onCalendarHiddenChange = onCalendarHiddenChange,
@@ -741,6 +746,7 @@ private fun NotificationsSettingsPage(
 @Composable
 private fun CalendarSettingsPage(
     calendarEventsEnabled: Boolean,
+    calendarPermissionPermanentlyDenied: Boolean = false,
     onCalendarEventsEnabledChange: (Boolean) -> Unit,
     hiddenCalendarIds: Set<Long> = emptySet(),
     onCalendarHiddenChange: (Long, Boolean) -> Unit = { _, _ -> },
@@ -751,10 +757,19 @@ private fun CalendarSettingsPage(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     // Device calendars for the show/hide filter; only readable once
-    // calendar access is on, empty otherwise.
-    val deviceCalendars by produceState(
-        initialValue = emptyList<DeviceCalendar>(),
+    // calendar access is on. Null while loading, so the page doesn't
+    // flash an empty state; re-read on resume in case calendars were
+    // added/removed in the calendar app meanwhile.
+    var resumeTick by remember { mutableStateOf(0) }
+    var resumedOnce by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        if (resumedOnce) resumeTick++ else resumedOnce = true
+        onPauseOrDispose { }
+    }
+    val deviceCalendars by produceState<List<DeviceCalendar>?>(
+        initialValue = if (calendarEventsEnabled) null else emptyList(),
         calendarEventsEnabled,
+        resumeTick,
     ) {
         value = if (calendarEventsEnabled) {
             withContext(Dispatchers.IO) { CalendarEventReader(context).readCalendars() }
@@ -771,7 +786,8 @@ private fun CalendarSettingsPage(
             collapsedCalendarAccounts.associateWith { false }
     }
     val calendarGroups = remember(deviceCalendars) {
-        deviceCalendars.groupBy { it.accountName?.takeIf { name -> name.isNotBlank() } ?: "On this device" }
+        deviceCalendars.orEmpty()
+            .groupBy { it.accountName?.takeIf { name -> name.isNotBlank() } ?: "On this device" }
             .entries.sortedBy { it.key.lowercase() }
     }
     LazyColumn(
@@ -790,13 +806,27 @@ private fun CalendarSettingsPage(
         item {
             ToggleCard(
                 title = "Show calendar events",
-                subtitle = "Read-only access. TaskFlow never changes events.",
+                subtitle = if (calendarPermissionPermanentlyDenied) {
+                    "Calendar access is off in system Settings. Tap to open Settings."
+                } else {
+                    "Read-only access. TaskFlow never changes events."
+                },
                 checked = calendarEventsEnabled,
                 onCheckedChange = onCalendarEventsEnabledChange,
                 position = SegmentPosition.SINGLE,
             )
         }
-        if (calendarEventsEnabled && deviceCalendars.isNotEmpty()) {
+        if (calendarEventsEnabled && deviceCalendars?.isEmpty() == true) {
+            item {
+                Text(
+                    "No calendars found on this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+                )
+            }
+        }
+        if (calendarEventsEnabled && !deviceCalendars.isNullOrEmpty()) {
             item {
                 SettingsSectionHeader(
                     title = "Calendars",
@@ -814,8 +844,14 @@ private fun CalendarSettingsPage(
                     }
                 }
                 item(key = "account-$account") {
+                    val shownCount = calendars.count { it.id !in hiddenCalendarIds }
                     Card(
                         onClick = { onCalendarAccountExpandedChange(account, !expanded) },
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = "$account, $shownCount of " +
+                                "${calendars.size} shown, " +
+                                if (expanded) "expanded" else "collapsed"
+                        },
                         shape = segmentShape(
                             if (expanded && calendars.isNotEmpty()) SegmentPosition.FIRST
                             else SegmentPosition.SINGLE,
@@ -836,7 +872,7 @@ private fun CalendarSettingsPage(
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     )
                                 Text(
-                                    "${calendars.count { it.id !in hiddenCalendarIds }} of ${calendars.size} shown",
+                                    "$shownCount of ${calendars.size} shown",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Normal,
                                     color = colors.onSurfaceVariant,
@@ -849,7 +885,7 @@ private fun CalendarSettingsPage(
                             )
                             Icon(
                                 Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = if (expanded) "Collapse $account" else "Expand $account",
+                                contentDescription = null,
                                 modifier = Modifier.size(22.dp).rotate(chevronRotation),
                                 tint = colors.onSurfaceVariant,
                             )

@@ -12,6 +12,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -67,8 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.taskflow.app.core.calendar.CalendarEvent
+import com.taskflow.app.core.calendar.groupEventsByDay
 import com.taskflow.app.core.calendar.mergeCalendarTimeline
-import com.taskflow.app.core.calendar.occursOn
 import com.taskflow.app.core.data.Task
 import java.time.DayOfWeek
 import java.time.Instant
@@ -96,7 +98,7 @@ private const val FEED_EXTENSION_DAYS = 14
 internal fun UpcomingCalendarScreen(
     tasks: List<Task>,
     calendarEnabled: Boolean,
-    hiddenCalendarIds: Set<Long> = emptySet(),
+    hiddenCalendarIds: Set<Long>? = emptySet(),
     onAddTaskOnDate: (LocalDate) -> Unit = {},
     onAddCalendarEvent: (LocalDate) -> Unit = {},
     retapTick: Int = 0,
@@ -124,14 +126,32 @@ internal fun UpcomingCalendarScreen(
     var feedStartText by rememberSaveable { mutableStateOf(today.toString()) }
     val feedStart = runCatching { LocalDate.parse(feedStartText) }.getOrElse { today }
     var feedDayCount by rememberSaveable { mutableIntStateOf(INITIAL_FEED_DAYS) }
+    // The day the feed anchor was chosen. Saved state restored on a
+    // later day (next morning, after travel) would otherwise reopen
+    // Upcoming anchored on yesterday / a past day tapped days ago.
+    var feedAnchorDayText by rememberSaveable { mutableStateOf(today.toString()) }
 
+    val eventsRangeStart = minOf(feedStart, stripWeekStart).minusDays(7)
+    val eventsRangeEnd = maxOf(
+        feedStart.plusDays(feedDayCount.toLong()),
+        stripWeekStart.plusDays(7),
+    ).plusDays(7)
     val events = rememberCalendarEvents(
-        minOf(feedStart, stripWeekStart).minusDays(7),
-        maxOf(feedStart.plusDays(feedDayCount.toLong()), stripWeekStart.plusDays(7))
-            .plusDays(7),
+        eventsRangeStart,
+        eventsRangeEnd,
         calendarEnabled,
         hiddenCalendarIds,
     )
+    // Group once per task/event list: sections and strip dots look
+    // their day up instead of each filtering every task and event
+    // (the event list spans the whole loaded feed) on recomposition.
+    val tasksByDay = remember(tasks, zone) {
+        tasks.filter { !it.isCompleted && it.dueAt != null }
+            .groupBy { Instant.ofEpochMilli(it.dueAt!!).atZone(zone).toLocalDate() }
+    }
+    val eventsByDay = remember(events, eventsRangeStart, eventsRangeEnd, zone) {
+        groupEventsByDay(events.orEmpty(), eventsRangeStart, eventsRangeEnd, zone)
+    }
     val colors = MaterialTheme.colorScheme
     val locale = Locale.getDefault()
     val listState = rememberSaveable(saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
@@ -171,11 +191,14 @@ internal fun UpcomingCalendarScreen(
             val dtSeconds = ((now - lastFrameNanos) / 1_000_000_000f)
                 .coerceIn(0.001f, 0.05f)
             lastFrameNanos = now
-            // Exponential approach (time constant ~140ms) capped
-            // at a fast but readable glide; near the target the
-            // step shrinks with the distance, so it lands softly
-            // in the same motion instead of stopping then nudging.
-            val maxStep = 9_000f * dtSeconds
+            // Exponential approach (time constant ~140ms); near the
+            // target the step shrinks with the distance, so it lands
+            // softly in the same motion instead of stopping then
+            // nudging. The speed cap scales with distance so a jump
+            // of months (or back to today from deep in the feed)
+            // still lands in well under a second instead of gliding
+            // at a fixed pace for several seconds.
+            val maxStep = maxOf(9_000f, abs(distance) * 2.5f) * dtSeconds
             val easedStep = abs(distance) * (dtSeconds / 0.14f)
             val step = minOf(abs(distance), maxStep, maxOf(easedStep, 1f))
             val consumed = listState.scrollBy(if (distance > 0f) step else -step)
@@ -207,6 +230,7 @@ internal fun UpcomingCalendarScreen(
             val prepended = ChronoUnit.DAYS.between(day, feedStart).toInt()
             val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull()
             feedStartText = day.toString()
+            feedAnchorDayText = today.toString()
             val daysToToday = ChronoUnit.DAYS.between(day, today).toInt()
             feedDayCount = maxOf(INITIAL_FEED_DAYS, daysToToday + INITIAL_FEED_DAYS)
             scrollJob?.cancel()
@@ -250,6 +274,31 @@ internal fun UpcomingCalendarScreen(
         }
     }
 
+    // A new day resets a restored anchor (see feedAnchorDayText):
+    // reopening Upcoming tomorrow starts at tomorrow, not wherever
+    // the feed was left. In-session past-day taps set the anchor day
+    // to today, so they are never reset out from under the user.
+    LaunchedEffect(today) {
+        if (feedAnchorDayText != today.toString()) {
+            feedAnchorDayText = today.toString()
+            feedStartText = today.toString()
+            feedDayCount = INITIAL_FEED_DAYS
+            selectedDateText = today.toString()
+            stripWeekStartText =
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
+            scrollJob?.cancel()
+            listState.scrollToItem(0)
+        }
+    }
+
+    // Grabbing the feed cancels a strip/back-to-today glide instead
+    // of the animation fighting the user's drag.
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) scrollJob?.cancel()
+        }
+    }
+
     // Extend the feed as the end approaches, so it never runs out.
     LaunchedEffect(listState, feedDayCount) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
@@ -284,25 +333,37 @@ internal fun UpcomingCalendarScreen(
             )
             IconButton(
                 onClick = { changeStripWeek(-1) },
-                modifier = Modifier.size(40.dp)
-                    .semantics { contentDescription = "Previous week" },
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.Rounded.ChevronLeft,
-                    contentDescription = null,
+                    contentDescription = "Previous week",
                     modifier = Modifier.size(22.dp),
                 )
             }
             Text(
                 "${stripWeekStart.format(DateTimeFormatter.ofPattern("MMM d", locale))} – " +
-                    stripWeekStart.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d", locale)),
+                    stripWeekStart.plusDays(6).format(
+                        DateTimeFormatter.ofPattern(
+                            // Name the year when browsing outside it;
+                            // "Dec 29 – Jan 4" alone is ambiguous.
+                            if (stripWeekStart.year == today.year &&
+                                stripWeekStart.plusDays(6).year == today.year
+                            ) {
+                                "MMM d"
+                            } else {
+                                "MMM d, yyyy"
+                            },
+                            locale,
+                        ),
+                    ),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         stripWeekStartText = today
                             .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                             .toString()
@@ -312,12 +373,11 @@ internal fun UpcomingCalendarScreen(
             )
             IconButton(
                 onClick = { changeStripWeek(1) },
-                modifier = Modifier.size(40.dp)
-                    .semantics { contentDescription = "Next week" },
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.Rounded.ChevronRight,
-                    contentDescription = null,
+                    contentDescription = "Next week",
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -358,12 +418,8 @@ internal fun UpcomingCalendarScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     (0L..6L).map(targetWeekStart::plusDays).forEach { day ->
-                        val dayTaskCount = tasks.count { task ->
-                            !task.isCompleted && task.dueAt?.let {
-                                Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == day
-                            } == true
-                        }
-                        val dayEvents = events.filter { it.occursOn(day, zone) }
+                        val dayTaskCount = tasksByDay[day]?.size ?: 0
+                        val dayEvents = eventsByDay[day].orEmpty()
                         val isSelected = day == selectedDate
                         // Every day gets the same fixed-size pill, centred
                         // in its cell, so the selected day is a balanced
@@ -390,7 +446,14 @@ internal fun UpcomingCalendarScreen(
                                             scrollToDay(day)
                                         },
                                         onLongClick = { onAddTaskOnDate(day) },
-)
+                                        onLongClickLabel = "Add task on " +
+                                            day.format(
+                                                DateTimeFormatter.ofPattern(
+                                                    "EEEE, MMMM d",
+                                                    locale,
+                                                ),
+                                            ),
+                                    )
                                     .semantics(mergeDescendants = true) {
                                         selected = isSelected
                                         role = Role.RadioButton
@@ -403,9 +466,21 @@ internal fun UpcomingCalendarScreen(
                                                     ),
                                                 ),
                                             )
-                                            if (dayTaskCount > 0) append(", $dayTaskCount tasks")
+                                            if (dayTaskCount > 0) {
+                                                append(
+                                                    ", $dayTaskCount " +
+                                                        if (dayTaskCount == 1) "task" else "tasks",
+                                                )
+                                            }
                                             if (dayEvents.isNotEmpty()) {
-                                                append(", ${dayEvents.size} events")
+                                                append(
+                                                    ", ${dayEvents.size} " +
+                                                        if (dayEvents.size == 1) {
+                                                            "event"
+                                                        } else {
+                                                            "events"
+                                                        },
+                                                )
                                             }
                                             if (isSelected) append(", selected")
                                         }
@@ -500,16 +575,11 @@ internal fun UpcomingCalendarScreen(
             key = { index -> feedStart.plusDays(index.toLong()).toString() },
         ) { index ->
             val day = feedStart.plusDays(index.toLong())
-            val entries = mergeCalendarTimeline(
-                tasks.filter { task ->
-                    !task.isCompleted && task.dueAt?.let {
-                        Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == day
-                    } == true
-                },
-                events,
-                day,
-                zone,
-            )
+            val dayTasks = tasksByDay[day].orEmpty()
+            val dayEvents = eventsByDay[day].orEmpty()
+            val entries = remember(day, dayTasks, dayEvents, zone) {
+                mergeCalendarTimeline(dayTasks, dayEvents, day, zone)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -527,32 +597,33 @@ internal fun UpcomingCalendarScreen(
                 )
                 IconButton(
                     onClick = { onAddCalendarEvent(day) },
-                    modifier = Modifier.size(40.dp).semantics {
-                        contentDescription = "Add calendar event on " +
-                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
-                    },
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.Rounded.CalendarMonth,
-                        contentDescription = null,
+                        contentDescription = "Add calendar event on " +
+                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale)),
                         modifier = Modifier.size(22.dp),
                     )
                 }
                 IconButton(
                     onClick = { onAddTaskOnDate(day) },
-                    modifier = Modifier.size(40.dp).semantics {
-                        contentDescription = "Add task on " +
-                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
-                    },
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.Rounded.Add,
-                        contentDescription = null,
+                        contentDescription = "Add task on " +
+                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale)),
                         modifier = Modifier.size(22.dp),
                     )
                 }
                 }
-                if (entries.isEmpty()) {
+                if (entries.isEmpty() && events == null) {
+                    // First calendar load: hold the empty text's
+                    // height instead of flashing "Nothing planned"
+                    // on days that are about to gain events.
+                    Box(Modifier.height(20.dp))
+                } else if (entries.isEmpty()) {
                     Text(
                         "Nothing planned",
                         style = MaterialTheme.typography.bodyMedium,
@@ -602,8 +673,14 @@ internal fun UpcomingCalendarScreen(
                     ),
             )
         }
-        val showBackToToday by remember {
-            derivedStateOf { listState.firstVisibleItemIndex > 6 }
+        val todayIndex = ChronoUnit.DAYS.between(feedStart, today).toInt()
+        val showBackToToday by remember(todayIndex) {
+            derivedStateOf {
+                abs(listState.firstVisibleItemIndex - todayIndex) > 6
+            }
+        }
+        val todayIsBelow by remember(todayIndex) {
+            derivedStateOf { listState.firstVisibleItemIndex < todayIndex }
         }
         if (showBackToToday) {
             Surface(
@@ -614,7 +691,7 @@ internal fun UpcomingCalendarScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 176.dp)
                     .clip(RoundedCornerShape(50))
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         selectedDateText = today.toString()
                         stripWeekStartText =
                             today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -629,7 +706,12 @@ internal fun UpcomingCalendarScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        Icons.Rounded.ArrowUpward,
+                        // Anchored on a past day, today is below.
+                        if (todayIsBelow) {
+                            Icons.Rounded.ArrowDownward
+                        } else {
+                            Icons.Rounded.ArrowUpward
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

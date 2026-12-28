@@ -83,21 +83,26 @@ internal fun TodayScreen(
     onDelete: (Task) -> Unit,
     onAdd: () -> Unit,
     calendarEnabled: Boolean,
-    hiddenCalendarIds: Set<Long> = emptySet(),
+    hiddenCalendarIds: Set<Long>? = emptySet(),
+    showCalendarOptIn: Boolean = false,
     onEnableCalendar: () -> Unit,
+    onDismissCalendarOptIn: () -> Unit = {},
+    calendarPermissionPermanentlyDenied: Boolean = false,
     onOpenEvent: (CalendarEvent) -> Unit,
     retapTick: Int = 0,
 ) {
     val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
     val calendarEvents = rememberCalendarEvents(today, today.plusDays(1), calendarEnabled, hiddenCalendarIds)
-    val timeline = mergeCalendarTimeline(
-        tasks = tasks,
-        events = calendarEvents,
-        date = today,
-        zone = ZoneId.systemDefault(),
-        includeOverdueTasks = true,
-    )
+    val timeline = remember(tasks, calendarEvents, today) {
+        mergeCalendarTimeline(
+            tasks = tasks,
+            events = calendarEvents.orEmpty(),
+            date = today,
+            zone = ZoneId.systemDefault(),
+            includeOverdueTasks = true,
+        )
+    }
     val momentum = momentumCounts(allTasks, System.currentTimeMillis())
     val completedToday = momentum.completedToday
     val totalToday = momentum.totalToday
@@ -440,9 +445,13 @@ internal fun TodayScreen(
                 }
             }
         }
-        if (!calendarEnabled) {
+        if (showCalendarOptIn) {
             item(key = "calendar-opt-in") {
-                CalendarOptInCard(onEnable = onEnableCalendar)
+                CalendarOptInCard(
+                    onEnable = onEnableCalendar,
+                    onDismiss = onDismissCalendarOptIn,
+                    permissionPermanentlyDenied = calendarPermissionPermanentlyDenied,
+                )
             }
         }
         item(key = "today-timeline") {
@@ -456,6 +465,7 @@ internal fun TodayScreen(
                     onOpenEvent = onOpenEvent,
                     emptyTitle = "A clear day",
                     emptyMessage = "Nothing planned for today yet.",
+                    loading = calendarEvents == null,
                 )
             }
         }

@@ -18,9 +18,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,24 +47,34 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/**
+ * Device calendar events in [startDate, endDateExclusive), or null
+ * while the first load is still running (so callers don't flash a
+ * "nothing planned" empty state). [hiddenCalendarIds] null means the
+ * saved filter hasn't loaded yet: wait for it rather than briefly
+ * showing calendars the user hid.
+ */
 @Composable
 internal fun rememberCalendarEvents(
     startDate: LocalDate,
     endDateExclusive: LocalDate,
     enabled: Boolean,
-    hiddenCalendarIds: Set<Long> = emptySet(),
-): List<CalendarEvent> {
+    hiddenCalendarIds: Set<Long>? = emptySet(),
+): List<CalendarEvent>? {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     // Re-read on resume: adding/editing an event in the calendar app
     // and coming back should show it without restarting TaskFlow.
+    // The first resume is composition itself; skipping it avoids
+    // cancelling and repeating the initial query.
     var resumeTick by remember { mutableIntStateOf(0) }
+    var resumedOnce by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
-        resumeTick++
+        if (resumedOnce) resumeTick++ else resumedOnce = true
         onPauseOrDispose { }
     }
-    val events = produceState(
-        initialValue = emptyList<CalendarEvent>(),
+    val events = produceState<List<CalendarEvent>?>(
+        initialValue = if (enabled) null else emptyList(),
         startDate,
         endDateExclusive,
         enabled,
@@ -72,13 +84,13 @@ internal fun rememberCalendarEvents(
     ) {
         // Keep previous events while the new range loads: resetting to
         // empty made dots/timeline flash out and back on week switches.
-        value = if (enabled) {
-            withContext(Dispatchers.IO) {
+        value = when {
+            !enabled -> emptyList()
+            hiddenCalendarIds == null -> null
+            else -> withContext(Dispatchers.IO) {
                 CalendarEventReader(context).read(startDate, endDateExclusive, zone)
                     .filter { it.calendarId !in hiddenCalendarIds }
             }
-        } else {
-            emptyList()
         }
     }
     return events.value
@@ -93,9 +105,13 @@ internal fun CalendarTimeline(
     onOpenEvent: (CalendarEvent) -> Unit,
     emptyTitle: String,
     emptyMessage: String,
+    loading: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && loading) {
+            // First calendar load still running: show nothing rather
+            // than a "clear day" card that events then replace.
+        } else if (entries.isEmpty()) {
             EmptyState(
                 icon = Icons.Rounded.CalendarMonth,
                 title = emptyTitle,
@@ -126,7 +142,11 @@ internal fun CalendarTimeline(
 }
 
 @Composable
-internal fun CalendarOptInCard(onEnable: () -> Unit) {
+internal fun CalendarOptInCard(
+    onEnable: () -> Unit,
+    onDismiss: () -> Unit = {},
+    permissionPermanentlyDenied: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     Card(
         shape = MaterialTheme.shapes.extraLarge,
@@ -153,16 +173,35 @@ internal fun CalendarOptInCard(onEnable: () -> Unit) {
             ) {
                 Text("Connect your calendar", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Show device calendar events here. TaskFlow only reads events and never changes them.",
+                    if (permissionPermanentlyDenied) {
+                        "Calendar access is turned off for TaskFlow in system Settings. " +
+                            "TaskFlow only reads events and never changes them."
+                    } else {
+                        "Show device calendar events here. TaskFlow only reads events and never changes them."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                Button(
-                    onClick = onEnable,
+                Row(
                     modifier = Modifier.padding(top = 4.dp),
-                    shape = MaterialTheme.shapes.large,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Allow calendar access")
+                    Button(
+                        onClick = onEnable,
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        Text(
+                            if (permissionPermanentlyDenied) {
+                                "Open Settings"
+                            } else {
+                                "Allow calendar access"
+                            },
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Not now")
+                    }
                 }
             }
         }
@@ -180,7 +219,7 @@ private fun CalendarEventCard(
     val background = tint.copy(alpha = 0.14f).compositeOver(colors.surfaceBright)
     Card(
         onClick = onClick,
-        modifier = modifier.semantics {
+        modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = "Calendar event: ${event.title.ifBlank { "Untitled event" }}, ${event.timelineTimeLabel()}. Opens in calendar."
         },
         // Same large (24dp) radius as the task cards beside it in
@@ -246,7 +285,8 @@ internal fun openCalendarEvent(context: Context, event: CalendarEvent) {
         .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
     try {
         context.startActivity(intent)
-    } catch (exception: android.content.ActivityNotFoundException) {
+    } catch (exception: Exception) {
+        // No calendar app, or it refused the event URI.
         Toast.makeText(context, "No calendar app is available to open this event.", Toast.LENGTH_SHORT).show()
     }
 }
@@ -259,7 +299,16 @@ internal fun openCalendarEvent(context: Context, event: CalendarEvent) {
  */
 internal fun openNewCalendarEvent(context: Context, date: LocalDate) {
     val zone = ZoneId.systemDefault()
-    val begin = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+    // 9am on the chosen day, unless that's today and already past:
+    // then the next full hour, so the preset isn't born overdue.
+    val now = java.time.ZonedDateTime.now(zone)
+    val nineAm = date.atTime(9, 0).atZone(zone)
+    val begin = if (date == now.toLocalDate() && !nineAm.isAfter(now)) {
+        now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+            .toInstant().toEpochMilli()
+    } else {
+        nineAm.toInstant().toEpochMilli()
+    }
     val intent = Intent(Intent.ACTION_INSERT)
         .setData(android.provider.CalendarContract.Events.CONTENT_URI)
         .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
@@ -269,7 +318,7 @@ internal fun openNewCalendarEvent(context: Context, date: LocalDate) {
         )
     try {
         context.startActivity(intent)
-    } catch (exception: android.content.ActivityNotFoundException) {
+    } catch (exception: Exception) {
         Toast.makeText(context, "No calendar app is available to add an event.", Toast.LENGTH_SHORT).show()
     }
 }

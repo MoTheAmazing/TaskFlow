@@ -55,13 +55,15 @@ class CalendarEventReader(context: Context) {
                 val calendarColor = it.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_COLOR)
                 buildList {
                     while (it.moveToNext()) {
-                        val color = if (!it.isNull(eventColor)) {
-                            it.getInt(eventColor)
-                        } else if (!it.isNull(calendarColor)) {
-                            it.getInt(calendarColor)
-                        } else {
-                            null
-                        }
+                        val color = normalizeCalendarColor(
+                            if (!it.isNull(eventColor)) {
+                                it.getInt(eventColor)
+                            } else if (!it.isNull(calendarColor)) {
+                                it.getInt(calendarColor)
+                            } else {
+                                null
+                            },
+                        )
                         add(
                             CalendarEvent(
                                 id = it.getLong(eventId),
@@ -76,8 +78,11 @@ class CalendarEventReader(context: Context) {
                     }
                 }
             }
-        } catch (exception: SecurityException) {
-            Log.w(TAG, "Calendar permission is no longer available", exception)
+        } catch (exception: Exception) {
+            // SecurityException if permission was revoked mid-query;
+            // OEM providers can also throw on columns/selections they
+            // don't support. Either way: no events, never a crash.
+            Log.w(TAG, "Calendar events could not be read", exception)
             emptyList()
         }
     }
@@ -110,15 +115,19 @@ class CalendarEventReader(context: Context) {
                                 id = it.getLong(id),
                                 name = it.getString(name)?.takeIf { n -> n.isNotBlank() }
                                     ?: "Calendar",
-                                color = if (it.isNull(color)) null else it.getInt(color),
+                                color = if (it.isNull(color)) {
+                                    null
+                                } else {
+                                    normalizeCalendarColor(it.getInt(color))
+                                },
                                 accountName = it.getString(account),
                             ),
                         )
                     }
                 }.distinctBy { it.id }
             }
-        } catch (exception: SecurityException) {
-            Log.w(TAG, "Calendar permission is no longer available", exception)
+        } catch (exception: Exception) {
+            Log.w(TAG, "Calendars could not be read", exception)
             emptyList()
         }
     }

@@ -34,6 +34,7 @@ class ThemePreferences(context: Context) {
     private val dailyBriefEnabledKey = booleanPreferencesKey("daily_brief_enabled")
     private val taskRemindersEnabledKey = booleanPreferencesKey("task_reminders_enabled")
     private val calendarEventsEnabledKey = booleanPreferencesKey("calendar_events_enabled")
+    private val calendarOptInDismissedKey = booleanPreferencesKey("calendar_opt_in_dismissed")
     private val hiddenCalendarIdsKey = stringSetPreferencesKey("hidden_calendar_ids")
     private val expandedCalendarAccountsKey = stringSetPreferencesKey("expanded_calendar_accounts")
     private val collapsedCalendarAccountsKey = stringSetPreferencesKey("collapsed_calendar_accounts")
@@ -77,6 +78,12 @@ class ThemePreferences(context: Context) {
     }
     val calendarEventsEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[calendarEventsEnabledKey] ?: false
+    }
+    /** "Not now" on the Today opt-in card: don't nag again. Cleared
+     * when calendar access is turned on, so a later permission revoke
+     * can explain itself with the card again. */
+    val calendarOptInDismissed: Flow<Boolean> = store.data.map { preferences ->
+        preferences[calendarOptInDismissedKey] ?: false
     }
     /** Device calendars the user hid in Settings > Calendar (e.g. holidays). */
     val hiddenCalendarIds: Flow<Set<Long>> = store.data.map { preferences ->
@@ -142,7 +149,14 @@ class ThemePreferences(context: Context) {
     }
 
     suspend fun setCalendarEventsEnabled(enabled: Boolean) {
-        store.edit { it[calendarEventsEnabledKey] = enabled }
+        store.edit { preferences ->
+            preferences[calendarEventsEnabledKey] = enabled
+            if (enabled) preferences[calendarOptInDismissedKey] = false
+        }
+    }
+
+    suspend fun setCalendarOptInDismissed(dismissed: Boolean) {
+        store.edit { it[calendarOptInDismissedKey] = dismissed }
     }
 
     suspend fun setCalendarHidden(calendarId: Long, hidden: Boolean) {

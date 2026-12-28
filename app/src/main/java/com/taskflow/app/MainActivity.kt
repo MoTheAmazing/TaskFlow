@@ -190,16 +190,27 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         true,
     )
-    val calendarEventsEnabled = themePreferences.calendarEventsEnabled.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        false,
-    )
-    val hiddenCalendarIds = themePreferences.hiddenCalendarIds.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptySet(),
-    )
+    // Nullable until DataStore first emits: a false/empty initial
+    // value flashed the opt-in card (and briefly un-hid hidden
+    // calendars) on every cold start for users who had set them up.
+    val calendarEventsEnabled: StateFlow<Boolean?> =
+        themePreferences.calendarEventsEnabled.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            null,
+        )
+    val calendarOptInDismissed: StateFlow<Boolean?> =
+        themePreferences.calendarOptInDismissed.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            null,
+        )
+    val hiddenCalendarIds: StateFlow<Set<Long>?> =
+        themePreferences.hiddenCalendarIds.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            null,
+        )
     val expandedCalendarAccounts = themePreferences.expandedCalendarAccounts.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -398,6 +409,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCalendarEventsEnabled(enabled: Boolean) {
         viewModelScope.launch { themePreferences.setCalendarEventsEnabled(enabled) }
+    }
+
+    fun setCalendarOptInDismissed(dismissed: Boolean) {
+        viewModelScope.launch { themePreferences.setCalendarOptInDismissed(dismissed) }
     }
 
     fun setCalendarHidden(calendarId: Long, hidden: Boolean) {

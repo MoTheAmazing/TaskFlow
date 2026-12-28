@@ -82,7 +82,60 @@ fun CalendarEvent.occursOn(date: LocalDate, zone: ZoneId): Boolean {
             date == startDate
         }
     }
+    // Zero-length (or corrupt end-before-start) timed events belong to
+    // their start day; the overlap test below would drop one starting
+    // exactly at midnight from every day.
+    if (endMillis <= startMillis) {
+        return Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate() == date
+    }
     val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
     val nextDayStart = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     return startMillis < nextDayStart && endMillis > dayStart
+}
+
+/**
+ * Provider colours are sometimes 0 (unset) or carry a stray alpha;
+ * normalise to an opaque colour or null so icons/dots never render
+ * invisible.
+ */
+fun normalizeCalendarColor(color: Int?): Int? =
+    color?.takeIf { it != 0 }?.let { it or 0xFF000000.toInt() }
+
+/**
+ * Events grouped by each day they occur on, clamped to
+ * [rangeStart, rangeEndExclusive). Built once per event list so feed
+ * sections and strip dots look their day up instead of every visible
+ * section filtering the whole (potentially months-long) event list.
+ */
+fun groupEventsByDay(
+    events: List<CalendarEvent>,
+    rangeStart: LocalDate,
+    rangeEndExclusive: LocalDate,
+    zone: ZoneId,
+): Map<LocalDate, List<CalendarEvent>> {
+    if (events.isEmpty() || rangeEndExclusive <= rangeStart) return emptyMap()
+    val byDay = mutableMapOf<LocalDate, MutableList<CalendarEvent>>()
+    for (event in events) {
+        val (first, lastExclusive) = if (event.allDay) {
+            val start = Instant.ofEpochMilli(event.startMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            val end = Instant.ofEpochMilli(event.endMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            start to if (end > start) end else start.plusDays(1)
+        } else if (event.endMillis <= event.startMillis) {
+            val start = Instant.ofEpochMilli(event.startMillis).atZone(zone).toLocalDate()
+            start to start.plusDays(1)
+        } else {
+            val start = Instant.ofEpochMilli(event.startMillis).atZone(zone).toLocalDate()
+            // End is exclusive: an event ending exactly at midnight
+            // does not occur on that next day.
+            val last = Instant.ofEpochMilli(event.endMillis - 1).atZone(zone).toLocalDate()
+            start to last.plusDays(1)
+        }
+        var day = maxOf(first, rangeStart)
+        val stop = minOf(lastExclusive, rangeEndExclusive)
+        while (day < stop) {
+            byDay.getOrPut(day) { mutableListOf() } += event
+            day = day.plusDays(1)
+        }
+    }
+    return byDay
 }

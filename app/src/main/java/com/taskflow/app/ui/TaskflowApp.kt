@@ -1,6 +1,9 @@
 package com.taskflow.app.ui
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -71,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -108,6 +112,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
     val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
     val calendarEventsEnabled by viewModel.calendarEventsEnabled.collectAsState()
+    val calendarOptInDismissed by viewModel.calendarOptInDismissed.collectAsState()
     val hiddenCalendarIds by viewModel.hiddenCalendarIds.collectAsState()
     val expandedCalendarAccounts by viewModel.expandedCalendarAccounts.collectAsState()
     val collapsedCalendarAccounts by viewModel.collapsedCalendarAccounts.collectAsState()
@@ -126,10 +131,15 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             ) == PackageManager.PERMISSION_GRANTED,
         )
     }
+    // Set when a permission request comes back denied, so a
+    // permanent denial (no rationale, system auto-denies further
+    // requests) can route to app Settings instead of a dead button.
+    var calendarPermissionDenied by remember(context) { mutableStateOf(false) }
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         calendarPermissionGranted = granted
+        calendarPermissionDenied = !granted
         viewModel.setCalendarEventsEnabled(granted)
     }
     LifecycleResumeEffect(calendarEventsEnabled, context) {
@@ -137,19 +147,38 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             context,
             Manifest.permission.READ_CALENDAR,
         ) == PackageManager.PERMISSION_GRANTED
-        if (!calendarPermissionGranted && calendarEventsEnabled) {
+        if (calendarPermissionGranted) calendarPermissionDenied = false
+        if (!calendarPermissionGranted && calendarEventsEnabled == true) {
             viewModel.setCalendarEventsEnabled(false)
         }
         onPauseOrDispose { }
     }
+    val activity = context as? MainActivity
+    val calendarPermissionPermanentlyDenied = !calendarPermissionGranted &&
+        calendarPermissionDenied && activity != null &&
+        !ActivityCompat.shouldShowRequestPermissionRationale(
+            activity,
+            Manifest.permission.READ_CALENDAR,
+        )
     val enableCalendar = {
-        if (calendarPermissionGranted) {
-            viewModel.setCalendarEventsEnabled(true)
-        } else {
-            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+        when {
+            calendarPermissionGranted -> viewModel.setCalendarEventsEnabled(true)
+            calendarPermissionPermanentlyDenied -> {
+                // The system would auto-deny another request without
+                // showing anything; app Settings is the only route.
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null),
+                        ),
+                    )
+                }
+            }
+            else -> calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
         }
     }
-    val calendarAccessAvailable = calendarPermissionGranted && calendarEventsEnabled
+    val calendarAccessAvailable = calendarPermissionGranted && calendarEventsEnabled == true
     HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
     val loadedAppearance = appearance
@@ -720,7 +749,16 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onAdd = addTask,
                             calendarEnabled = calendarAccessAvailable,
                             hiddenCalendarIds = hiddenCalendarIds,
+                            // Only once both prefs have loaded, and
+                            // never again after "Not now".
+                            showCalendarOptIn = calendarEventsEnabled == false &&
+                                calendarOptInDismissed == false,
                             onEnableCalendar = enableCalendar,
+                            onDismissCalendarOptIn = {
+                                viewModel.setCalendarOptInDismissed(true)
+                            },
+                            calendarPermissionPermanentlyDenied =
+                                calendarPermissionPermanentlyDenied,
                             onOpenEvent = { openCalendarEvent(context, it) },
                             retapTick = retapTick,
                         )
@@ -797,11 +835,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onBlurEnabledChange = viewModel::setBlurEnabled,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
-                            calendarEventsEnabled = calendarEventsEnabled,
+                            calendarEventsEnabled = calendarEventsEnabled == true,
+                            calendarPermissionPermanentlyDenied =
+                                calendarPermissionPermanentlyDenied,
                             onCalendarEventsEnabledChange = { enabled ->
                                 if (enabled) enableCalendar() else viewModel.setCalendarEventsEnabled(false)
                             },
-                            hiddenCalendarIds = hiddenCalendarIds,
+                            hiddenCalendarIds = hiddenCalendarIds.orEmpty(),
                             onCalendarHiddenChange = viewModel::setCalendarHidden,
                             expandedCalendarAccounts = expandedCalendarAccounts,
                             collapsedCalendarAccounts = collapsedCalendarAccounts,
