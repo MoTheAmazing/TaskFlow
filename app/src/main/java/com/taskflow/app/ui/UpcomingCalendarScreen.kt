@@ -1,6 +1,9 @@
 package com.taskflow.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,14 +34,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -365,11 +373,10 @@ internal fun UpcomingCalendarScreen(
             }
         }
 
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 8.dp, bottom = FEED_BOTTOM_CLEARANCE),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -438,6 +445,47 @@ internal fun UpcomingCalendarScreen(
                         emptyTitle = "Nothing planned",
                         emptyMessage = "Tasks and calendar events for this day will appear here.",
                     )
+                }
+            }
+        }
+        }
+        val showBackToToday by remember {
+            derivedStateOf { listState.firstVisibleItemIndex > 6 }
+        }
+        AnimatedVisibility(
+            visible = showBackToToday,
+            enter = fadeIn(Motion.fade(180)) + slideInVertically(Motion.standard()) { it / 2 },
+            exit = fadeOut(Motion.fade(140)) + slideOutVertically(Motion.standard()) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 176.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = colors.surfaceContainerHigh,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        selectedDateText = today.toString()
+                        stripWeekStartText =
+                            today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                                .toString()
+                        scrollToDay(today)
+                    }
+                    .semantics { contentDescription = "Back to today" },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.ArrowUpward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text("Today", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
