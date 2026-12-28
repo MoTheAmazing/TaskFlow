@@ -1005,6 +1005,8 @@ private fun AboutSettingsPage() {
     val lastCheckMs by updatePreferences.lastCheckMs.collectAsState(initial = 0L)
     val previewBuildsEnabled by updatePreferences.previewBuildsEnabled
         .collectAsState(initial = false)
+    val autoCheckEnabled by updatePreferences.autoCheckEnabled
+        .collectAsState(initial = true)
     var checkingForUpdate by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<Pair<UpdateInfo, Boolean>?>(null) }
     var dialogPreview by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -1096,6 +1098,17 @@ private fun AboutSettingsPage() {
                     }
                 }
             },
+        )
+        Spacer(Modifier.height(2.dp))
+        ToggleCard(
+            title = "Automatic update checks",
+            subtitle = "Check for a new version when the app opens",
+            checked = autoCheckEnabled,
+            onCheckedChange = { enabled ->
+                view.tickHaptic()
+                scope.launch { updatePreferences.setAutoCheckEnabled(enabled) }
+            },
+            position = SegmentPosition.MIDDLE,
         )
         Spacer(Modifier.height(2.dp))
         SettingsRow(
