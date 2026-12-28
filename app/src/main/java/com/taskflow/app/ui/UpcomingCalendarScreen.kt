@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +54,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -143,7 +145,8 @@ internal fun UpcomingCalendarScreen(
             feedStartText = monday.toString()
             feedDayCount = INITIAL_FEED_DAYS
             val index = ChronoUnit.DAYS.between(monday, day).toInt()
-            scope.launch { listState.animateScrollToItem(index, scrollOffsetPx) }
+            // Re-anchored feed: land directly, no second animation.
+            scope.launch { listState.scrollToItem(index, scrollOffsetPx) }
             return
         }
         val index = ChronoUnit.DAYS.between(feedStart, day).toInt()
@@ -151,6 +154,21 @@ internal fun UpcomingCalendarScreen(
             feedDayCount = index + INITIAL_FEED_DAYS
         }
         scope.launch {
+            // One continuous scroll: animateScrollToItem to a far item
+            // jumps near the target first, then animates (two
+            // movements via a random day). Scroll by the estimated
+            // distance in a single animation, then settle exactly.
+            val info = listState.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull()
+            val distance = if (first != null && info.visibleItemsInfo.isNotEmpty()) {
+                val avgHeight = info.visibleItemsInfo.map { it.size }.average().toFloat()
+                (index - first.index) * avgHeight - first.offset
+            } else {
+                0f
+            }
+            if (kotlin.math.abs(distance) > info.viewportSize.height) {
+                listState.animateScrollBy(distance, Motion.fade(650))
+            }
             listState.animateScrollToItem(index, scrollOffsetPx)
         }
     }
@@ -189,13 +207,12 @@ internal fun UpcomingCalendarScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(
-                start = 22.dp,
-                end = 22.dp,
-                top = topContentPadding(marginBelowBar = 16.dp),
-            ),
+            .padding(top = pageTopPadding()),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 22.dp),
+        ) {
             Text(
                 "Coming up",
                 style = MaterialTheme.typography.headlineMedium,
@@ -224,7 +241,7 @@ internal fun UpcomingCalendarScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(colors.background)
-                .padding(top = 4.dp, bottom = 8.dp),
+                .padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AnimatedContent(
@@ -385,7 +402,7 @@ internal fun UpcomingCalendarScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = FEED_BOTTOM_CLEARANCE),
+            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = FEED_BOTTOM_CLEARANCE),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
         items(
@@ -419,22 +436,30 @@ internal fun UpcomingCalendarScreen(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
-                    onClick = { onAddTaskOnDate(day) },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Add task on " +
-                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
-                    },
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                }
-                IconButton(
                     onClick = { onAddCalendarEvent(day) },
-                    modifier = Modifier.semantics {
+                    modifier = Modifier.size(40.dp).semantics {
                         contentDescription = "Add calendar event on " +
                             day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
                     },
                 ) {
-                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
+                    Icon(
+                        Icons.Rounded.CalendarMonth,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { onAddTaskOnDate(day) },
+                    modifier = Modifier.size(40.dp).semantics {
+                        contentDescription = "Add task on " +
+                            day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", locale))
+                    },
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
                 }
                 if (entries.isEmpty()) {
@@ -456,6 +481,36 @@ internal fun UpcomingCalendarScreen(
                 }
             }
         }
+        }
+        // Scroll-gated melt under the fixed week strip: at rest alpha 0
+        // (first heading sharp), once scrolled the feed fades into the
+        // background under the strip instead of a harsh slice. The
+        // strip itself stays sharp above it.
+        val meltAlpha by remember {
+            derivedStateOf {
+                val offset = if (listState.firstVisibleItemIndex > 0) {
+                    1f
+                } else {
+                    (listState.firstVisibleItemScrollOffset / 72f).coerceIn(0f, 1f)
+                }
+                (offset * 20f).toInt() / 20f
+            }
+        }
+        if (meltAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                colors.background.copy(alpha = meltAlpha),
+                                colors.background.copy(alpha = 0f),
+                            ),
+                        ),
+                    ),
+            )
         }
         val showBackToToday by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 6 }
@@ -495,3 +550,4 @@ internal fun UpcomingCalendarScreen(
         }
     }
 }
+
