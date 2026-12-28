@@ -200,6 +200,16 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         emptySet(),
     )
+    val expandedCalendarAccounts = themePreferences.expandedCalendarAccounts.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        emptySet(),
+    )
+    val collapsedCalendarAccounts = themePreferences.collapsedCalendarAccounts.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        emptySet(),
+    )
     val reminderLead = themePreferences.reminderLead.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -392,6 +402,12 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCalendarHidden(calendarId: Long, hidden: Boolean) {
         viewModelScope.launch { themePreferences.setCalendarHidden(calendarId, hidden) }
+    }
+
+    fun setCalendarAccountExpanded(account: String, expanded: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setCalendarAccountExpanded(account, expanded)
+        }
     }
 
     fun setReminderLead(lead: ReminderLead) {
