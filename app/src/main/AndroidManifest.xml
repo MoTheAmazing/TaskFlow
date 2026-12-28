@@ -31,14 +31,20 @@
                 <action android:name="com.taskflow.app.action.TODAY" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- Deep links: taskflow://new, taskflow://search,
-                 taskflow://today. A new-task link may carry
-                 ?title=...&category=... to prefill the composer;
-                 it never saves on its own. -->
+            <!-- Deep links: taskflow://add (alias new),
+                 taskflow://search, taskflow://today. An add link may
+                 carry ?title=&date=&project=&priority= to prefill
+                 the composer; it never saves on its own. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="taskflow" android:host="add" />
                 <data android:scheme="taskflow" android:host="new" />
                 <data android:scheme="taskflow" android:host="search" />
                 <data android:scheme="taskflow" android:host="today" />
