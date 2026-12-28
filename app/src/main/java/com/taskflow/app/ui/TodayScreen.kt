@@ -48,12 +48,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -67,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taskflow.app.core.data.Task
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.runtime.getValue
@@ -81,6 +82,12 @@ internal fun TodayScreen(
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
     onAdd: () -> Unit,
+    // Hoisted by TaskflowApp so the top bar can read the same scroll
+    // position in its layer phase for the collapsing greeting.
+    listState: LazyListState,
+    greeting: String,
+    collapseProgress: State<Float>,
+    reducedMotion: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val momentum = momentumCounts(allTasks, System.currentTimeMillis())
@@ -142,26 +149,47 @@ internal fun TodayScreen(
         } else {
             null
         }
-    val greeting = when (LocalTime.now().hour) {
-        in 5..11 -> "Good morning,"
-        in 12..16 -> "Good afternoon,"
-        else -> "Good evening,"
-    }
-
     LazyColumn(
-        state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = topContentPadding(marginBelowBar = 16.dp), bottom = FEED_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Column {
+                // Collapsing greeting: every transform is a pure
+                // function of scroll progress, read inside
+                // graphicsLayer so scrolling never recomposes this
+                // header — only the draw layer moves. Layout (and
+                // therefore list spacing and the resting top
+                // padding under the blur strip) never changes, so
+                // there is no jump at either end and reversing
+                // mid-scroll or flinging just retraces the same
+                // curve. See CollapsingGreeting.kt for the geometry.
                 Text(
-                    greeting,
+                    "$greeting,",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.onBackground,
+                    modifier = Modifier.graphicsLayer {
+                        val progress = collapseProgress.value
+                        val scale = greetingScale(progress, reducedMotion)
+                        scaleX = scale
+                        scaleY = scale
+                        // Shrink toward the left gutter the compact
+                        // top-bar greeting lands on, not the centre.
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        translationY = greetingTranslationYDp(progress, reducedMotion).dp.toPx()
+                        alpha = greetingAlpha(progress, reducedMotion)
+                    },
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.graphicsLayer {
+                        val progress = collapseProgress.value
+                        alpha = subtitleAlpha(progress)
+                        translationY = subtitleTranslationYDp(progress, reducedMotion).dp.toPx()
+                    },
+                ) {
                     Text(
                         "Make room for what matters.",
                         style = MaterialTheme.typography.bodyLarge,

@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.expandVertically
@@ -16,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +82,7 @@ import com.taskflow.app.core.update.PreviewCheckResult
 import com.taskflow.app.core.update.UpdateInfo
 import com.taskflow.app.core.update.UpdatePreferences
 import com.taskflow.app.ui.theme.TaskflowTheme
+import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
@@ -508,6 +512,34 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     .padding(innerPadding),
             ) {
                 val density = LocalDensity.current
+                // Collapsing greeting wiring. Today's list state is
+                // hoisted here so the top bar and the large header
+                // read one scroll position; progress is a
+                // derivedStateOf over the first visible item, and
+                // both consumers read it only inside graphicsLayer,
+                // so scrolling recomposes neither. The gate is a
+                // State (never read in composition here) that fades
+                // the compact greeting back to the logo cluster on
+                // other tabs. Reduced motion uses the same system
+                // signal as the blur gate, untouched.
+                val todayListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+                val collapseDistancePx = with(density) { GREETING_COLLAPSE_DISTANCE_DP.dp.toPx() }
+                val todayCollapseProgress = remember(todayListState, collapseDistancePx) {
+                    derivedStateOf {
+                        greetingCollapseProgress(
+                            firstVisibleItemIndex = todayListState.firstVisibleItemIndex,
+                            firstVisibleItemScrollOffsetPx = todayListState.firstVisibleItemScrollOffset,
+                            collapseDistancePx = collapseDistancePx,
+                        )
+                    }
+                }
+                val greetingGate = animateFloatAsState(
+                    targetValue = if (destination == Destination.TODAY) 1f else 0f,
+                    animationSpec = Motion.fade(180),
+                    label = "greetingCollapseGate",
+                )
+                val greeting = greetingForHour(LocalTime.now().hour)
+                val reducedMotion = isReducedMotionEnabled(context)
                 val statusBarTop = with(density) {
                     WindowInsets.statusBars.getTop(density).toDp()
                 }
@@ -624,6 +656,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             onAdd = addTask,
+                            listState = todayListState,
+                            greeting = greeting,
+                            collapseProgress = todayCollapseProgress,
+                            reducedMotion = reducedMotion,
                         )
                         Destination.UPCOMING -> TaskListScreen(
                             title = "Coming up",
@@ -779,6 +815,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             else -> closeProject()
                         }
                     },
+                    compactTitle = greeting,
+                    collapseProgress = todayCollapseProgress,
+                    collapseGate = greetingGate,
+                    reducedMotion = reducedMotion,
                 )
                 }
                 AnimatedVisibility(
