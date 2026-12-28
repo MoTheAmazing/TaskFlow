@@ -69,6 +69,10 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -76,7 +80,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.taskflow.app.MainActivity
 import com.taskflow.app.ShortcutAction
@@ -455,17 +458,36 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         }
         viewModel.consumeShortcutRequest(request.id)
     }
-    BackHandler(
-        enabled = destination == Destination.SEARCH ||
-            destination == Destination.SETTINGS ||
-            destination == Destination.PROJECT_TASKS,
-    ) {
-        when (destination) {
-            Destination.SEARCH -> closeSearch()
-            Destination.SETTINGS -> settingsBack()
-            else -> closeProject()
-        }
+    // Predictive back (Sameer navigation.md, adapted without a
+    // Nav3 rewrite): detail destinations scrub with the gesture —
+    // elastic slide from either edge, scale, rounded corners —
+    // over the real back-target screen, dimmed/blurred as an
+    // underlay. Composer keeps its own BackHandler: scrubbing the
+    // morph would fight the keyboard/input-lockout machinery, so
+    // this handler disables itself while the composer is open.
+    val predictiveBack = remember { PredictiveBackState() }
+    val predictiveEnabled = destination == Destination.SEARCH ||
+        destination == Destination.SETTINGS ||
+        destination == Destination.PROJECT_TASKS
+    val backTarget = when (destination) {
+        Destination.SEARCH -> searchOrigin
+        Destination.SETTINGS ->
+            if (settingsPage != SettingsPage.ROOT) Destination.SETTINGS
+            else previousDestination
+        else -> Destination.PROJECTS
     }
+    PredictiveBackController(
+        state = predictiveBack,
+        enabled = predictiveEnabled,
+        composerVisible = showComposer,
+        onBack = {
+            when (destination) {
+                Destination.SEARCH -> closeSearch()
+                Destination.SETTINGS -> settingsBack()
+                else -> closeProject()
+            }
+        },
+    )
 
     TaskflowTheme(colorTheme = colorTheme, darkTheme = darkTheme, useSystemFont = useSystemFont) {
       CompositionLocalProvider(
@@ -494,22 +516,253 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         // uniformBlur dropping its modifier at radius 0 changed
         // the modifier chain structure on every toggle — both
         // read as jank/ghosting during spam.
+        val destinationContent: @Composable (Destination, SettingsPage) -> Unit =
+            { target, page ->
+                when (target) {
+                    Destination.TODAY -> TodayScreen(
+                        tasks = tasks.filter {
+                            !it.isCompleted &&
+                                (it.dueAt == null || isToday(it.dueAt) || it.dueAt < System.currentTimeMillis())
+                        },
+                        allTasks = tasks,
+                        onComplete = completeTask,
+                        onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
+                        onDelete = deleteTask,
+                        onAdd = addTask,
+                        calendarEnabled = calendarAccessAvailable,
+                        hiddenCalendarIds = hiddenCalendarIds,
+                        showCalendarOptIn = calendarEventsEnabled == false &&
+                            calendarOptInDismissed == false,
+                        onEnableCalendar = enableCalendar,
+                        onDismissCalendarOptIn = {
+                            viewModel.setCalendarOptInDismissed(true)
+                        },
+                        calendarPermissionPermanentlyDenied =
+                            calendarPermissionPermanentlyDenied,
+                        onOpenEvent = { openCalendarEvent(context, it) },
+                        retapTick = retapTick,
+                    )
+                    Destination.UPCOMING -> UpcomingCalendarScreen(
+                        tasks = tasks,
+                        calendarEnabled = calendarAccessAvailable,
+                        hiddenCalendarIds = hiddenCalendarIds,
+                        onAddTaskOnDate = addTaskOnDate,
+                        onAddCalendarEvent = { date -> openNewCalendarEvent(context, date) },
+                        retapTick = retapTick,
+                        onComplete = completeTask,
+                        onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
+                        onDelete = deleteTask,
+                        onOpenEvent = { openCalendarEvent(context, it) },
+                    )
+                    Destination.PROJECTS -> ProjectsScreen(
+                        projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
+                        tasks = tasks,
+                        onOpenProject = { category ->
+                            selectedProject = category
+                            destination = Destination.PROJECT_TASKS
+                        },
+                        onAddProject = viewModel::addProject,
+                        onDeleteProject = viewModel::removeProject,
+                        onAddTask = addTaskToProject,
+                    )
+                    Destination.PROJECT_TASKS -> TaskListScreen(
+                        title = selectedProject ?: "Project",
+                        subtitle = "Tasks in this project, ordered by due date.",
+                        tasks = tasks.filter { it.category == selectedProject }
+                            .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
+                        onComplete = completeTask,
+                        onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
+                        onDelete = deleteTask,
+                        emptyTitle = "No tasks yet",
+                        emptyMessage = "Tasks you add to this project will appear here.",
+                    )
+                    Destination.COMPLETED -> TaskListScreen(
+                        title = "All caught up",
+                        subtitle = "Look at everything you’ve moved forward.",
+                        tasks = tasks.filter { it.isCompleted },
+                        onComplete = completeTask,
+                        onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
+                        onDelete = deleteTask,
+                    )
+                    Destination.SETTINGS -> SettingsScreen(
+                        colorTheme = colorTheme,
+                        onColorThemeChange = viewModel::setColorTheme,
+                        darkTheme = darkTheme,
+                        onDarkThemeChange = viewModel::setDarkTheme,
+                        floatingNavigation = floatingNavigation,
+                        onFloatingNavigationChange = viewModel::setFloatingNavigation,
+                        taskRemindersEnabled = taskRemindersEnabled,
+                        onTaskRemindersEnabledChange = { enabled ->
+                            viewModel.setTaskRemindersEnabled(enabled)
+                            if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                        },
+                        dailyBriefEnabled = dailyBriefEnabled,
+                        onDailyBriefEnabledChange = { enabled ->
+                            viewModel.setDailyBriefEnabled(enabled)
+                            if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
+                        },
+                        reminderLead = reminderLead,
+                        onReminderLeadChange = viewModel::setReminderLead,
+                        briefMorningMinutes = briefMorningMinutes,
+                        onBriefMorningMinutesChange = viewModel::setBriefMorningMinutes,
+                        briefAfternoonMinutes = briefAfternoonMinutes,
+                        onBriefAfternoonMinutesChange = viewModel::setBriefAfternoonMinutes,
+                        hapticsEnabled = hapticsEnabled,
+                        onHapticsEnabledChange = viewModel::setHapticsEnabled,
+                        useSystemFont = useSystemFont,
+                        onUseSystemFontChange = viewModel::setUseSystemFont,
+                        blurEnabled = blurEnabledPref,
+                        onBlurEnabledChange = viewModel::setBlurEnabled,
+                        currentPage = page,
+                        onPageChange = { settingsPage = it },
+                        calendarEventsEnabled = calendarEventsEnabled == true,
+                        calendarPermissionPermanentlyDenied =
+                            calendarPermissionPermanentlyDenied,
+                        onCalendarEventsEnabledChange = { enabled ->
+                            if (enabled) enableCalendar() else viewModel.setCalendarEventsEnabled(false)
+                        },
+                        hiddenCalendarIds = hiddenCalendarIds.orEmpty(),
+                        onCalendarHiddenChange = viewModel::setCalendarHidden,
+                        expandedCalendarAccounts = expandedCalendarAccounts,
+                        collapsedCalendarAccounts = collapsedCalendarAccounts,
+                        onCalendarAccountExpandedChange =
+                            viewModel::setCalendarAccountExpanded,
+                        onExportBackup = viewModel::exportBackupJson,
+                        onImportBackup = viewModel::importBackup,
+                    )
+                    Destination.SEARCH -> {
+                        val matchingTasks = if (query.isBlank()) {
+                            emptyList()
+                        } else {
+                            tasks.filter { task ->
+                                task.title.contains(query, ignoreCase = true) ||
+                                    task.description.contains(query, ignoreCase = true) ||
+                                    task.category.contains(query, ignoreCase = true)
+                            }.sortedBy { it.isCompleted }
+                        }
+                        val matchingProjects = if (query.isBlank()) {
+                            emptyList()
+                        } else {
+                            (savedProjects + tasks.map { it.category })
+                                .distinct()
+                                .filter { it.contains(query, ignoreCase = true) }
+                                .sortedBy { it.lowercase() }
+                        }
+                        SearchScreen(
+                            query = query,
+                            onQueryChange = { query = it },
+                            tasks = matchingTasks,
+                            projects = matchingProjects,
+                            allTasks = tasks,
+                            onComplete = completeTask,
+                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
+                            onDelete = deleteTask,
+                            onOpenProject = { category ->
+                                selectedProject = category
+                                query = ""
+                                destination = Destination.PROJECT_TASKS
+                            },
+                        )
+                    }
+                }
+            }
         val showFloatingNav = destination != Destination.SETTINGS &&
             destination != Destination.SEARCH && floatingNavigation
         Box(modifier = Modifier.fillMaxSize()) {
-            Scaffold(
-                modifier = if (blurEnabled) {
-                    Modifier.graphicsLayer {
-                        val r = 18.dp.toPx() *
-                            morphState.progress.value.coerceIn(0f, 1f)
-                        renderEffect = if (r > 0.5f) {
-                            BlurEffect(r, r, TileMode.Decal)
-                        } else {
-                            null
+            // Underlay: the real back-target screen, composed only
+            // while the predictive gesture is active, dimmed and
+            // blurred (Sameer's UnderlayBlur: 0.25 dim, 12dp blur,
+            // both clearing as progress completes), scaling up
+            // from 0.96. Non-interactive and semantics-cleared: it
+            // is a peek, not a second live screen.
+            if (predictiveBack.active && predictiveEnabled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clearAndSetSemantics { }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent().changes.forEach { it.consume() }
+                                }
+                            }
                         }
+                        .graphicsLayer {
+                            val p = predictiveBack.progress.value.coerceIn(0f, 1f)
+                            val scale = predictiveUnderlayScale(p)
+                            scaleX = scale
+                            scaleY = scale
+                            val blurPx = if (blurEnabled) {
+                                predictiveUnderlayBlurDp(p).dp.toPx()
+                            } else {
+                                0f
+                            }
+                            renderEffect = if (blurPx > 0.5f) {
+                                BlurEffect(blurPx, blurPx, TileMode.Decal)
+                            } else {
+                                null
+                            }
+                        },
+                ) {
+                    destinationContent(
+                        backTarget,
+                        if (backTarget == Destination.SETTINGS) {
+                            SettingsPage.ROOT
+                        } else {
+                            settingsPage
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                drawRect(
+                                    Color.Black.copy(
+                                        alpha = predictiveUnderlayDim(
+                                            predictiveBack.progress.value,
+                                        ),
+                                    ),
+                                )
+                            },
+                    )
+                }
+            }
+            Scaffold(
+                modifier = Modifier.graphicsLayer {
+                    // Composer backdrop blur (progress read in the
+                    // layer phase, as before) plus the predictive
+                    // back transform on the whole detail page:
+                    // elastic slide away from the swipe edge,
+                    // scale down, corners rounding to 32dp.
+                    val r = if (blurEnabled) {
+                        18.dp.toPx() *
+                            morphState.progress.value.coerceIn(0f, 1f)
+                    } else {
+                        0f
                     }
-                } else {
-                    Modifier
+                    renderEffect = if (r > 0.5f) {
+                        BlurEffect(r, r, TileMode.Decal)
+                    } else {
+                        null
+                    }
+                    val p = predictiveBack.progress.value.coerceIn(0f, 1f)
+                    if (p > 0f) {
+                        val reduced = isReducedMotionEnabled(context)
+                        translationX = predictiveTranslationFraction(
+                            p,
+                            predictiveBack.edge,
+                            reduced,
+                        ) * size.width
+                        val scale = predictiveScale(p, reduced)
+                        scaleX = scale
+                        scaleY = scale
+                        clip = true
+                        shape = RoundedCornerShape(
+                            predictiveCornerDp(p, reduced).dp,
+                        )
+                        shadowElevation = 16.dp.toPx() *
+                            predictiveEased(p)
+                    }
                 },
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal),
@@ -736,155 +989,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     label = "destination",
                     modifier = Modifier.fillMaxSize(),
                 ) { target ->
-                    when (target) {
-                        Destination.TODAY -> TodayScreen(
-                            tasks = tasks.filter {
-                                !it.isCompleted &&
-                                    (it.dueAt == null || isToday(it.dueAt) || it.dueAt < System.currentTimeMillis())
-                            },
-                            allTasks = tasks,
-                            onComplete = completeTask,
-                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
-                            onDelete = deleteTask,
-                            onAdd = addTask,
-                            calendarEnabled = calendarAccessAvailable,
-                            hiddenCalendarIds = hiddenCalendarIds,
-                            // Only once both prefs have loaded, and
-                            // never again after "Not now".
-                            showCalendarOptIn = calendarEventsEnabled == false &&
-                                calendarOptInDismissed == false,
-                            onEnableCalendar = enableCalendar,
-                            onDismissCalendarOptIn = {
-                                viewModel.setCalendarOptInDismissed(true)
-                            },
-                            calendarPermissionPermanentlyDenied =
-                                calendarPermissionPermanentlyDenied,
-                            onOpenEvent = { openCalendarEvent(context, it) },
-                            retapTick = retapTick,
-                        )
-                        Destination.UPCOMING -> UpcomingCalendarScreen(
-                            tasks = tasks,
-                            calendarEnabled = calendarAccessAvailable,
-                            hiddenCalendarIds = hiddenCalendarIds,
-                            onAddTaskOnDate = addTaskOnDate,
-                            onAddCalendarEvent = { date -> openNewCalendarEvent(context, date) },
-                            retapTick = retapTick,
-                            onComplete = completeTask,
-                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
-                            onDelete = deleteTask,
-                            onOpenEvent = { openCalendarEvent(context, it) },
-                        )
-                        Destination.PROJECTS -> ProjectsScreen(
-                            projects = (savedProjects + tasks.map { it.category }).distinct().sortedBy { it.lowercase() },
-                            tasks = tasks,
-                            onOpenProject = { category ->
-                                selectedProject = category
-                                destination = Destination.PROJECT_TASKS
-                            },
-                            onAddProject = viewModel::addProject,
-                            onDeleteProject = viewModel::removeProject,
-                            onAddTask = addTaskToProject,
-                        )
-                        Destination.PROJECT_TASKS -> TaskListScreen(
-                            title = selectedProject ?: "Project",
-                            subtitle = "Tasks in this project, ordered by due date.",
-                            tasks = tasks.filter { it.category == selectedProject }
-                                .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
-                            onComplete = completeTask,
-                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
-                            onDelete = deleteTask,
-                            emptyTitle = "No tasks yet",
-                            emptyMessage = "Tasks you add to this project will appear here.",
-                        )
-                        Destination.COMPLETED -> TaskListScreen(
-                            title = "All caught up",
-                            subtitle = "Look at everything you’ve moved forward.",
-                            tasks = tasks.filter { it.isCompleted },
-                            onComplete = completeTask,
-                            onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
-                            onDelete = deleteTask,
-                        )
-                        Destination.SETTINGS -> SettingsScreen(
-                            colorTheme = colorTheme,
-                            onColorThemeChange = viewModel::setColorTheme,
-                            darkTheme = darkTheme,
-                            onDarkThemeChange = viewModel::setDarkTheme,
-                            floatingNavigation = floatingNavigation,
-                            onFloatingNavigationChange = viewModel::setFloatingNavigation,
-                            taskRemindersEnabled = taskRemindersEnabled,
-                            onTaskRemindersEnabledChange = { enabled ->
-                                viewModel.setTaskRemindersEnabled(enabled)
-                                if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
-                            },
-                            dailyBriefEnabled = dailyBriefEnabled,
-                            onDailyBriefEnabledChange = { enabled ->
-                                viewModel.setDailyBriefEnabled(enabled)
-                                if (enabled) (context as? MainActivity)?.requestReminderPermissionIfNeeded()
-                            },
-                            reminderLead = reminderLead,
-                            onReminderLeadChange = viewModel::setReminderLead,
-                            briefMorningMinutes = briefMorningMinutes,
-                            onBriefMorningMinutesChange = viewModel::setBriefMorningMinutes,
-                            briefAfternoonMinutes = briefAfternoonMinutes,
-                            onBriefAfternoonMinutesChange = viewModel::setBriefAfternoonMinutes,
-                            hapticsEnabled = hapticsEnabled,
-                            onHapticsEnabledChange = viewModel::setHapticsEnabled,
-                            useSystemFont = useSystemFont,
-                            onUseSystemFontChange = viewModel::setUseSystemFont,
-                            blurEnabled = blurEnabledPref,
-                            onBlurEnabledChange = viewModel::setBlurEnabled,
-                            currentPage = settingsPage,
-                            onPageChange = { settingsPage = it },
-                            calendarEventsEnabled = calendarEventsEnabled == true,
-                            calendarPermissionPermanentlyDenied =
-                                calendarPermissionPermanentlyDenied,
-                            onCalendarEventsEnabledChange = { enabled ->
-                                if (enabled) enableCalendar() else viewModel.setCalendarEventsEnabled(false)
-                            },
-                            hiddenCalendarIds = hiddenCalendarIds.orEmpty(),
-                            onCalendarHiddenChange = viewModel::setCalendarHidden,
-                            expandedCalendarAccounts = expandedCalendarAccounts,
-                            collapsedCalendarAccounts = collapsedCalendarAccounts,
-                            onCalendarAccountExpandedChange =
-                                viewModel::setCalendarAccountExpanded,
-                            onExportBackup = viewModel::exportBackupJson,
-                            onImportBackup = viewModel::importBackup,
-                        )
-                        Destination.SEARCH -> {
-                            val matchingTasks = if (query.isBlank()) {
-                                emptyList()
-                            } else {
-                                tasks.filter { task ->
-                                    task.title.contains(query, ignoreCase = true) ||
-                                        task.description.contains(query, ignoreCase = true) ||
-                                        task.category.contains(query, ignoreCase = true)
-                                }.sortedBy { it.isCompleted }
-                            }
-                            val matchingProjects = if (query.isBlank()) {
-                                emptyList()
-                            } else {
-                                (savedProjects + tasks.map { it.category })
-                                    .distinct()
-                                    .filter { it.contains(query, ignoreCase = true) }
-                                    .sortedBy { it.lowercase() }
-                            }
-                            SearchScreen(
-                                query = query,
-                                onQueryChange = { query = it },
-                                tasks = matchingTasks,
-                                projects = matchingProjects,
-                                allTasks = tasks,
-                                onComplete = completeTask,
-                                onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
-                                onDelete = deleteTask,
-                                onOpenProject = { category ->
-                                    selectedProject = category
-                                    query = ""
-                                    destination = Destination.PROJECT_TASKS
-                                },
-                            )
-                        }
-                    }
+                    destinationContent(target, settingsPage)
                 }
                 }
                 // Legibility gradient over the strip: with blur on, keep
