@@ -317,7 +317,7 @@ private fun SettingsRootPage(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(bottom = 14.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
                 Text("Make it yours", style = MaterialTheme.typography.headlineMedium)
                 Text("A little more you, in every detail.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
@@ -871,7 +871,7 @@ private fun CalendarSettingsPage(
                     "No calendars found on this device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 )
             }
         }
@@ -1512,17 +1512,34 @@ private fun SettingsSectionHeader(
         // the top bar, and the extra 16dp made Settings sub-pages
         // start 32dp down while every main page heading starts at
         // 16dp.
+        // Explicit zero start/end: the page gutter (22dp) is the
+        // only horizontal inset, exactly like the cards below, so
+        // header and description align with the card edges on
+        // BOTH sides (22dp from each screen edge). No extra inset
+        // on either side.
         modifier = Modifier
             .fillMaxWidth()
             .padding(
+                start = 0.dp,
+                end = 0.dp,
                 top = if (firstOnPage) 0.dp else 16.dp,
                 bottom = 8.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (subtitle != null) {
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
