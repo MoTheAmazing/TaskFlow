@@ -60,12 +60,22 @@ class UpdateException(message: String) : Exception(message)
 
 private val Context.updateStore by preferencesDataStore(name = "updates")
 
+/**
+ * Developer mode before the user ever long-presses the About icon: stored
+ * value wins; with nothing stored, existing preview-builds users keep the
+ * section visible instead of having it vanish under them, and everyone
+ * else starts hidden.
+ */
+internal fun resolveDeveloperModeEnabled(stored: Boolean?, previewBuildsEnabled: Boolean): Boolean =
+    stored ?: previewBuildsEnabled
+
 /** Last automatic/manual check time and the version the user chose to skip. */
 class UpdatePreferences(context: Context) {
     private val store = context.applicationContext.updateStore
     private val lastCheckKey = longPreferencesKey("last_update_check_ms")
     private val dismissedVersionKey = stringPreferencesKey("dismissed_update_version")
     private val previewBuildsKey = booleanPreferencesKey("preview_builds_enabled")
+    private val developerModeKey = booleanPreferencesKey("developer_mode_enabled")
     private val lastPreviewCheckKey = longPreferencesKey("last_preview_check_ms")
     private val lastInstalledPreviewRunKey = intPreferencesKey("last_installed_preview_run")
     private val dismissedPreviewKey = stringPreferencesKey("dismissed_preview_tag")
@@ -78,6 +88,15 @@ class UpdatePreferences(context: Context) {
 
     /** Dev option: also look for preview (pre-release) builds. Default off. */
     val previewBuildsEnabled: Flow<Boolean> = store.data.map { it[previewBuildsKey] ?: false }
+
+    /**
+     * Whether the Developer options section shows in About. Hidden until
+     * long-pressing the app icon there; anyone who already had preview
+     * builds on keeps it visible (see [resolveDeveloperModeEnabled]).
+     */
+    val developerModeEnabled: Flow<Boolean> = store.data.map {
+        resolveDeveloperModeEnabled(it[developerModeKey], it[previewBuildsKey] ?: false)
+    }
     val lastPreviewCheckMs: Flow<Long> = store.data.map { it[lastPreviewCheckKey] ?: 0L }
     val lastInstalledPreviewRun: Flow<Int> =
         store.data.map { it[lastInstalledPreviewRunKey] ?: 0 }
@@ -103,6 +122,10 @@ class UpdatePreferences(context: Context) {
             // automatic-check interval happens to elapse.
             if (enabled) it[lastPreviewCheckKey] = 0L
         }
+    }
+
+    suspend fun setDeveloperModeEnabled(enabled: Boolean) {
+        store.edit { it[developerModeKey] = enabled }
     }
 
     suspend fun setLastPreviewCheckMs(value: Long) {
