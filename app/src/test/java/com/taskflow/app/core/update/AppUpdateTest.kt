@@ -120,4 +120,15 @@ class AppUpdateTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun developerModeHiddenByDefaultAndKeptForPreviewUsers() {
+        // Nothing stored, preview builds off: hidden.
+        assertFalse(resolveDeveloperModeEnabled(stored = null, previewBuildsEnabled = false))
+        // Nothing stored, preview builds already on: stays visible.
+        assertTrue(resolveDeveloperModeEnabled(stored = null, previewBuildsEnabled = true))
+        // Stored choice always wins, either way.
+        assertTrue(resolveDeveloperModeEnabled(stored = true, previewBuildsEnabled = false))
+        assertFalse(resolveDeveloperModeEnabled(stored = false, previewBuildsEnabled = true))
+    }
 }
