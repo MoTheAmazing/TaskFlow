@@ -303,7 +303,10 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                 1f,
                 keyframes {
                     durationMillis = 420
-                    1f at 0
+                    // Start from wherever the scale actually is: a
+                    // re-check mid-return used to jump to 1f on the
+                    // first keyframe before dipping.
+                    scale.value at 0
                     0.88f at 70
                     1.12f at 190
                     1f at 420

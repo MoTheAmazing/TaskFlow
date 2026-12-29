@@ -399,6 +399,12 @@ internal fun TaskComposer(
     var sheetBounds by remember { mutableStateOf<Rect?>(null) }
     var dragJob by remember { mutableStateOf<Job?>(null) }
     val dragOffset = remember { Animatable(0f) }
+    // Downward fling velocity (progress/sec, negative) captured at
+    // drag release and handed into the morph spring by the driver
+    // below, so a flick-dismiss leaves at finger speed instead of
+    // restarting the exit from a standstill. Consumed (reset to 0)
+    // by the close branch; other close paths never set it.
+    var dragDismissVelocity by remember { mutableStateOf(0f) }
     val composerScope = rememberCoroutineScope()
     val dragThresholdPx = with(density) { 72.dp.toPx() }
     var dragTickFired by remember { mutableStateOf(false) }
@@ -639,7 +645,7 @@ internal fun TaskComposer(
                 keyboardJob = null
                 fieldsFocusable = true
                 dragJob?.cancel()
-                dragJob = launch { dragOffset.animateTo(0f, Motion.morph()) }
+                dragJob = launch { dragOffset.animatePxTo(0f, Motion.sheetSettle()) }
                 launch {
                     withFrameNanos { }
                     if (!visibleState.value) return@launch
@@ -693,9 +699,16 @@ internal fun TaskComposer(
                     }
                 }
                 launch {
+                    // Hand any drag-release fling into the exit spring
+                    // (see dragDismissVelocity); with no fling this is
+                    // exactly the running velocity, so a mid-open
+                    // reversal stays continuous as before.
+                    val flingVelocity = dragDismissVelocity
+                    dragDismissVelocity = 0f
                     sheetProgress.animateTo(
                         0f,
                         if (reducedMotion) tween(120) else Motion.morph(),
+                        initialVelocity = sheetProgress.velocity + flingVelocity,
                     )
                     if (!visibleState.value) {
                         dragOffset.snapTo(0f)
@@ -729,11 +742,14 @@ internal fun TaskComposer(
     // Scrim alpha is computed in the draw phase below (progress read
     // there does not recompose the sheet every frame).
 
-    // Schedule chip pops when a parsed date lands.
+    // Schedule chip pops when a parsed date lands. Springs to the pop
+    // and back on one Animatable instead of snapTo(1.08): the snap
+    // teleported the scale and killed any running velocity, so a
+    // second date landing mid-pop jumped. Retargeting keeps velocity.
     val scheduleChipScale = remember { Animatable(1f) }
     LaunchedEffect(effectiveDueAt) {
         if (effectiveDueAt != null) {
-            scheduleChipScale.snapTo(1.08f)
+            scheduleChipScale.animateTo(1.08f, Motion.snappy())
             scheduleChipScale.animateTo(1f, Motion.standard())
         }
     }
@@ -981,9 +997,43 @@ internal fun TaskComposer(
                                             if (next <= dragThresholdPx) dragTickFired = false
                                         }
                                     },
+                                    onDragStarted = {
+                                        // Re-grabbing mid-settle: the
+                                        // finger takes over from the
+                                        // offset as it stands; the settle
+                                        // spring must not fight the drag.
+                                        dragJob?.cancel()
+                                        dragJob = null
+                                    },
                                     onDragStopped = { velocity ->
                                         dragTickFired = false
-                                        if (dragOffset.value > dragThresholdPx || velocity > 900f) {
+                                        // Decide from the projected
+                                        // landing (offset + velocity *
+                                        // 0.15s), not offset or speed
+                                        // alone: a short fast flick
+                                        // dismisses, a long drag flicked
+                                        // back up settles.
+                                        if (Motion.sheetShouldDismiss(
+                                                dragOffset.value,
+                                                velocity,
+                                                dragThresholdPx,
+                                            )
+                                        ) {
+                                            // Convert the fling to
+                                            // progress/sec for the morph
+                                            // spring (downward only: an
+                                            // upward flick that still
+                                            // dismisses on offset must not
+                                            // push the exit back open).
+                                            val sheetHeightPx =
+                                                sheetBounds?.height ?: (dragThresholdPx * 4f)
+                                            dragDismissVelocity =
+                                                if (velocity > 0f && sheetHeightPx > 0f) {
+                                                    -(velocity / sheetHeightPx)
+                                                        .coerceIn(0f, 4f)
+                                                } else {
+                                                    0f
+                                                }
                                             // Progress + keyboard hide
                                             // close it; drag translation
                                             // stays frozen, driver resets
@@ -992,9 +1042,23 @@ internal fun TaskComposer(
                                         } else {
                                             dragJob?.cancel()
                                             dragJob = composerScope.launch {
-                                                dragOffset.animateTo(
+                                                // Release velocity seeds
+                                                // the settle spring (capped
+                                                // so it cannot cross up
+                                                // through the keyboard gap);
+                                                // a cancelled drag arrives
+                                                // here with ~0 velocity and
+                                                // settles the same way.
+                                                dragOffset.animatePxTo(
                                                     0f,
-                                                    Motion.morph(),
+                                                    Motion.sheetSettle(),
+                                                    // Capped: a wild tracker
+                                                    // spike must not dive the
+                                                    // sheet before it settles.
+                                                    releaseVelocity =
+                                                        velocity.coerceIn(-1200f, 1200f),
+                                                    seedFirstFrame = true,
+                                                    capTowardVelocity = true,
                                                 )
                                             }
                                         }
