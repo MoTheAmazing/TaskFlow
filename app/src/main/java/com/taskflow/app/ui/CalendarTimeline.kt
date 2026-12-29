@@ -49,6 +49,37 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
+ * Process-level cache of the last calendar reads, keyed by range
+ * + hidden filter. Screens remount constantly (tab switches, and
+ * the predictive-back underlay composing a second copy of the
+ * destination before the real page swaps in); without this each
+ * remount started from null and event cards flashed out and
+ * back in as the provider query re-ran — text shifting under
+ * the user. A remount now paints the cached events on the
+ * first frame and the fresh read replaces them when it lands.
+ */
+private object CalendarEventsCache {
+    private data class Key(
+        val start: LocalDate,
+        val end: LocalDate,
+        val hidden: Set<Long>,
+        val zone: ZoneId,
+    )
+
+    private val entries = LinkedHashMap<Key, List<CalendarEvent>>()
+
+    @Synchronized
+    fun get(start: LocalDate, end: LocalDate, hidden: Set<Long>, zone: ZoneId) =
+        entries[Key(start, end, hidden, zone)]
+
+    @Synchronized
+    fun put(start: LocalDate, end: LocalDate, hidden: Set<Long>, zone: ZoneId, events: List<CalendarEvent>) {
+        entries[Key(start, end, hidden, zone)] = events
+        while (entries.size > 8) entries.remove(entries.keys.first())
+    }
+}
+
+/**
  * Device calendar events in [startDate, endDateExclusive), or null
  * while the first load is still running (so callers don't flash a
  * "nothing planned" empty state). [hiddenCalendarIds] null means the
@@ -75,7 +106,13 @@ internal fun rememberCalendarEvents(
         onPauseOrDispose { }
     }
     val events = produceState<List<CalendarEvent>?>(
-        initialValue = if (enabled) null else emptyList(),
+        initialValue = when {
+            !enabled -> emptyList()
+            hiddenCalendarIds == null -> null
+            else -> CalendarEventsCache.get(
+                startDate, endDateExclusive, hiddenCalendarIds, zone,
+            )
+        },
         startDate,
         endDateExclusive,
         enabled,
@@ -91,6 +128,11 @@ internal fun rememberCalendarEvents(
             else -> withContext(Dispatchers.IO) {
                 CalendarEventReader(context).read(startDate, endDateExclusive, zone)
                     .filter { it.calendarId !in hiddenCalendarIds }
+                    .also {
+                        CalendarEventsCache.put(
+                            startDate, endDateExclusive, hiddenCalendarIds, zone, it,
+                        )
+                    }
             }
         }
     }

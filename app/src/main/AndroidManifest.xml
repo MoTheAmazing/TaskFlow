@@ -12,7 +12,8 @@
         android:label="TaskFlow"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.Taskflow"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

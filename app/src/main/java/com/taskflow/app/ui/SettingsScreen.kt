@@ -194,6 +194,7 @@ fun SettingsScreen(
     blurEnabled: Boolean = true,
     onBlurEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
+    suppressPageTransition: Boolean = false,
     onPageChange: (SettingsPage) -> Unit = {},
     calendarEventsEnabled: Boolean = false,
     calendarPermissionPermanentlyDenied: Boolean = false,
@@ -213,6 +214,13 @@ fun SettingsScreen(
     AnimatedContent(
         targetState = currentPage,
         transitionSpec = {
+            if (suppressPageTransition) {
+                // Predictive commit already scrubbed this page
+                // out over the root underlay; animating sub-page
+                // -> root here too overlapped both (ghost).
+                androidx.compose.animation.EnterTransition.None togetherWith
+                    androidx.compose.animation.ExitTransition.None
+            } else {
             val openingSubPage = targetState != SettingsPage.ROOT
             (
                 fadeIn(Motion.fade(240)) +
@@ -225,6 +233,7 @@ fun SettingsScreen(
                         if (openingSubPage) -it / 4 else it / 4
                     },
             )
+            }
         },
         label = "settingsPage",
         modifier = Modifier.fillMaxSize(),
