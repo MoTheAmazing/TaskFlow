@@ -893,11 +893,24 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     }
                     if (p > 0f) {
                         val reduced = isReducedMotionEnabled(context)
-                        translationX = predictiveTranslationFraction(
-                            p,
-                            predictiveBack.edge,
-                            reduced,
-                        ) * size.width
+                        // Scrub: elastic peek (max 20%). Commit:
+                        // slide fully off screen, opaque — fading
+                        // over the underlay ghosted both pages'
+                        // text through each other.
+                        translationX = if (predictiveBack.committing) {
+                            predictiveCommitTranslationFraction(
+                                p,
+                                predictiveBack.commitStart,
+                                predictiveBack.edge,
+                                reduced,
+                            )
+                        } else {
+                            predictiveTranslationFraction(
+                                p,
+                                predictiveBack.edge,
+                                reduced,
+                            )
+                        } * size.width
                         val scale = predictiveScale(p, reduced)
                         scaleX = scale
                         scaleY = scale
@@ -907,7 +920,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         )
                         shadowElevation = 16.dp.toPx() *
                             predictiveEased(p)
-                        alpha = predictiveForegroundAlpha(p)
+                        alpha = predictiveForegroundAlpha(p, reduced)
                     } else {
                         // Explicit reset: layer properties set
                         // during scrub must not stick at p = 0.

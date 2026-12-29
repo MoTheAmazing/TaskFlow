@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -50,6 +51,10 @@ class PredictiveBackState {
     /** True once a gesture commits; a cancellation then (handler
      * disabling as destination swaps) must not animate back. */
     var committing by mutableStateOf(false)
+
+    /** Gesture progress at release; the commit exit maps
+     * [commitStart, 1] onto the slide off screen. */
+    var commitStart by mutableFloatStateOf(0f)
 
     /** True once a gesture event arrived (not button back);
      * gates the underlay so button back never flashes it. */
@@ -99,13 +104,42 @@ fun predictiveUnderlayScale(progress: Float): Float =
     0.96f + 0.04f * predictiveEased(progress)
 
 /**
- * Foreground alpha during the commit exit: opaque while scrubbing,
- * fading only in the last stretch so the page melts into the
- * underlay instead of popping out at the destination swap.
+ * Foreground alpha: opaque, always (except reduced motion, where
+ * there is no slide and a fade is the whole exit). Fading the
+ * page over the underlay in the last stretch blended both
+ * pages' text into a double-text ghost — the page now slides
+ * fully off screen opaque instead (see
+ * [predictiveCommitTranslationFraction]).
  */
-fun predictiveForegroundAlpha(progress: Float): Float {
+fun predictiveForegroundAlpha(progress: Float, reducedMotion: Boolean): Float {
+    if (!reducedMotion) return 1f
     val t = ((progress.coerceIn(0f, 1f) - 0.65f) / 0.35f).coerceIn(0f, 1f)
     return 1f - t * t * (3f - 2f * t)
+}
+
+/**
+ * Slide fraction during the commit exit: from wherever the
+ * scrub left the page (elastic, max 20% of width) to fully off
+ * screen (108% — past the 96% where the 0.92-scaled page's
+ * trailing edge clears, shadow included), mapped over
+ * [commitStart, 1] so the movement is continuous with the
+ * scrub and the destination swap happens with the page gone.
+ * Scrubbing itself never passes 20%, however far the finger
+ * goes, so the underlay only ever peeks at the edge.
+ */
+fun predictiveCommitTranslationFraction(
+    progress: Float,
+    commitStart: Float,
+    edge: Int,
+    reducedMotion: Boolean,
+): Float {
+    if (reducedMotion) return 0f
+    val direction = if (edge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+    val start = 0.20f * predictiveEased(commitStart)
+    val span = (1f - commitStart.coerceIn(0f, 1f)).coerceAtLeast(0.001f)
+    val t = ((progress.coerceIn(0f, 1f) - commitStart) / span).coerceIn(0f, 1f)
+    val eased = t * t * (3f - 2f * t)
+    return direction * (start + (1.08f - start) * eased)
 }
 
 /**
@@ -169,6 +203,7 @@ fun PredictiveBackController(
                 return@PredictiveBackHandler
             }
             // Commit: finish the exit over the underlay first.
+            state.commitStart = state.progress.value.coerceIn(0f, 1f)
             state.committing = true
             state.progress.animateTo(
                 1f,
@@ -177,15 +212,14 @@ fun PredictiveBackController(
             )
             state.commitSnap = true
             onBack()
-            // Cover frames: the frozen underlay (progress still
-            // 1: dim/blur cleared, foreground alpha 0) stays on
-            // top while the real destination composes beneath
-            // it. Removing the underlay in the same write batch
-            // as the swap rendered one blank/ghost frame — the
-            // new page at alpha 0 with no underlay — which read
-            // as the app flashing/exiting. Two frames lets the
-            // swapped page (chrome, list state, calendar load)
-            // settle invisibly under the identical underlay.
+            // Cover frames: the page has slid fully off screen
+            // (opaque, no fade ghost) and the frozen underlay
+            // (progress 1: dim/blur cleared) is what shows while
+            // the real destination composes beneath the
+            // off-screen foreground. Two frames lets the swapped
+            // page (chrome, list state, calendar load) settle
+            // before the transform resets and it replaces the
+            // identical underlay.
             withFrameNanos { }
             withFrameNanos { }
             // Foreground transform is gated on active, so this

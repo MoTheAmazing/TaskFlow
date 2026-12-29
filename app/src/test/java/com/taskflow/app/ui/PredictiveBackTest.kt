@@ -57,10 +57,50 @@ class PredictiveBackTest {
     }
 
     @Test
-    fun foregroundFadesOnlyAtCommitEnd() {
-        assertEquals(1f, predictiveForegroundAlpha(0f), 0.001f)
-        assertEquals(1f, predictiveForegroundAlpha(0.65f), 0.001f)
-        assertTrue(predictiveForegroundAlpha(0.85f) in 0.3f..0.4f)
-        assertEquals(0f, predictiveForegroundAlpha(1f), 0.001f)
+    fun foregroundStaysOpaqueExceptReducedMotion() {
+        // Fading over the underlay ghosted both pages' text.
+        assertEquals(1f, predictiveForegroundAlpha(0f, false), 0.001f)
+        assertEquals(1f, predictiveForegroundAlpha(0.85f, false), 0.001f)
+        assertEquals(1f, predictiveForegroundAlpha(1f, false), 0.001f)
+        assertEquals(1f, predictiveForegroundAlpha(0.65f, true), 0.001f)
+        assertTrue(predictiveForegroundAlpha(0.85f, true) in 0.3f..0.4f)
+        assertEquals(0f, predictiveForegroundAlpha(1f, true), 0.001f)
+    }
+
+    @Test
+    fun commitSlidesFullyOffScreenFromScrubPosition() {
+        val start = 0.4f
+        // Continuous with the scrub at release.
+        assertEquals(
+            predictiveTranslationFraction(start, BackEventCompat.EDGE_LEFT, false),
+            predictiveCommitTranslationFraction(start, start, BackEventCompat.EDGE_LEFT, false),
+            0.001f,
+        )
+        // Fully off screen at the swap, both edges.
+        assertEquals(
+            1.08f,
+            predictiveCommitTranslationFraction(1f, start, BackEventCompat.EDGE_LEFT, false),
+            0.001f,
+        )
+        assertEquals(
+            -1.08f,
+            predictiveCommitTranslationFraction(1f, start, BackEventCompat.EDGE_RIGHT, false),
+            0.001f,
+        )
+        // Monotonic through the exit; reduced motion never slides.
+        var previous = 0f
+        for (step in 0..20) {
+            val value = predictiveCommitTranslationFraction(
+                start + (1f - start) * step / 20f, start,
+                BackEventCompat.EDGE_LEFT, false,
+            )
+            assertTrue(value >= previous)
+            previous = value
+        }
+        assertEquals(
+            0f,
+            predictiveCommitTranslationFraction(1f, start, BackEventCompat.EDGE_LEFT, true),
+            0.001f,
+        )
     }
 }

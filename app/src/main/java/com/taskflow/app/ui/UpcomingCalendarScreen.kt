@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,6 +68,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.taskflow.app.core.calendar.CalendarEvent
 import com.taskflow.app.core.calendar.groupEventsByDay
@@ -324,16 +326,21 @@ internal fun UpcomingCalendarScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 22.dp),
         ) {
+            // Heading is unweighted so it always measures at its
+            // full intrinsic width; the week range (weighted,
+            // ellipsised) gives up space first. Weighting the
+            // heading let a long cross-year range squeeze it to
+            // "Coming" with softWrap off.
             Text(
                 "Coming up",
                 style = MaterialTheme.typography.headlineMedium,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.weight(1f))
             IconButton(
                 onClick = { changeStripWeek(-1) },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     Icons.Rounded.ChevronLeft,
@@ -342,38 +349,27 @@ internal fun UpcomingCalendarScreen(
                 )
             }
             Text(
-                "${stripWeekStart.format(DateTimeFormatter.ofPattern("MMM d", locale))} – " +
-                    stripWeekStart.plusDays(6).format(
-                        DateTimeFormatter.ofPattern(
-                            // Name the year when browsing outside it;
-                            // "Dec 29 – Jan 4" alone is ambiguous.
-                            if (stripWeekStart.year == today.year &&
-                                stripWeekStart.plusDays(6).year == today.year
-                            ) {
-                                "MMM d"
-                            } else {
-                                "MMM d, yyyy"
-                            },
-                            locale,
-                        ),
-                    ),
+                weekRangeLabel(stripWeekStart, today, locale),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(50))
                     .clickable(role = Role.Button) {
                         stripWeekStartText = today
                             .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                             .toString()
                     }
-                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .padding(horizontal = 4.dp, vertical = 8.dp)
                     .semantics { contentDescription = "Back to current week" },
             )
             IconButton(
                 onClick = { changeStripWeek(1) },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     Icons.Rounded.ChevronRight,
@@ -723,3 +719,25 @@ internal fun UpcomingCalendarScreen(
     }
 }
 
+
+/**
+ * Compact week-range label for the Upcoming header: "Dec 28 –
+ * Jan 3", with a short year only when the week ends outside the
+ * current year ("Dec 28 – Jan 3 ’27"). The full ", 2027" form
+ * made the range long enough to squeeze the "Coming up"
+ * heading beside it.
+ */
+internal fun weekRangeLabel(
+    weekStart: LocalDate,
+    today: LocalDate,
+    locale: Locale,
+): String {
+    val format = DateTimeFormatter.ofPattern("MMM d", locale)
+    val end = weekStart.plusDays(6)
+    val base = "${weekStart.format(format)} – ${end.format(format)}"
+    return if (end.year == today.year) {
+        base
+    } else {
+        "$base ’${(end.year % 100).toString().padStart(2, '0')}"
+    }
+}
