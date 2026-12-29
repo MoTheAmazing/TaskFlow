@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -329,8 +330,8 @@ internal fun UpcomingCalendarScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.weight(1f))
             IconButton(
                 onClick = { changeStripWeek(-1) },
                 modifier = Modifier.size(40.dp),
@@ -343,20 +344,8 @@ internal fun UpcomingCalendarScreen(
             }
             Text(
                 "${stripWeekStart.format(DateTimeFormatter.ofPattern("MMM d", locale))} – " +
-                    stripWeekStart.plusDays(6).format(
-                        DateTimeFormatter.ofPattern(
-                            // Name the year when browsing outside it;
-                            // "Dec 29 – Jan 4" alone is ambiguous.
-                            if (stripWeekStart.year == today.year &&
-                                stripWeekStart.plusDays(6).year == today.year
-                            ) {
-                                "MMM d"
-                            } else {
-                                "MMM d, yyyy"
-                            },
-                            locale,
-                        ),
-                    ),
+                    stripWeekStart.plusDays(6)
+                        .format(DateTimeFormatter.ofPattern("MMM d", locale)),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
