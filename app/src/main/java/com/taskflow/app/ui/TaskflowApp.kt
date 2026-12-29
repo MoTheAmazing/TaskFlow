@@ -377,7 +377,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         }
     }
     val closeProject = {
-        selectedProject = null
+        // Keep selectedProject through the exit transition: clearing it
+        // here recomposed the leaving page as a generic "Project" with
+        // no shared-element key mid-morph, so the header lost its card
+        // surface/key and the reverse morph jumped instead of gliding
+        // back into the project card. Opening a project overwrites it.
         destination = Destination.PROJECTS
     }
     val openSearch = {
@@ -672,7 +676,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         if (targetState == Destination.PROJECT_TASKS || initialState == Destination.PROJECT_TASKS) {
                             // Shared-element card morph carries the movement;
                             // pages only crossfade so nothing fights it.
-                            fadeIn(Motion.fade(240)).togetherWith(fadeOut(Motion.fade(190)))
+                            fadeIn(Motion.fade(280)).togetherWith(fadeOut(Motion.fade(280)))
                         } else if (targetState == Destination.SETTINGS || initialState == Destination.SETTINGS) {
                             val enteringSettings = targetState == Destination.SETTINGS
                             (
@@ -777,9 +781,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         )
                         Destination.PROJECT_TASKS -> TaskListScreen(
                             title = selectedProject ?: "Project",
-                            subtitle = "Tasks in this project, ordered by due date.",
-                            tasks = tasks.filter { it.category == selectedProject }
-                                .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
+                            subtitle = "Overdue first, then coming up, then done.",
+                            tasks = sortProjectTasks(
+                                tasks.filter { it.category == selectedProject },
+                            ),
                             onComplete = completeTask,
                             onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
@@ -788,6 +793,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedVisibilityScope = this@AnimatedContent,
                             sharedProjectKey = selectedProject?.let { "project-$it" },
+                            groupProjectTasks = true,
                         )
                         Destination.COMPLETED -> TaskListScreen(
                             title = "All caught up",
