@@ -227,3 +227,16 @@ internal fun DialogCenteredContent(content: @Composable () -> Unit) {
  */
 internal fun concentricRadius(outer: Dp, padding: Dp): Dp =
     if (outer > padding) outer - padding else 0.dp
+
+/**
+ * Radius for a card nested inside a padded surface. Where the inset
+ * reaches past the outer corner zone (padding >= outer radius) the
+ * concentric value floors at the extraSmall card radius (12dp) instead
+ * of 0: the nested card is no longer in the corner's curve, but it
+ * must never be rounder than the surface holding it. This is the
+ * dialog-content case: 20dp segment - 20dp content padding -> 12dp
+ * nested cards (update What's-new/preview, backup Merge/Replace,
+ * create-project field), matching momentum next-up's 12dp.
+ */
+internal fun nestedSurfaceRadius(outer: Dp, padding: Dp): Dp =
+    concentricRadius(outer, padding).coerceAtLeast(12.dp)

@@ -201,7 +201,8 @@ internal fun ProjectsScreen(
                 onValueChange = { projectName = it },
                 singleLine = true,
                 label = { Text("Project name") },
-                shape = MaterialTheme.shapes.small,
+                // Nested in the 20dp dialog segment across 20dp padding: 12dp.
+                shape = MaterialTheme.shapes.extraSmall,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

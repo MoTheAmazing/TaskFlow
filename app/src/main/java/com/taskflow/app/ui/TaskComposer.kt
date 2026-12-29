@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1355,10 +1356,11 @@ internal fun TaskComposer(
                                     expanded = projectMenuExpanded,
                                     onDismiss = { projectMenuExpanded = false },
                                 ) {
-                                    projectOptions.forEach { project ->
+                                    projectOptions.forEachIndexed { index, project ->
                                         val projectPastel =
                                             projectColors(project, colors.background)
                                         SegmentedMenuItem(
+                                            position = menuPosition(index, projectOptions.size),
                                             label = project,
                                             dotColor = projectPastel.content,
                                             selected = project == category,
@@ -1406,8 +1408,9 @@ internal fun TaskComposer(
                                         Priority.MEDIUM,
                                         Priority.LOW,
                                         Priority.NONE,
-                                    ).forEach { option ->
+                                    ).forEachIndexed { index, option ->
                                         SegmentedMenuItem(
+                                            position = menuPosition(index, 4),
                                             label = priorityLabel(option),
                                             dotColor = priorityDotColor(option),
                                             selected = option == priority,
@@ -1861,7 +1864,7 @@ private fun priorityContentColor(priority: Priority): Color {
 }
 
 /**
- * Sameer-style segmented menu: transparent popup, items are 16dp cards
+ * Sameer-style segmented menu: transparent popup, items are segmented cards (16dp outer / 4dp inner corners)
  * with 2dp gaps. Focusable=false keeps the keyboard up behind it.
  */
 @Composable
@@ -1891,9 +1894,31 @@ private fun SegmentedMenu(
     }
 }
 
+/** Position in a segmented menu group: 16dp outer, 4dp inner corners. */
+private enum class MenuItemPosition { SINGLE, FIRST, MIDDLE, LAST }
+
+private fun menuPosition(index: Int, count: Int): MenuItemPosition = when {
+    count <= 1 -> MenuItemPosition.SINGLE
+    index == 0 -> MenuItemPosition.FIRST
+    index == count - 1 -> MenuItemPosition.LAST
+    else -> MenuItemPosition.MIDDLE
+}
+
+private fun menuItemShape(position: MenuItemPosition) = when (position) {
+    MenuItemPosition.SINGLE -> RoundedCornerShape(16.dp)
+    MenuItemPosition.FIRST -> RoundedCornerShape(
+        topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp,
+    )
+    MenuItemPosition.MIDDLE -> RoundedCornerShape(4.dp)
+    MenuItemPosition.LAST -> RoundedCornerShape(
+        topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp,
+    )
+}
+
 @Composable
 private fun SegmentedMenuItem(
     label: String,
+    position: MenuItemPosition = MenuItemPosition.SINGLE,
     onClick: () -> Unit,
     selected: Boolean = false,
     dotColor: Color? = null,
@@ -1905,7 +1930,9 @@ private fun SegmentedMenuItem(
     val contentColor = if (destructive) colors.error else colors.onSurface
     Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.small,
+        // Segmented group geometry (16 outer / 4 inner), matching
+        // Settings groups; every item was small/16 on all corners.
+        shape = menuItemShape(position),
         color = colors.surfaceContainerHigh,
         contentColor = contentColor,
         modifier = Modifier
@@ -2003,8 +2030,9 @@ private fun ScheduleMenu(
                 "Tomorrow" to today.plusDays(1),
                 "This Weekend" to weekend,
                 "Next Week" to today.plusWeeks(1),
-            ).forEach { (label, date) ->
+            ).forEachIndexed { index, (label, date) ->
                 SegmentedMenuItem(
+                    position = if (index == 0) MenuItemPosition.FIRST else MenuItemPosition.MIDDLE,
                     label = label,
                     icon = Icons.Rounded.CalendarMonth,
                     trailing = trailing(date),
@@ -2013,11 +2041,13 @@ private fun ScheduleMenu(
                 )
             }
             SegmentedMenuItem(
+                position = MenuItemPosition.MIDDLE,
                 label = "Choose date…",
                 icon = Icons.Rounded.CalendarMonth,
                 onClick = onChooseDate,
             )
             SegmentedMenuItem(
+                position = MenuItemPosition.LAST,
                 label = if (effectiveHasDueTime) "Change time" else "Add time",
                 icon = Icons.Rounded.Schedule,
                 trailing = selectedTime?.format(
@@ -2036,6 +2066,7 @@ private fun ScheduleMenu(
             }
         } else {
             SegmentedMenuItem(
+                position = MenuItemPosition.FIRST,
                 label = "Back",
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
                 onClick = onBackToDates,
@@ -2044,8 +2075,9 @@ private fun ScheduleMenu(
                 "Morning" to LocalTime.of(9, 0),
                 "Afternoon" to LocalTime.of(15, 0),
                 "Evening" to LocalTime.of(18, 0),
-            ).forEach { (label, time) ->
+            ).forEachIndexed { _, (label, time) ->
                 SegmentedMenuItem(
+                    position = MenuItemPosition.MIDDLE,
                     label = label,
                     icon = Icons.Rounded.Schedule,
                     trailing = time.format(
@@ -2056,6 +2088,7 @@ private fun ScheduleMenu(
                 )
             }
             SegmentedMenuItem(
+                position = MenuItemPosition.LAST,
                 label = "Custom time…",
                 icon = Icons.Rounded.Schedule,
                 onClick = onCustomTime,

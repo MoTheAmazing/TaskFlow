@@ -319,6 +319,14 @@ private fun taskflowTypography(fontFamily: FontFamily) = Typography(
  *    extraSmall (was 20/16/20 across the three fields, fixed).
  *  - Widget rows: 24 shell - 14 padding = 10 (was 12/16, fixed;
  *    Glance cornerRadius is circular too).
+ *  - Cards nested in dialog content (update What's-new/preview,
+ *    backup Merge/Replace, create-project field): 20dp segment -
+ *    20dp padding floors at extraSmall/12 via nestedSurfaceRadius
+ *    (were 20/24, as round as or rounder than their container).
+ *  - Composer menus are segmented groups: 16dp outer / 4dp inner
+ *    corners by item position (were all 16).
+ *  - Widget compact rows/empty: 24 shell - 10 compact padding = 14
+ *    (were 10, the non-compact value).
  *  - Segmented groups have no outer shell/padding (rows form the
  *    group, 2dp gaps), so 24 outer / 4 inner is the group geometry,
  *    not a nesting violation. Chips in cards and the nav/search

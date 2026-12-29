@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -276,7 +277,10 @@ fun UpdateDialog(
                     Spacer(Modifier.height(12.dp))
                     Surface(
                         color = colors.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.medium,
+                        // Nested in the 20dp dialog segment across 20dp
+                        // padding: nestedSurfaceRadius floors at 12dp
+                        // (was medium/20, as round as its container).
+                        shape = RoundedCornerShape(nestedSurfaceRadius(20.dp, 20.dp)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -374,7 +378,8 @@ private fun ReleaseNotesSection(
     )
     Surface(
         color = colors.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
+        // Same nested-in-dialog rule as the preview section: 12dp.
+        shape = RoundedCornerShape(nestedSurfaceRadius(20.dp, 20.dp)),
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(

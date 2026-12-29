@@ -1153,7 +1153,15 @@ private fun BackupRestoreSettingsPage(
                             pendingBackup = null
                             runImport(backup, ImportMode.MERGE)
                         },
-                        shape = segmentShape(SegmentPosition.FIRST),
+                        // Nested in the 20dp dialog segment across 20dp padding:
+                        // 12dp outer / 4dp inner (was segmentShape 24dp,
+                        // rounder than the dialog holding it).
+                        shape = RoundedCornerShape(
+                            topStart = nestedSurfaceRadius(20.dp, 20.dp),
+                            topEnd = nestedSurfaceRadius(20.dp, 20.dp),
+                            bottomStart = 4.dp,
+                            bottomEnd = 4.dp,
+                        ),
                         color = colors.primaryContainer,
                     ) {
                         Column(
@@ -1181,7 +1189,12 @@ private fun BackupRestoreSettingsPage(
                             pendingBackup = null
                             confirmReplaceBackup = backup
                         },
-                        shape = segmentShape(SegmentPosition.LAST),
+                        shape = RoundedCornerShape(
+                            topStart = 4.dp,
+                            topEnd = 4.dp,
+                            bottomStart = nestedSurfaceRadius(20.dp, 20.dp),
+                            bottomEnd = nestedSurfaceRadius(20.dp, 20.dp),
+                        ),
                         color = colors.errorContainer,
                     ) {
                         Column(
@@ -1811,7 +1824,9 @@ private fun NavigationChoice(
             Box(
                 modifier = Modifier
                     .size(width = 58.dp, height = 42.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    // Concentric in the 24dp segment across 16dp row
+                    // padding: 24 - 16 = 8 (was small/16).
+                    .clip(RoundedCornerShape(concentricRadius(24.dp, 16.dp)))
                     .background(colors.surfaceVariant),
                 contentAlignment = Alignment.BottomCenter,
             ) {
