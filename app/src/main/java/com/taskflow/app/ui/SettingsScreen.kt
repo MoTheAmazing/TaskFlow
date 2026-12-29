@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -26,6 +27,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +63,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -1544,6 +1547,7 @@ private fun formatMinutesOfDay(minutes: Int, is24Hour: Boolean): String {
     return "%d:%02d %s".format(hour12, minute, suffix)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AboutSettingsPage() {
     val colors = MaterialTheme.colorScheme
@@ -1566,6 +1570,8 @@ private fun AboutSettingsPage() {
     val updatePreferences = remember(context) { UpdatePreferences(context) }
     val lastCheckMs by updatePreferences.lastCheckMs.collectAsState(initial = 0L)
     val previewBuildsEnabled by updatePreferences.previewBuildsEnabled
+        .collectAsState(initial = false)
+    val developerModeEnabled by updatePreferences.developerModeEnabled
         .collectAsState(initial = false)
     val autoCheckEnabled by updatePreferences.autoCheckEnabled
         .collectAsState(initial = true)
@@ -1594,7 +1600,27 @@ private fun AboutSettingsPage() {
             modifier = Modifier
                 .size(72.dp)
                 .clip(MaterialTheme.shapes.medium)
-                .background(colorResource(R.color.ic_launcher_background)),
+                .background(colorResource(R.color.ic_launcher_background))
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        val enabled = !developerModeEnabled
+                        view.tickHaptic()
+                        scope.launch {
+                            updatePreferences.setDeveloperModeEnabled(enabled)
+                        }
+                        Toast.makeText(
+                            context,
+                            if (enabled) {
+                                "Developer options enabled"
+                            } else {
+                                "Developer options disabled"
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onLongClickLabel = "Toggle developer options",
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -1694,17 +1720,27 @@ private fun AboutSettingsPage() {
                 uriHandler.openUri("https://openfontlicense.org")
             },
         )
-        Spacer(Modifier.height(8.dp))
-        Box(modifier = Modifier.fillMaxWidth()) { SettingsSectionHeader("Developer options") }
-        ToggleCard(
-            title = "Preview builds",
-            subtitle = "Also check for preview (pre-release) builds",
-            checked = previewBuildsEnabled,
-            onCheckedChange = { enabled ->
-                view.tickHaptic()
-                scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
-            },
-        )
+        AnimatedVisibility(
+            visible = developerModeEnabled,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column {
+                Spacer(Modifier.height(8.dp))
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    SettingsSectionHeader("Developer options")
+                }
+                ToggleCard(
+                    title = "Preview builds",
+                    subtitle = "Also check for preview (pre-release) builds",
+                    checked = previewBuildsEnabled,
+                    onCheckedChange = { enabled ->
+                        view.tickHaptic()
+                        scope.launch { updatePreferences.setPreviewBuildsEnabled(enabled) }
+                    },
+                )
+            }
+        }
         Spacer(Modifier.height(40.dp))
         Text(
             text = "GPL-3.0 licensed · Made by Muhammad Soliman",
