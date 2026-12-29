@@ -1,6 +1,7 @@
 package com.taskflow.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,7 +61,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -158,6 +161,13 @@ internal fun UpcomingCalendarScreen(
     val listState = rememberSaveable(saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
     val scope = rememberCoroutineScope()
     var scrollJob by remember { mutableStateOf<Job?>(null) }
+    // Week-strip swipe: the strip follows the finger at half rate and
+    // settles back on release with the finger's velocity handed into
+    // the spring, so the week change (AnimatedContent slide) starts
+    // from moving, not from a standstill. Half rate because the
+    // incoming week also slides; full rate double-counts the travel.
+    val stripDragOffset = remember { Animatable(0f) }
+    var stripSettleJob by remember { mutableStateOf<Job?>(null) }
     // The feed viewport starts below the fixed week strip, so a tapped
     // day's heading lands at the top of the feed, clear of the strip.
     val scrollOffsetPx = 0
@@ -187,7 +197,10 @@ internal fun UpcomingCalendarScreen(
                 val avgHeight = visible.map { it.size }.average().toFloat()
                 (index - first.index) * avgHeight - first.offset
             }
-            if (target != null && abs(distance) <= 1f) break
+            // Settle threshold shared with the pixel springs: land
+            // within half a pixel in the glide itself rather than
+            // stopping 1px out and snapping the last pixel below.
+            if (target != null && abs(distance) <= Motion.SETTLE_DISTANCE_PX) break
             val now = withFrameNanos { it }
             val dtSeconds = ((now - lastFrameNanos) / 1_000_000_000f)
                 .coerceIn(0.001f, 0.05f)
@@ -205,7 +218,7 @@ internal fun UpcomingCalendarScreen(
             val consumed = listState.scrollBy(if (distance > 0f) step else -step)
             if (consumed == 0f) break
         }
-        // Sub-pixel exact landing only (<=1px away by now).
+        // Sub-pixel exact landing only (<=0.5px away by now).
         listState.scrollToItem(index, scrollOffsetPx)
     }
 
@@ -380,6 +393,9 @@ internal fun UpcomingCalendarScreen(
         ) {
             AnimatedContent(
                 targetState = stripWeekStart,
+                modifier = Modifier.graphicsLayer {
+                    translationX = stripDragOffset.value
+                },
                 transitionSpec = {
                     val forward = targetState > initialState
                     (slideInHorizontally(Motion.standard()) { if (forward) it / 3 else -it / 3 } +
@@ -394,13 +410,65 @@ internal fun UpcomingCalendarScreen(
                         .fillMaxWidth()
                         .pointerInput(stripWeekStart) {
                             var dragDistance = 0f
+                            var dragStartOffset = 0f
+                            val velocityTracker = VelocityTracker()
+                            fun settleStrip(releaseVelocity: Float) {
+                                stripSettleJob?.cancel()
+                                stripSettleJob = scope.launch {
+                                    stripDragOffset.animatePxTo(
+                                        0f,
+                                        Motion.standardPx(),
+                                        releaseVelocity = releaseVelocity,
+                                        seedFirstFrame = true,
+                                    )
+                                }
+                            }
                             detectHorizontalDragGestures(
-                                onDragStart = { dragDistance = 0f },
-                                onHorizontalDrag = { _, amount -> dragDistance += amount },
+                                onDragStart = {
+                                    dragDistance = 0f
+                                    dragStartOffset = stripDragOffset.value
+                                    velocityTracker.resetTracking()
+                                    // Re-grabbing mid-settle: finger
+                                    // takes over from the offset as it
+                                    // stands, settle spring cancelled.
+                                    stripSettleJob?.cancel()
+                                    stripSettleJob = null
+                                },
+                                onHorizontalDrag = { change, amount ->
+                                    dragDistance += amount
+                                    velocityTracker.addPosition(
+                                        change.uptimeMillis,
+                                        change.position,
+                                    )
+                                    // From the offset as grabbed, so a
+                                    // mid-settle re-grab does not jump
+                                    // back toward zero.
+                                    val followed = (dragStartOffset +
+                                        dragDistance * 0.5f).coerceIn(-120f, 120f)
+                                    scope.launch { stripDragOffset.snapTo(followed) }
+                                },
                                 onDragEnd = {
-                                    if (abs(dragDistance) > 72f) {
-                                        changeStripWeek(if (dragDistance < 0f) 1 else -1)
+                                    val velocity =
+                                        velocityTracker.calculateVelocity().x
+                                    // Projected landing decides: a
+                                    // short flick changes week, a long
+                                    // drag flicked back does not.
+                                    val direction = Motion.weekSwipeDirection(
+                                        dragDistance,
+                                        velocity,
+                                    )
+                                    if (direction != 0) {
+                                        changeStripWeek(direction.toLong())
                                     }
+                                    settleStrip(
+                                        (velocity * 0.5f).coerceIn(-800f, 800f),
+                                    )
+                                },
+                                onDragCancel = {
+                                    // Cancelled swipe never changes the
+                                    // week; the strip springs back from
+                                    // wherever the finger left it.
+                                    settleStrip(0f)
                                 },
                             )
                         },

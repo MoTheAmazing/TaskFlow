@@ -139,9 +139,26 @@ private fun NavigationItems(selected: Destination, floating: Boolean, onSelect: 
                 pillWidth.snapTo(target.third)
                 pillPlaced = true
             } else {
-                // Rapid taps retarget the same springs; nothing queues.
-                launch { pillX.animateTo(target.first, Motion.standard()) }
-                pillWidth.animateTo(target.third, Motion.standard())
+                // Rapid taps retarget the same springs; nothing queues
+                // and the running velocity carries into the reversal.
+                // Pixel token settles within 0.5px instead of trailing
+                // through hundredths of a pixel; the first-frame seed
+                // means the pill is already moving on the tap frame.
+                // (Press/icon scales are animateFloatAsState springs,
+                // which likewise retarget with velocity preserved,
+                // including press-cancel springing back.)
+                launch {
+                    pillX.animatePxTo(
+                        target.first,
+                        Motion.standardPx(),
+                        seedFirstFrame = true,
+                    )
+                }
+                pillWidth.animatePxTo(
+                    target.third,
+                    Motion.standardPx(),
+                    seedFirstFrame = true,
+                )
             }
             hadSelection = true
         } else if (selected !in destinations) {
