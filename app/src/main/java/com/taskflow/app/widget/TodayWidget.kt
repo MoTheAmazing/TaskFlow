@@ -239,10 +239,9 @@ private fun TodayWidgetContent(snapshot: TodayWidgetSnapshot) {
                     .fillMaxWidth()
                     .defaultWeight()
                     .background(palette.surface)
-                    // Concentric in the 24dp widget shell across its
-                    // 14dp padding: 24 - 14 = 10 (was 16). Glance
-                    // cornerRadius is circular, matching the app.
-                    .cornerRadius(10.dp)
+                    // Concentric in the 24dp widget shell: 24 - 14 = 10
+                    // normally, 24 - 10 = 14 in compact (10dp padding).
+                    .cornerRadius(if (compact) 14.dp else 10.dp)
                     .semantics { contentDescription = "Add task" }
                     .clickable(addTask)
                     .padding(if (compact) 8.dp else 16.dp),
@@ -334,8 +333,8 @@ private fun WidgetTaskRow(
         modifier = GlanceModifier
             .fillMaxWidth()
             .background(palette.surface)
-            // Concentric: 24dp shell - 14dp padding = 10 (was 12).
-            .cornerRadius(10.dp)
+            // Concentric: 24dp shell - padding (14, or 10 compact).
+            .cornerRadius(if (compact) 14.dp else 10.dp)
             .semantics { contentDescription = "Edit task: ${item.title}" }
             .clickable(onClick)
             .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
