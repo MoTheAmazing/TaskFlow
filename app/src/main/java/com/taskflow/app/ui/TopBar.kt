@@ -59,6 +59,7 @@ internal fun TopBar(
     onSettingsClick: () -> Unit,
     onBackClick: () -> Unit,
     onSearchClick: () -> Unit,
+    instantTitle: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -74,8 +75,16 @@ internal fun TopBar(
                 else -> projectPageTitle
             },
             transitionSpec = {
+                if (instantTitle) {
+                    // Predictive commit: underlay already shows
+                    // the target title; animating Appearance ->
+                    // Settings here ghosted both titles.
+                    androidx.compose.animation.EnterTransition.None togetherWith
+                        androidx.compose.animation.ExitTransition.None
+                } else {
                 (fadeIn(Motion.fade(200)) + slideInVertically(Motion.standard()) { if (targetState != null) 8 else -8 })
                     .togetherWith(fadeOut(Motion.fade(140)) + slideOutVertically(Motion.standard()) { if (targetState != null) -5 else 5 })
+                }
             },
             label = "topBarTitle",
         ) { pageTitle ->

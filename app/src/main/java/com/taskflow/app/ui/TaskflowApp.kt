@@ -478,9 +478,33 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             else previousDestination
         else -> Destination.PROJECTS
     }
+    // Freeze the underlay target once a gesture commits: after
+    // the swap, backTarget recomputes from the NEW destination
+    // (Settings sub-page -> root flips it to the previous tab),
+    // and a live underlay would switch content mid-cover and
+    // ghost over the page it is meant to match.
+    var frozenUnderlayTarget by remember { mutableStateOf(backTarget) }
+    var frozenUnderlayPage by remember { mutableStateOf(SettingsPage.ROOT) }
+    LaunchedEffect(predictiveBack.committing) {
+        if (predictiveBack.committing) {
+            frozenUnderlayTarget = backTarget
+            frozenUnderlayPage =
+                if (backTarget == Destination.SETTINGS) SettingsPage.ROOT
+                else settingsPage
+        }
+    }
+    val underlayTarget =
+        if (predictiveBack.committing) frozenUnderlayTarget else backTarget
+    val underlayPage =
+        if (predictiveBack.committing) frozenUnderlayPage
+        else if (backTarget == Destination.SETTINGS) SettingsPage.ROOT
+        else settingsPage
     PredictiveBackController(
         state = predictiveBack,
-        enabled = predictiveEnabled,
+        // Stay enabled while active: disabling on the swap
+        // (detail -> tab) cancelled the commit coroutine
+        // mid-cover and animated progress back over the new page.
+        enabled = predictiveEnabled || predictiveBack.active,
         composerVisible = showComposer,
         onBack = {
             when (destination) {
@@ -616,6 +640,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         blurEnabled = blurEnabledPref,
                         onBlurEnabledChange = viewModel::setBlurEnabled,
                         currentPage = page,
+                        suppressPageTransition = predictiveBack.commitSnap,
                         onPageChange = { settingsPage = it },
                         calendarEventsEnabled = calendarEventsEnabled == true,
                         calendarPermissionPermanentlyDenied =
@@ -677,7 +702,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
             // both clearing as progress completes), scaling up
             // from 0.96. Non-interactive and semantics-cleared: it
             // is a peek, not a second live screen.
-            if (predictiveBack.active && predictiveEnabled) {
+            if (predictiveBack.scrubbing) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -711,14 +736,118 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             }
                         },
                 ) {
-                    destinationContent(
-                        backTarget,
-                        if (backTarget == Destination.SETTINGS) {
-                            SettingsPage.ROOT
-                        } else {
-                            settingsPage
-                        },
-                    )
+                    // Full chrome replica, not bare content: the
+                    // real page has edge blur, gradient strip,
+                    // top bar, FAB and nav, and an underlay
+                    // without them flashed all four popping in
+                    // at the swap (ghost "Your day", missing
+                    // chrome frame in the recording).
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val underlayDensity = LocalDensity.current
+                        val underlayStatusTop = with(underlayDensity) {
+                            WindowInsets.statusBars.getTop(underlayDensity).toDp()
+                        }
+                        val underlayTail =
+                            if (underlayTarget == Destination.SEARCH) 0.dp else TOP_EDGE_TAIL
+                        val underlayStripHeight =
+                            underlayStatusTop + TOP_BAR_HEIGHT + underlayTail
+                        val underlayStripFraction =
+                            if (maxHeight.value > 0f) {
+                                (underlayStripHeight / maxHeight).coerceIn(0.02f, 0.4f)
+                            } else {
+                                0.12f
+                            }
+                        Box(
+                            modifier = Modifier
+                                .edgeProgressiveBlur(
+                                    enabled = blurEnabled,
+                                    topStripFraction = underlayStripFraction,
+                                    bottomEnabled = underlayTarget != Destination.SETTINGS &&
+                                        underlayTarget != Destination.SEARCH &&
+                                        floatingNavigation,
+                                )
+                                .fillMaxSize(),
+                        ) {
+                            destinationContent(underlayTarget, underlayPage)
+                        }
+                        val underlayStripBase = if (blurEnabled) 0.25f else 0.97f
+                        val underlayStripMid = if (blurEnabled) 0.10f else 0.94f
+                        val underlayStripTailAlpha = if (blurEnabled) 0.03f else 0.90f
+                        val underlayTailStart =
+                            ((underlayStripHeight - underlayTail) / underlayStripHeight)
+                                .coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(underlayStripHeight)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0f to colors.background.copy(alpha = underlayStripBase),
+                                            underlayTailStart * 0.55f to colors.background.copy(alpha = underlayStripMid),
+                                            underlayTailStart to colors.background.copy(alpha = underlayStripTailAlpha),
+                                            1f to Color.Transparent,
+                                        ),
+                                    ),
+                                ),
+                        )
+                        Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                            TopBar(
+                                settingsPage = underlayTarget == Destination.SETTINGS,
+                                searchPage = underlayTarget == Destination.SEARCH,
+                                settingsPageTitle = underlayPage.title,
+                                projectPageTitle = "Projects".takeIf {
+                                    underlayTarget == Destination.PROJECT_TASKS
+                                },
+                                onSettingsClick = {},
+                                onSearchClick = {},
+                                onBackClick = {},
+                                instantTitle = true,
+                            )
+                        }
+                        if (underlayTarget != Destination.SETTINGS &&
+                            underlayTarget != Destination.SEARCH
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter),
+                            ) {
+                                TaskflowNavigation(
+                                    selected = if (underlayTarget == Destination.PROJECT_TASKS) {
+                                        Destination.PROJECTS
+                                    } else {
+                                        underlayTarget
+                                    },
+                                    floating = floatingNavigation,
+                                    onSelect = {},
+                                )
+                            }
+                            FloatingActionButton(
+                                onClick = {},
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                                shape = MaterialTheme.shapes.large,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .windowInsetsPadding(WindowInsets.navigationBars)
+                                    .padding(
+                                        end = 16.dp,
+                                        // Scaffold FAB margin (16)
+                                        // + the FAB's own bottom
+                                        // padding (100 floating /
+                                        // 8 + 64dp bar otherwise).
+                                        bottom = if (floatingNavigation) 116.dp else 88.dp,
+                                    ),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -752,7 +881,16 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     } else {
                         null
                     }
-                    val p = predictiveBack.progress.value.coerceIn(0f, 1f)
+                    // Gated on scrubbing, not progress alone:
+                    // at commit progress stays 1 through the
+                    // cover frames, and dropping scrubbing must
+                    // restore the swapped-in page in the same
+                    // recomposition that removes the underlay.
+                    val p = if (predictiveBack.scrubbing) {
+                        predictiveBack.progress.value.coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
                     if (p > 0f) {
                         val reduced = isReducedMotionEnabled(context)
                         translationX = predictiveTranslationFraction(
@@ -770,6 +908,15 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         shadowElevation = 16.dp.toPx() *
                             predictiveEased(p)
                         alpha = predictiveForegroundAlpha(p)
+                    } else {
+                        // Explicit reset: layer properties set
+                        // during scrub must not stick at p = 0.
+                        translationX = 0f
+                        scaleX = 1f
+                        scaleY = 1f
+                        clip = false
+                        shadowElevation = 0f
+                        alpha = 1f
                     }
                 },
                 containerColor = colors.background,
@@ -1061,6 +1208,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             else -> closeProject()
                         }
                     },
+                    instantTitle = predictiveBack.commitSnap,
                 )
                 }
                 AnimatedVisibility(

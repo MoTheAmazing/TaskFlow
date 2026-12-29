@@ -46,6 +46,14 @@ class PredictiveBackState {
      * animation is what made commit feel unsmooth).
      */
     var commitSnap by mutableStateOf(false)
+
+    /** True once a gesture commits; a cancellation then (handler
+     * disabling as destination swaps) must not animate back. */
+    var committing by mutableStateOf(false)
+
+    /** True once a gesture event arrived (not button back);
+     * gates the underlay so button back never flashes it. */
+    var scrubbing by mutableStateOf(false)
 }
 
 /**
@@ -130,10 +138,16 @@ fun PredictiveBackController(
         var lastProgress = 0f
         var lastTimeMs = 0L
         var velocity = 0f
+        // Reset before activating: progress may still be 1 from
+        // the previous commit's cover frames, and activating
+        // first would flash alpha-0 foreground / clear underlay.
+        state.progress.snapTo(0f)
+        state.committing = false
         state.active = true
         try {
             flow.collect { event ->
                 sawEvent = true
+                state.scrubbing = true
                 state.edge = event.swipeEdge
                 val p = event.progress.coerceIn(0f, 1f)
                 val now = System.currentTimeMillis()
@@ -150,10 +164,12 @@ fun PredictiveBackController(
             if (!sawEvent) {
                 // Button/key back: no scrub happened.
                 state.active = false
+            state.scrubbing = false
                 onBack()
                 return@PredictiveBackHandler
             }
             // Commit: finish the exit over the underlay first.
+            state.committing = true
             state.progress.animateTo(
                 1f,
                 Motion.standard(),
@@ -161,20 +177,46 @@ fun PredictiveBackController(
             )
             state.commitSnap = true
             onBack()
-            state.progress.snapTo(0f)
+            // Cover frames: the frozen underlay (progress still
+            // 1: dim/blur cleared, foreground alpha 0) stays on
+            // top while the real destination composes beneath
+            // it. Removing the underlay in the same write batch
+            // as the swap rendered one blank/ghost frame — the
+            // new page at alpha 0 with no underlay — which read
+            // as the app flashing/exiting. Two frames lets the
+            // swapped page (chrome, list state, calendar load)
+            // settle invisibly under the identical underlay.
+            withFrameNanos { }
+            withFrameNanos { }
+            // Foreground transform is gated on active, so this
+            // single write restores the new page at alpha 1 and
+            // drops the underlay in the same recomposition.
             state.active = false
-            // Let AnimatedContent read commitSnap for this swap
-            // before clearing it for the next navigation.
+            state.scrubbing = false
             withFrameNanos { }
             state.commitSnap = false
+            state.committing = false
+            state.progress.snapTo(0f)
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                state.progress.animateTo(
-                    0f,
-                    Motion.standard(),
-                    initialVelocity = velocity.coerceIn(-6f, 0f),
-                )
-                state.active = false
+                if (state.committing) {
+                    // Handler was disabled by the destination
+                    // swap itself, not a gesture cancel: do not
+                    // animate progress back (that re-dims/blurs
+                    // the underlay over the new page = ghost).
+                    state.active = false
+                    state.scrubbing = false
+                    state.commitSnap = false
+                    state.committing = false
+                } else {
+                    state.progress.animateTo(
+                        0f,
+                        Motion.standard(),
+                        initialVelocity = velocity.coerceIn(-6f, 0f),
+                    )
+                    state.active = false
+                    state.scrubbing = false
+                }
             }
             throw cancelled
         }
