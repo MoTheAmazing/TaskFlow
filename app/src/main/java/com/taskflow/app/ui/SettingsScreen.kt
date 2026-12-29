@@ -196,6 +196,8 @@ fun SettingsScreen(
     onUseSystemFontChange: (Boolean) -> Unit = {},
     blurEnabled: Boolean = true,
     onBlurEnabledChange: (Boolean) -> Unit = {},
+    glassEdgeLightEnabled: Boolean = true,
+    onGlassEdgeLightEnabledChange: (Boolean) -> Unit = {},
     currentPage: SettingsPage = SettingsPage.ROOT,
     onPageChange: (SettingsPage) -> Unit = {},
     calendarEventsEnabled: Boolean = false,
@@ -252,6 +254,8 @@ fun SettingsScreen(
                 onUseSystemFontChange = onUseSystemFontChange,
                 blurEnabled = blurEnabled,
                 onBlurEnabledChange = onBlurEnabledChange,
+                glassEdgeLightEnabled = glassEdgeLightEnabled,
+                onGlassEdgeLightEnabledChange = onGlassEdgeLightEnabledChange,
             )
             SettingsPage.NOTIFICATIONS -> NotificationsSettingsPage(
                 taskRemindersEnabled = taskRemindersEnabled,
@@ -421,6 +425,8 @@ private fun AppearanceSettingsPage(
     onUseSystemFontChange: (Boolean) -> Unit,
     blurEnabled: Boolean,
     onBlurEnabledChange: (Boolean) -> Unit,
+    glassEdgeLightEnabled: Boolean,
+    onGlassEdgeLightEnabledChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -535,6 +541,15 @@ private fun AppearanceSettingsPage(
                     ?: "Soft blur behind the toolbar, composer and top bar",
                 checked = blurEnabled,
                 onCheckedChange = onBlurEnabledChange, position = SegmentPosition.MIDDLE,
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Glass edge light",
+                subtitle = glassEdgeLightUnavailableReason(context)
+                    ?: "Subtle top-edge highlight on the floating toolbar and top bar",
+                checked = glassEdgeLightEnabled,
+                onCheckedChange = onGlassEdgeLightEnabledChange, position = SegmentPosition.MIDDLE,
             )
         }
         item {
