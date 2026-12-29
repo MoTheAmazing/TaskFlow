@@ -2,6 +2,15 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 2.2 — 2026-12-29
+
+- **Local calendar:** read-only device calendar events mixed into Today and an endless Todoist-style Upcoming feed with week strip; per-calendar show/hide filters grouped by account in Settings > Calendar; long-press a day or tap + to add a task for that date; add-event opens your calendar app.
+- **Backup & restore:** export all tasks/projects to a versioned JSON file, import with Merge or Replace, validated and atomic, reminders/widgets refreshed after import.
+- **Widget & projects:** widget tasks tap through to edit, + to add, resizable down to 2×2; project cards get progress rings with active/done counts.
+- **Corners:** back to OG normal corners (no squircle), and nested corners audited so inner radii sit concentrically inside their containers.
+- **Developer options:** hidden behind a long-press on the app icon in About.
+- **Fixes:** "Coming up" heading no longer squeezed by the week-range year; top margins unified across pages.
+
 ## 2.1.1 — 2026-12-28
 
 - **Deep-link and share add:** share text from any app into TaskFlow, or open a `taskflow://add?title=…&date=tomorrow%205pm` link — the composer opens prefilled (title, date, project, priority) for you to confirm, never creating a task silently.
