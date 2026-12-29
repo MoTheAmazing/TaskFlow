@@ -152,6 +152,14 @@ enum class SettingsPage(val title: String) {
 private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
 
+// Inner horizontal padding of every settings card/row. Section
+// headers deliberately do NOT add this on top of the page gutter:
+// header text aligns with the card edge (22dp from the screen edge
+// on both sides), not with the text inside the cards. Adding it
+// only on the start side pushed headers to 38dp left / 22dp right
+// while cards sat at 22dp both sides.
+private val SETTINGS_CARD_CONTENT_PADDING = 16.dp
+
 /** Position of a row inside a segmented group (Sameer: 24dp outer corners,
  * 4dp inner corners, 2dp gaps between surfaceBright rows, no dividers). */
 private enum class SegmentPosition { SINGLE, FIRST, MIDDLE, LAST }
@@ -376,7 +384,7 @@ private fun SettingsRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -485,7 +493,7 @@ private fun AppearanceSettingsPage(
                         // AMOLED makes it non-interactive, which used to shrink the
                         // card and shift everything below it up.
                         .height(72.dp)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
@@ -577,7 +585,7 @@ private fun ToggleCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
@@ -717,7 +725,7 @@ private fun NotificationsSettingsPage(
                 }
                 Surface(shape = segmentShape(SegmentPosition.LAST), color = colors.surfaceBright) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
@@ -863,7 +871,7 @@ private fun CalendarSettingsPage(
                     "No calendars found on this device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                 )
             }
         }
@@ -901,7 +909,7 @@ private fun CalendarSettingsPage(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -949,7 +957,7 @@ private fun CalendarSettingsPage(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -1288,7 +1296,7 @@ private fun BackupRestoreSettingsPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
@@ -1321,7 +1329,7 @@ private fun BackupRestoreSettingsPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
@@ -1396,7 +1404,7 @@ private fun NotificationPermissionWarningCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(SETTINGS_CARD_CONTENT_PADDING),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -1496,16 +1504,20 @@ private fun SettingsSectionHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
-        // Sameer section label: titleMedium, 16/16/8 padding. The
-        // first header on a page drops its top padding: the page
-        // already rests PAGE_TOP_MARGIN below the top bar, and the
-        // extra 16dp made Settings sub-pages start 32dp down while
-        // every main page heading starts at 16dp.
-        modifier = Modifier.padding(
-            start = 16.dp,
-            top = if (firstOnPage) 0.dp else 16.dp,
-            bottom = 8.dp,
-        ),
+        // Sameer section label: titleMedium, 16dp above / 8dp below.
+        // No horizontal padding of its own: the page gutter already
+        // insets it, so the header aligns with the card edge below
+        // it on both sides. The first header on a page drops its
+        // top padding: the page already rests PAGE_TOP_MARGIN below
+        // the top bar, and the extra 16dp made Settings sub-pages
+        // start 32dp down while every main page heading starts at
+        // 16dp.
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                top = if (firstOnPage) 0.dp else 16.dp,
+                bottom = 8.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
@@ -1527,7 +1539,7 @@ private fun SettingsToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -1615,7 +1627,7 @@ private fun BriefTimeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { showPicker = true }
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1922,7 +1934,7 @@ private fun ThemeChoice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -1972,7 +1984,7 @@ private fun NavigationChoice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
