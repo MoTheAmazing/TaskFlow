@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
@@ -75,6 +76,9 @@ internal fun TaskflowNavigation(
 ) {
     val colors = MaterialTheme.colorScheme
     val blurEnabled = rememberBlurEnabled()
+    val glassEdgeLightEnabled = rememberGlassEdgeLightEnabled()
+    val isAmoled = colors.background == Color.Black
+    val isDark = colors.background.luminance() < 0.5f
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -87,7 +91,13 @@ internal fun TaskflowNavigation(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
-                    .height(68.dp),
+                    .height(68.dp)
+                    .glassEdgeLight(
+                        enabled = glassEdgeLightEnabled,
+                        shape = CircleShape,
+                        isDark = isDark,
+                        isAmoled = isAmoled,
+                    ),
                 color = if (blurEnabled) colors.surface.copy(alpha = 0.72f) else colors.surface,
                 shape = CircleShape, // intentional: half the 68dp bar height
                 shadowElevation = 12.dp,

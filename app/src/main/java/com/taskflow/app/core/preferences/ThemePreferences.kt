@@ -44,6 +44,7 @@ class ThemePreferences(context: Context) {
     private val hapticsEnabledKey = booleanPreferencesKey("haptics_enabled")
     private val useSystemFontKey = booleanPreferencesKey("use_system_font")
     private val blurEnabledKey = booleanPreferencesKey("blur_enabled")
+    private val glassEdgeLightEnabledKey = booleanPreferencesKey("glass_edge_light_enabled")
     private val projectsKey = stringSetPreferencesKey("projects")
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
 
@@ -120,6 +121,10 @@ class ThemePreferences(context: Context) {
     /** Default on: blur effects (nav, composer backdrop, top edge). */
     val blurEnabled: Flow<Boolean> = store.data.map { preferences ->
         preferences[blurEnabledKey] ?: true
+    }
+    /** Default on: glass edge light on floating nav and top bar. */
+    val glassEdgeLightEnabled: Flow<Boolean> = store.data.map { preferences ->
+        preferences[glassEdgeLightEnabledKey] ?: true
     }
     val projects: Flow<List<String>> = store.data.map { preferences ->
         (DEFAULT_PROJECTS + preferences[projectsKey].orEmpty())
@@ -205,6 +210,10 @@ class ThemePreferences(context: Context) {
 
     suspend fun setBlurEnabled(enabled: Boolean) {
         store.edit { it[blurEnabledKey] = enabled }
+    }
+
+    suspend fun setGlassEdgeLightEnabled(enabled: Boolean) {
+        store.edit { it[glassEdgeLightEnabledKey] = enabled }
     }
 
     suspend fun addProject(name: String) {

@@ -89,6 +89,7 @@ import com.taskflow.app.core.update.PreviewCheckResult
 import com.taskflow.app.core.update.UpdateInfo
 import com.taskflow.app.core.update.UpdatePreferences
 import com.taskflow.app.ui.theme.TaskflowTheme
+import com.taskflow.app.ui.theme.taskflowColorScheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
@@ -123,6 +124,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val useSystemFont by viewModel.useSystemFont.collectAsState()
     val blurEnabledPref by viewModel.blurEnabled.collectAsState()
+    val glassEdgeLightEnabledPref by viewModel.glassEdgeLightEnabled.collectAsState()
+    var showSplash by remember { mutableStateOf(true) }
     var calendarPermissionGranted by remember(context) {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -181,18 +184,13 @@ fun TaskflowApp(viewModel: TaskViewModel) {
     val calendarAccessAvailable = calendarPermissionGranted && calendarEventsEnabled == true
     HapticsSettings.enabled = hapticsEnabled
     val savedProjects by viewModel.projects.collectAsState()
+    val systemDark = isSystemInDarkTheme()
     val loadedAppearance = appearance
-    if (loadedAppearance == null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(if (isSystemInDarkTheme()) Color(0xFF101820) else Color(0xFFEEF2F5)),
-        )
-        return
-    }
+    Box(modifier = Modifier.fillMaxSize()) {
+    if (loadedAppearance != null) {
     val colorTheme = loadedAppearance.colorTheme
     val darkTheme = colorTheme == ColorTheme.AMOLED_BLACK ||
-        (loadedAppearance.darkTheme ?: isSystemInDarkTheme())
+        (loadedAppearance.darkTheme ?: systemDark)
     var destination by remember { mutableStateOf(Destination.TODAY) }
     // Bumped when the current tab is re-tapped (Today/Upcoming scroll
     // back to top/today instead of doing nothing).
@@ -471,6 +469,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
       CompositionLocalProvider(
         LocalComposerMorph provides morphState,
         LocalBlurEnabled provides blurEnabledPref,
+        LocalGlassEdgeLightEnabled provides glassEdgeLightEnabledPref,
       ) {
         val colors = MaterialTheme.colorScheme
         SideEffect {
@@ -833,6 +832,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onUseSystemFontChange = viewModel::setUseSystemFont,
                             blurEnabled = blurEnabledPref,
                             onBlurEnabledChange = viewModel::setBlurEnabled,
+                            glassEdgeLightEnabled = glassEdgeLightEnabledPref,
+                            onGlassEdgeLightEnabledChange = viewModel::setGlassEdgeLightEnabled,
                             currentPage = settingsPage,
                             onPageChange = { settingsPage = it },
                             calendarEventsEnabled = calendarEventsEnabled == true,
@@ -900,6 +901,8 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                 val stripTail = if (blurEnabled) 0.03f else 0.90f
                 val tailStart = ((topStripHeight - topTail) / topStripHeight)
                     .coerceIn(0f, 1f)
+                val glassEdgeLightEnabled = rememberGlassEdgeLightEnabled()
+                val isAmoled = colors.background == Color.Black
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -914,6 +917,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                     1f to Color.Transparent,
                                 ),
                             ),
+                        )
+                        .topBarGlassEdgeLight(
+                            enabled = glassEdgeLightEnabled,
+                            isDark = darkTheme,
+                            isAmoled = isAmoled,
                         ),
                 )
                 Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
@@ -997,5 +1005,25 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         }
     }
       }
+    }
+    if (showSplash) {
+        val splashDark = loadedAppearance?.let {
+            it.colorTheme == ColorTheme.AMOLED_BLACK || (it.darkTheme ?: systemDark)
+        } ?: systemDark
+        val splashScheme = loadedAppearance?.let {
+            taskflowColorScheme(it.colorTheme, splashDark)
+        }
+        SplashMorphOverlay(
+            ready = loadedAppearance != null,
+            backgroundColor = splashScheme?.background
+                ?: if (splashDark) Color(0xFF101820) else Color(0xFFEEF2F5),
+            logoColor = splashScheme?.primary
+                ?: if (splashDark) Color(0xFF88BAD8) else Color(0xFF335C78),
+            checkColor = splashScheme?.onPrimary
+                ?: if (splashDark) Color(0xFF102634) else Color.White,
+            onFinished = { showSplash = false },
+        )
+    }
+    }
 
 }

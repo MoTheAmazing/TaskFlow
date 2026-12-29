@@ -271,6 +271,11 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         true,
     )
+    val glassEdgeLightEnabled = themePreferences.glassEdgeLightEnabled.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        true,
+    )
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -468,6 +473,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBlurEnabled(enabled: Boolean) {
         viewModelScope.launch { themePreferences.setBlurEnabled(enabled) }
+    }
+
+    fun setGlassEdgeLightEnabled(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setGlassEdgeLightEnabled(enabled) }
     }
 
     fun addProject(name: String) {
