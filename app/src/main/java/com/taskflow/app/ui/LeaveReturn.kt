@@ -251,8 +251,26 @@ private fun <T> animateEntry(
     scope.launch {
         try {
             coroutineScope {
-                launch { entry.spatial.animateTo(target, Motion.leaveReturn(leaving = target == 0f)) }
-                launch { entry.effects.animateTo(target, Motion.effects(leaving = target == 0f)) }
+                // Progress tokens cut the invisible tail at 0.001;
+                // the first-frame seed means a card returning from
+                // fully gone (fresh Animatable at 0, no velocity to
+                // preserve) is already moving on its first frame,
+                // while a mid-collapse Undo keeps its exact running
+                // velocity through the reversal.
+                launch {
+                    entry.spatial.animateProgressTo(
+                        target,
+                        Motion.leaveReturnProgress(leaving = target == 0f),
+                        seedFirstFrame = true,
+                    )
+                }
+                launch {
+                    entry.effects.animateProgressTo(
+                        target,
+                        Motion.effectsProgress(leaving = target == 0f),
+                        seedFirstFrame = true,
+                    )
+                }
             }
         } catch (e: CancellationException) {
             // Retargeted by a newer animateTo (undo/complete spam) or
