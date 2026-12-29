@@ -1,7 +1,7 @@
 package com.taskflow.app.ui
 
 import android.text.format.DateFormat
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -514,6 +514,10 @@ internal fun TaskComposer(
     // and focus is cleared exactly when the hide actually fires,
     // so a settled-closed composer never regains the IME.
     var keyboardJob by remember { mutableStateOf<Job?>(null) }
+    // Release velocity from a predictive-back scrub, handed to the
+    // close spring so the morph continues at finger speed instead
+    // of restarting from rest.
+    var predictiveExitVelocity by remember { mutableStateOf(0f) }
     // True once a scheduled hide actually fired; a re-open after
     // that must show() again even if the IME is still descending
     // (bottom inset > 0), or the sheet opens keyboardless.
@@ -692,9 +696,12 @@ internal fun TaskComposer(
                     }
                 }
                 launch {
+                    val exitVelocity = predictiveExitVelocity
+                    predictiveExitVelocity = 0f
                     sheetProgress.animateTo(
                         0f,
                         if (reducedMotion) tween(120) else Motion.morph(),
+                        initialVelocity = exitVelocity,
                     )
                     if (!visibleState.value) {
                         dragOffset.snapTo(0f)
@@ -712,7 +719,55 @@ internal fun TaskComposer(
             }
         }
     }
-    BackHandler(enabled = visible) { dismissSheet() }
+    // Predictive back scrubs the morph itself: progress maps
+    // start -> 0 with the finger (scrim/blur/FAB all follow the
+    // same progress, so they scrub too). Keyboard stays up while
+    // scrubbing; commit flips visible and the normal close path
+    // takes over from the scrubbed value with the release
+    // velocity (lockout + scheduled keyboard hide unchanged).
+    // Cancel springs back open. Disabled while a menu/picker is
+    // open so their own back handling wins. Button/key back
+    // completes with no events and dismisses as before.
+    PredictiveBackHandler(
+        enabled = visible && !anyMenuOpen && !showDatePicker && !showTimePicker,
+    ) { flow ->
+        val startProgress = sheetProgress.value
+        var sawEvent = false
+        var lastMapped = startProgress
+        var lastTimeMs = 0L
+        var velocity = 0f
+        try {
+            flow.collect { event ->
+                sawEvent = true
+                val mapped = startProgress *
+                    (1f - event.progress.coerceIn(0f, 1f))
+                val now = System.currentTimeMillis()
+                if (lastTimeMs > 0L && now > lastTimeMs) {
+                    val instant = (mapped - lastMapped) /
+                        ((now - lastTimeMs) / 1000f)
+                    velocity = velocity * 0.6f + instant * 0.4f
+                }
+                lastMapped = mapped
+                lastTimeMs = now
+                sheetProgress.snapTo(mapped)
+            }
+            if (sawEvent) {
+                predictiveExitVelocity = velocity.coerceIn(-6f, 0f)
+            }
+            dismissSheet()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                if (visibleState.value) {
+                    sheetProgress.animateTo(
+                        1f,
+                        if (reducedMotion) tween(120) else Motion.morph(),
+                        initialVelocity = velocity.coerceIn(-6f, 6f),
+                    )
+                }
+            }
+            throw cancelled
+        }
+    }
 
     val blurOn = rememberBlurEnabled()
     val baseScrim = if (blurOn) 0.20f else 0.32f
