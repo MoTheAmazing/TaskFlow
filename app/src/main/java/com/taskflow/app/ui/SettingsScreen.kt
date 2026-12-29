@@ -119,6 +119,10 @@ import com.taskflow.app.core.backup.ImportPlan
 import com.taskflow.app.core.backup.TaskBackup
 import com.taskflow.app.core.backup.TaskBackupCodec
 import com.taskflow.app.core.backup.defaultBackupFileName
+import com.taskflow.app.core.backup.AUTO_BACKUP_FILE_NAME
+import com.taskflow.app.core.backup.AutoBackupState
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Sync
 import com.taskflow.app.core.calendar.CalendarEventReader
 import com.taskflow.app.core.calendar.DeviceCalendar
 import com.taskflow.app.core.preferences.ColorTheme
@@ -147,6 +151,14 @@ enum class SettingsPage(val title: String) {
 
 private const val GITHUB_REPO_URL = "https://github.com/MoTheAmazing/TaskFlow"
 private val SETTINGS_HORIZONTAL_GUTTER = 22.dp
+
+// Inner horizontal padding of every settings card/row. Section
+// headers deliberately do NOT add this on top of the page gutter:
+// header text aligns with the card edge (22dp from the screen edge
+// on both sides), not with the text inside the cards. Adding it
+// only on the start side pushed headers to 38dp left / 22dp right
+// while cards sat at 22dp both sides.
+private val SETTINGS_CARD_CONTENT_PADDING = 16.dp
 
 /** Position of a row inside a segmented group (Sameer: 24dp outer corners,
  * 4dp inner corners, 2dp gaps between surfaceBright rows, no dividers). */
@@ -210,6 +222,10 @@ fun SettingsScreen(
     onImportBackup: suspend (TaskBackup, ImportMode) -> ImportPlan = { _, mode ->
         ImportPlan(mode, emptyList(), 0, 0, emptyList(), mode == ImportMode.REPLACE)
     },
+    autoBackup: AutoBackupState = AutoBackupState(),
+    onAutoBackupEnabledChange: (Boolean) -> Unit = {},
+    onAutoBackupFolderPicked: (Uri) -> Unit = {},
+    onBackupNow: suspend () -> String? = { null },
 ) {
     val view = LocalView.current
 
@@ -279,6 +295,10 @@ fun SettingsScreen(
             SettingsPage.BACKUP_RESTORE -> BackupRestoreSettingsPage(
                 onExportBackup = onExportBackup,
                 onImportBackup = onImportBackup,
+                autoBackup = autoBackup,
+                onAutoBackupEnabledChange = onAutoBackupEnabledChange,
+                onAutoBackupFolderPicked = onAutoBackupFolderPicked,
+                onBackupNow = onBackupNow,
             )
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
@@ -364,7 +384,7 @@ private fun SettingsRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -473,7 +493,7 @@ private fun AppearanceSettingsPage(
                         // AMOLED makes it non-interactive, which used to shrink the
                         // card and shift everything below it up.
                         .height(72.dp)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
@@ -565,7 +585,7 @@ private fun ToggleCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
@@ -705,7 +725,7 @@ private fun NotificationsSettingsPage(
                 }
                 Surface(shape = segmentShape(SegmentPosition.LAST), color = colors.surfaceBright) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
@@ -851,7 +871,7 @@ private fun CalendarSettingsPage(
                     "No calendars found on this device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                 )
             }
         }
@@ -889,7 +909,7 @@ private fun CalendarSettingsPage(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -937,7 +957,7 @@ private fun CalendarSettingsPage(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -975,6 +995,10 @@ private fun CalendarSettingsPage(
 private fun BackupRestoreSettingsPage(
     onExportBackup: suspend () -> String,
     onImportBackup: suspend (TaskBackup, ImportMode) -> ImportPlan,
+    autoBackup: AutoBackupState = AutoBackupState(),
+    onAutoBackupEnabledChange: (Boolean) -> Unit = {},
+    onAutoBackupFolderPicked: (Uri) -> Unit = {},
+    onBackupNow: suspend () -> String? = { null },
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -1087,6 +1111,39 @@ private fun BackupRestoreSettingsPage(
         }
     }
 
+    val folderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        // Persist read+write so auto-backup survives restarts/reboots.
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        onAutoBackupFolderPicked(uri)
+    }
+
+    fun runBackupNow() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val error = withContext(Dispatchers.IO) { onBackupNow() }
+                statusDialog = if (error == null) {
+                    "Backup saved" to "Wrote $AUTO_BACKUP_FILE_NAME to " +
+                        (autoBackup.folderName ?: "the picked folder") + "."
+                } else {
+                    "Backup failed" to error
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     LazyColumn(
         state = rememberSaveable("settings-list-5", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
@@ -1135,6 +1192,75 @@ private fun BackupRestoreSettingsPage(
                 pastelIcon = true,
             )
         }
+        item {
+            SettingsSectionHeader(
+                title = "Auto-backup",
+                subtitle = "Keep $AUTO_BACKUP_FILE_NAME updated in a folder " +
+                    "(e.g. one Drive syncs) whenever tasks or projects change.",
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Auto-backup",
+                subtitle = when {
+                    autoBackup.folderUri == null -> "Pick a folder below first"
+                    autoBackup.lastError != null -> "Last backup failed — see below"
+                    autoBackup.lastBackupAt != null ->
+                        "Last backed up " + SimpleDateFormat(
+                            "d MMM, h:mm a", Locale.getDefault(),
+                        ).format(Date(autoBackup.lastBackupAt))
+                    else -> "Writes a few seconds after each change"
+                },
+                checked = autoBackup.enabled,
+                onCheckedChange = { enabled ->
+                    view.tickHaptic()
+                    onAutoBackupEnabledChange(enabled)
+                },
+                position = SegmentPosition.FIRST,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.FolderOpen,
+                title = "Backup folder",
+                subtitle = autoBackup.folderName
+                    ?: if (autoBackup.folderUri != null) "Folder picked"
+                    else "Not picked yet — tap to choose",
+                onClick = {
+                    view.tickHaptic()
+                    folderLauncher.launch(null)
+                },
+                position = SegmentPosition.MIDDLE,
+                pastelIcon = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Sync,
+                title = "Back up now",
+                subtitle = if (busy) "Working…"
+                    else "Write $AUTO_BACKUP_FILE_NAME to the folder straight away",
+                onClick = {
+                    if (!busy && autoBackup.folderUri != null) {
+                        view.tickHaptic()
+                        runBackupNow()
+                    }
+                },
+                position = SegmentPosition.LAST,
+                pastelIcon = true,
+            )
+        }
+        if (autoBackup.lastError != null) {
+            item {
+                Spacer(Modifier.height(12.dp))
+                NotificationPermissionWarningCard(
+                    title = "Auto-backup failed",
+                    body = autoBackup.lastError,
+                    buttonLabel = "Pick folder again",
+                    onAllowClick = { folderLauncher.launch(null) },
+                )
+            }
+        }
     }
 
     pendingBackup?.let { backup ->
@@ -1170,7 +1296,7 @@ private fun BackupRestoreSettingsPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
@@ -1203,7 +1329,7 @@ private fun BackupRestoreSettingsPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
@@ -1278,7 +1404,7 @@ private fun NotificationPermissionWarningCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(SETTINGS_CARD_CONTENT_PADDING),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -1378,16 +1504,20 @@ private fun SettingsSectionHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
-        // Sameer section label: titleMedium, 16/16/8 padding. The
-        // first header on a page drops its top padding: the page
-        // already rests PAGE_TOP_MARGIN below the top bar, and the
-        // extra 16dp made Settings sub-pages start 32dp down while
-        // every main page heading starts at 16dp.
-        modifier = Modifier.padding(
-            start = 16.dp,
-            top = if (firstOnPage) 0.dp else 16.dp,
-            bottom = 8.dp,
-        ),
+        // Sameer section label: titleMedium, 16dp above / 8dp below.
+        // No horizontal padding of its own: the page gutter already
+        // insets it, so the header aligns with the card edge below
+        // it on both sides. The first header on a page drops its
+        // top padding: the page already rests PAGE_TOP_MARGIN below
+        // the top bar, and the extra 16dp made Settings sub-pages
+        // start 32dp down while every main page heading starts at
+        // 16dp.
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                top = if (firstOnPage) 0.dp else 16.dp,
+                bottom = 8.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
@@ -1409,7 +1539,7 @@ private fun SettingsToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -1497,7 +1627,7 @@ private fun BriefTimeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { showPicker = true }
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1804,7 +1934,7 @@ private fun ThemeChoice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -1854,7 +1984,7 @@ private fun NavigationChoice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = SETTINGS_CARD_CONTENT_PADDING, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(

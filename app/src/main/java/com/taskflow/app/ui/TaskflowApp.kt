@@ -108,6 +108,7 @@ internal enum class Destination(val label: String) {
 fun TaskflowApp(viewModel: TaskViewModel) {
     val context = LocalContext.current
     val tasks by viewModel.tasks.collectAsState()
+    val autoBackup by viewModel.autoBackup.collectAsState()
     val appearance by viewModel.appearance.collectAsState()
     val floatingNavigation by viewModel.floatingNavigation.collectAsState()
     val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
@@ -849,6 +850,10 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                                 viewModel::setCalendarAccountExpanded,
                             onExportBackup = viewModel::exportBackupJson,
                             onImportBackup = viewModel::importBackup,
+                            autoBackup = autoBackup,
+                            onAutoBackupEnabledChange = viewModel::setAutoBackupEnabled,
+                            onAutoBackupFolderPicked = viewModel::setAutoBackupFolder,
+                            onBackupNow = viewModel::backupNow,
                         )
                         Destination.SEARCH -> {
                             val matchingTasks = if (query.isBlank()) {

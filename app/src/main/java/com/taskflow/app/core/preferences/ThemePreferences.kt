@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import androidx.datastore.preferences.core.longPreferencesKey
+import com.taskflow.app.core.backup.AutoBackupState
 
 private val Context.settingsStore by preferencesDataStore(name = "settings")
 
@@ -46,6 +48,11 @@ class ThemePreferences(context: Context) {
     private val blurEnabledKey = booleanPreferencesKey("blur_enabled")
     private val projectsKey = stringSetPreferencesKey("projects")
     private val deletedProjectsKey = stringSetPreferencesKey("deleted_projects")
+    private val autoBackupEnabledKey = booleanPreferencesKey("auto_backup_enabled")
+    private val autoBackupFolderUriKey = stringPreferencesKey("auto_backup_folder_uri")
+    private val autoBackupFolderNameKey = stringPreferencesKey("auto_backup_folder_name")
+    private val autoBackupLastAtKey = longPreferencesKey("auto_backup_last_at")
+    private val autoBackupLastErrorKey = stringPreferencesKey("auto_backup_last_error")
 
     val darkTheme: Flow<Boolean?> = store.data.map { preferences -> preferences[darkThemeKey] }
     /**
@@ -126,6 +133,37 @@ class ThemePreferences(context: Context) {
             .distinct()
             .filterNot { it in preferences[deletedProjectsKey].orEmpty() }
             .sortedBy { it.lowercase() }
+    }
+
+    val autoBackup: Flow<AutoBackupState> = store.data.map { preferences ->
+        AutoBackupState(
+            enabled = preferences[autoBackupEnabledKey] ?: false,
+            folderUri = preferences[autoBackupFolderUriKey],
+            folderName = preferences[autoBackupFolderNameKey],
+            lastBackupAt = preferences[autoBackupLastAtKey],
+            lastError = preferences[autoBackupLastErrorKey],
+        )
+    }
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        store.edit { it[autoBackupEnabledKey] = enabled }
+    }
+
+    suspend fun setAutoBackupFolder(uri: String, name: String?) {
+        store.edit { preferences ->
+            preferences[autoBackupFolderUriKey] = uri
+            if (name != null) preferences[autoBackupFolderNameKey] = name
+            else preferences.remove(autoBackupFolderNameKey)
+            preferences.remove(autoBackupLastErrorKey)
+        }
+    }
+
+    suspend fun setAutoBackupResult(at: Long?, error: String?) {
+        store.edit { preferences ->
+            if (at != null) preferences[autoBackupLastAtKey] = at
+            if (error != null) preferences[autoBackupLastErrorKey] = error
+            else preferences.remove(autoBackupLastErrorKey)
+        }
     }
 
     suspend fun setDarkTheme(enabled: Boolean) {

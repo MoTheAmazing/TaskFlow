@@ -21,6 +21,15 @@ import com.taskflow.app.core.backup.ImportPlan
 import com.taskflow.app.core.backup.TaskBackup
 import com.taskflow.app.core.backup.TaskBackupCodec
 import com.taskflow.app.core.backup.TaskBackupPlanner
+import com.taskflow.app.core.backup.AutoBackupState
+import com.taskflow.app.core.backup.AutoBackupWriter
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.deeplink.parseAddTaskUri
 import com.taskflow.app.core.deeplink.parseEditTaskUri
@@ -271,6 +280,11 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         SharingStarted.WhileSubscribed(5_000),
         true,
     )
+    val autoBackup = themePreferences.autoBackup.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        AutoBackupState(),
+    )
     val projects = themePreferences.projects.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -278,6 +292,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
+        watchForAutoBackup()
         viewModelScope.launch {
             // Re-arm everything on launch: alarms are lost on force-stop
             // and can be dropped by OEM battery management, and previously
@@ -292,6 +307,61 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     .filter { !it.isCompleted }
                     .forEach { reminderScheduler.schedule(it) }
             }
+        }
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun watchForAutoBackup() {
+        viewModelScope.launch {
+            // Skip the first emission (initial load, not a change),
+            // then debounce bursts of edits into one write.
+            combine(repository.tasks, themePreferences.projects) { tasks, projects ->
+                tasks to projects
+            }.drop(1).distinctUntilChanged().debounce(3_000).collect {
+                if (themePreferences.autoBackup.first().enabled) {
+                    runAutoBackup()
+                }
+            }
+        }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setAutoBackupEnabled(enabled)
+            if (enabled) runAutoBackup()
+        }
+    }
+
+    fun setAutoBackupFolder(uri: Uri) {
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) {
+                runCatching { AutoBackupWriter.folderName(getApplication(), uri) }.getOrNull()
+            }
+            themePreferences.setAutoBackupFolder(uri.toString(), name)
+            if (themePreferences.autoBackup.first().enabled) runAutoBackup()
+        }
+    }
+
+    /** Manual "Back up now". Returns an error message, or null on success. */
+    suspend fun backupNow(): String? = runAutoBackup()
+
+    private suspend fun runAutoBackup(): String? {
+        val state = themePreferences.autoBackup.first()
+        val folder = state.folderUri ?: return "Pick a folder first."
+        return try {
+            val json = exportBackupJson()
+            withContext(Dispatchers.IO) {
+                AutoBackupWriter.write(getApplication(), Uri.parse(folder), json)
+            }
+            themePreferences.setAutoBackupResult(System.currentTimeMillis(), null)
+            null
+        } catch (e: Exception) {
+            // Folder deleted / permission revoked lands here; keep it
+            // visible in Settings instead of failing silently.
+            val message = "Could not write to the backup folder. " +
+                "It may have been moved, deleted, or access was revoked — pick it again."
+            themePreferences.setAutoBackupResult(null, message)
+            message
         }
     }
 
