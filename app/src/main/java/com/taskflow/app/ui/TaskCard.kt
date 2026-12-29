@@ -286,7 +286,13 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
         animationSpec = Motion.snappy(),
         label = "completionCorner",
     )
-    val buttonShape = RoundedCornerShape(cornerRadius.dp)
+    // A task that is actually done is always a circle, never the
+    // rounded square: the animated radius alone sometimes left done
+    // tasks opening square (composition reused / animation not yet
+    // settled on first frame). The morph still plays via pendingCheck
+    // while completing, and unchecking animates back down from the
+    // settled 12.5dp radius, so both transitions stay smooth.
+    val buttonShape = if (checked) CircleShape else RoundedCornerShape(cornerRadius.dp)
     // One timeline for the whole pop: dip -> overshoot -> exactly 1.0
     // in 420ms. The old version chained two springs (pop to 1.12, then
     // gentle back to 1.0); simulated, that takes ~850ms to settle, so
@@ -297,8 +303,14 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
     // between the two springs. Timeline ends at 420ms, commit at
     // 500ms: removal only ever starts from a settled circle.
     val scale = remember { Animatable(1f) }
+    // Only pop on a false -> true transition, not when a done task
+    // first composes already checked (opening a project replayed the
+    // pop on every done checkbox).
+    var wasShownChecked by remember { mutableStateOf(shownChecked) }
     LaunchedEffect(shownChecked) {
-        if (shownChecked) {
+        val transitioned = shownChecked && !wasShownChecked
+        wasShownChecked = shownChecked
+        if (transitioned) {
             scale.animateTo(
                 1f,
                 keyframes {

@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -104,6 +106,7 @@ internal enum class Destination(val label: String) {
     SEARCH("Search"),
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TaskflowApp(viewModel: TaskViewModel) {
     val context = LocalContext.current
@@ -374,7 +377,11 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         }
     }
     val closeProject = {
-        selectedProject = null
+        // Keep selectedProject through the exit transition: clearing it
+        // here recomposed the leaving page as a generic "Project" with
+        // no shared-element key mid-morph, so the header lost its card
+        // surface/key and the reverse morph jumped instead of gliding
+        // back into the project card. Opening a project overwrites it.
         destination = Destination.PROJECTS
     }
     val openSearch = {
@@ -662,30 +669,14 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                         )
                         .fillMaxSize(),
                 ) {
+                SharedTransitionLayout {
                 AnimatedContent(
                     targetState = destination,
                     transitionSpec = {
                         if (targetState == Destination.PROJECT_TASKS || initialState == Destination.PROJECT_TASKS) {
-                            val openingProject = targetState == Destination.PROJECT_TASKS
-                            (
-                                fadeIn(Motion.fade(240)) +
-                                    slideInHorizontally(Motion.standard()) {
-                                        if (openingProject) it / 4 else -it / 4
-                                    } +
-                                    scaleIn(
-                                        initialScale = if (openingProject) 0.97f else 0.99f,
-                                        animationSpec = Motion.snappy(),
-                                    )
-                                ).togetherWith(
-                                fadeOut(Motion.fade(190)) +
-                                    slideOutHorizontally(Motion.standard()) {
-                                        if (openingProject) -it / 6 else it / 4
-                                    } +
-                                    scaleOut(
-                                        targetScale = if (openingProject) 0.99f else 0.97f,
-                                        animationSpec = Motion.snappy(),
-                                    ),
-                            )
+                            // Shared-element card morph carries the movement;
+                            // pages only crossfade so nothing fights it.
+                            fadeIn(Motion.fade(280)).togetherWith(fadeOut(Motion.fade(280)))
                         } else if (targetState == Destination.SETTINGS || initialState == Destination.SETTINGS) {
                             val enteringSettings = targetState == Destination.SETTINGS
                             (
@@ -785,17 +776,24 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             onAddProject = viewModel::addProject,
                             onDeleteProject = viewModel::removeProject,
                             onAddTask = addTaskToProject,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedVisibilityScope = this@AnimatedContent,
                         )
                         Destination.PROJECT_TASKS -> TaskListScreen(
                             title = selectedProject ?: "Project",
-                            subtitle = "Tasks in this project, ordered by due date.",
-                            tasks = tasks.filter { it.category == selectedProject }
-                                .sortedWith(compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt }),
+                            subtitle = "Overdue first, then coming up, then done.",
+                            tasks = sortProjectTasks(
+                                tasks.filter { it.category == selectedProject },
+                            ),
                             onComplete = completeTask,
                             onEdit = { if (!morphState.inputLocked) { editingTask = it; showComposer.value = true } },
                             onDelete = deleteTask,
                             emptyTitle = "No tasks yet",
                             emptyMessage = "Tasks you add to this project will appear here.",
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedVisibilityScope = this@AnimatedContent,
+                            sharedProjectKey = selectedProject?.let { "project-$it" },
+                            groupProjectTasks = true,
                         )
                         Destination.COMPLETED -> TaskListScreen(
                             title = "All caught up",
@@ -890,6 +888,7 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                             )
                         }
                     }
+                }
                 }
                 }
                 // Legibility gradient over the strip: with blur on, keep
