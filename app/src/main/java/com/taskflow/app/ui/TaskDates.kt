@@ -95,3 +95,39 @@ internal fun momentumCounts(
         },
     )
 }
+
+/** Project-page sections, in display order. */
+internal enum class ProjectTaskSection { OVERDUE, COMING_UP, DONE }
+
+/**
+ * Which project section a task belongs to: done tasks are always DONE
+ * (never overdue), open tasks past due are OVERDUE, and everything
+ * else open — due today, future, or undated — is COMING_UP.
+ */
+internal fun projectTaskSection(
+    task: Task,
+    now: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): ProjectTaskSection = when {
+    task.isCompleted -> ProjectTaskSection.DONE
+    task.dueAt?.let { isOverdue(it, task.hasDueTime, task.isCompleted, now, zone) } == true ->
+        ProjectTaskSection.OVERDUE
+    else -> ProjectTaskSection.COMING_UP
+}
+
+/** Within a section: earliest due first, undated last, then oldest first. */
+internal val projectTaskComparator: Comparator<Task> =
+    compareBy<Task> { it.dueAt == null }
+        .thenBy { it.dueAt }
+        .thenBy { it.createdAt }
+        .thenBy { it.title.lowercase() }
+
+/** Overdue, then coming up, then done — each section due-date ordered. */
+internal fun sortProjectTasks(
+    tasks: List<Task>,
+    now: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<Task> = tasks.sortedWith(
+    compareBy<Task> { projectTaskSection(it, now, zone).ordinal }
+        .then(projectTaskComparator),
+)

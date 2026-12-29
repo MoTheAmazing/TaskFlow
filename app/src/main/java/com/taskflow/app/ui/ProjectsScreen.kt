@@ -1,5 +1,9 @@
 package com.taskflow.app.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -48,6 +52,7 @@ import com.taskflow.app.ui.theme.projectColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun ProjectsScreen(
     projects: List<String>,
@@ -56,6 +61,8 @@ internal fun ProjectsScreen(
     onAddProject: (String) -> Unit,
     onDeleteProject: (String) -> Unit,
     onAddTask: (String) -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     // Deleting a project collapses its card out; creating one fades
@@ -114,6 +121,15 @@ internal fun ProjectsScreen(
                 ) {
                 Card(
                     onClick = { onOpenProject(name) },
+                    modifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                        with(sharedTransitionScope) {
+                            Modifier.sharedBounds(
+                                rememberSharedContentState(key = "project-$name"),
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                boundsTransform = BoundsTransform { _, _ -> Motion.standard() },
+                            )
+                        }
+                    } else Modifier,
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                 ) {
