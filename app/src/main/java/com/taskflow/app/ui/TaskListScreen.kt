@@ -1,5 +1,9 @@
 package com.taskflow.app.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.taskflow.app.core.data.Task
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun TaskListScreen(
     title: String,
@@ -47,6 +52,9 @@ internal fun TaskListScreen(
         "Finished tasks will find their way here."
     },
     compactTasks: Boolean = false,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    sharedProjectKey: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     // Completed/deleted tasks collapse out as ghosts and expand back
@@ -59,7 +67,30 @@ internal fun TaskListScreen(
         verticalArrangement = Arrangement.spacedBy(if (compactTasks) 8.dp else 12.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(bottom = 8.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .then(
+                        if (sharedTransitionScope != null && animatedVisibilityScope != null && sharedProjectKey != null) {
+                            with(sharedTransitionScope) {
+                                Modifier.sharedBounds(
+                                    rememberSharedContentState(key = sharedProjectKey),
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    boundsTransform = BoundsTransform { _, _ -> Motion.standard() },
+                                )
+                            }
+                        } else Modifier
+                    )
+                    .then(
+                        if (sharedProjectKey != null) {
+                            Modifier
+                                .clip(MaterialTheme.shapes.large)
+                                .background(colors.surface)
+                                .padding(horizontal = 16.dp, vertical = 16.dp)
+                        } else Modifier
+                    )
+                    .fillMaxWidth()
+            ) {
                 Text(title, style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
