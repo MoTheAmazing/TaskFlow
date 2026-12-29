@@ -119,6 +119,10 @@ import com.taskflow.app.core.backup.ImportPlan
 import com.taskflow.app.core.backup.TaskBackup
 import com.taskflow.app.core.backup.TaskBackupCodec
 import com.taskflow.app.core.backup.defaultBackupFileName
+import com.taskflow.app.core.backup.AUTO_BACKUP_FILE_NAME
+import com.taskflow.app.core.backup.AutoBackupState
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Sync
 import com.taskflow.app.core.calendar.CalendarEventReader
 import com.taskflow.app.core.calendar.DeviceCalendar
 import com.taskflow.app.core.preferences.ColorTheme
@@ -210,6 +214,10 @@ fun SettingsScreen(
     onImportBackup: suspend (TaskBackup, ImportMode) -> ImportPlan = { _, mode ->
         ImportPlan(mode, emptyList(), 0, 0, emptyList(), mode == ImportMode.REPLACE)
     },
+    autoBackup: AutoBackupState = AutoBackupState(),
+    onAutoBackupEnabledChange: (Boolean) -> Unit = {},
+    onAutoBackupFolderPicked: (Uri) -> Unit = {},
+    onBackupNow: suspend () -> String? = { null },
 ) {
     val view = LocalView.current
 
@@ -279,6 +287,10 @@ fun SettingsScreen(
             SettingsPage.BACKUP_RESTORE -> BackupRestoreSettingsPage(
                 onExportBackup = onExportBackup,
                 onImportBackup = onImportBackup,
+                autoBackup = autoBackup,
+                onAutoBackupEnabledChange = onAutoBackupEnabledChange,
+                onAutoBackupFolderPicked = onAutoBackupFolderPicked,
+                onBackupNow = onBackupNow,
             )
             SettingsPage.ABOUT -> AboutSettingsPage()
         }
@@ -975,6 +987,10 @@ private fun CalendarSettingsPage(
 private fun BackupRestoreSettingsPage(
     onExportBackup: suspend () -> String,
     onImportBackup: suspend (TaskBackup, ImportMode) -> ImportPlan,
+    autoBackup: AutoBackupState = AutoBackupState(),
+    onAutoBackupEnabledChange: (Boolean) -> Unit = {},
+    onAutoBackupFolderPicked: (Uri) -> Unit = {},
+    onBackupNow: suspend () -> String? = { null },
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -1087,6 +1103,39 @@ private fun BackupRestoreSettingsPage(
         }
     }
 
+    val folderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        // Persist read+write so auto-backup survives restarts/reboots.
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        onAutoBackupFolderPicked(uri)
+    }
+
+    fun runBackupNow() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val error = withContext(Dispatchers.IO) { onBackupNow() }
+                statusDialog = if (error == null) {
+                    "Backup saved" to "Wrote $AUTO_BACKUP_FILE_NAME to " +
+                        (autoBackup.folderName ?: "the picked folder") + "."
+                } else {
+                    "Backup failed" to error
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     LazyColumn(
         state = rememberSaveable("settings-list-5", saver = LazyListState.Saver) { LazyListState() },
         modifier = Modifier.fillMaxSize(),
@@ -1134,6 +1183,75 @@ private fun BackupRestoreSettingsPage(
                 position = SegmentPosition.LAST,
                 pastelIcon = true,
             )
+        }
+        item {
+            SettingsSectionHeader(
+                title = "Auto-backup",
+                subtitle = "Keep $AUTO_BACKUP_FILE_NAME updated in a folder " +
+                    "(e.g. one Drive syncs) whenever tasks or projects change.",
+            )
+        }
+        item {
+            ToggleCard(
+                title = "Auto-backup",
+                subtitle = when {
+                    autoBackup.folderUri == null -> "Pick a folder below first"
+                    autoBackup.lastError != null -> "Last backup failed — see below"
+                    autoBackup.lastBackupAt != null ->
+                        "Last backed up " + SimpleDateFormat(
+                            "d MMM, h:mm a", Locale.getDefault(),
+                        ).format(Date(autoBackup.lastBackupAt))
+                    else -> "Writes a few seconds after each change"
+                },
+                checked = autoBackup.enabled,
+                onCheckedChange = { enabled ->
+                    view.tickHaptic()
+                    onAutoBackupEnabledChange(enabled)
+                },
+                position = SegmentPosition.FIRST,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.FolderOpen,
+                title = "Backup folder",
+                subtitle = autoBackup.folderName
+                    ?: if (autoBackup.folderUri != null) "Folder picked"
+                    else "Not picked yet — tap to choose",
+                onClick = {
+                    view.tickHaptic()
+                    folderLauncher.launch(null)
+                },
+                position = SegmentPosition.MIDDLE,
+                pastelIcon = true,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Rounded.Sync,
+                title = "Back up now",
+                subtitle = if (busy) "Working…"
+                    else "Write $AUTO_BACKUP_FILE_NAME to the folder straight away",
+                onClick = {
+                    if (!busy && autoBackup.folderUri != null) {
+                        view.tickHaptic()
+                        runBackupNow()
+                    }
+                },
+                position = SegmentPosition.LAST,
+                pastelIcon = true,
+            )
+        }
+        if (autoBackup.lastError != null) {
+            item {
+                Spacer(Modifier.height(12.dp))
+                NotificationPermissionWarningCard(
+                    title = "Auto-backup failed",
+                    body = autoBackup.lastError,
+                    buttonLabel = "Pick folder again",
+                    onAllowClick = { folderLauncher.launch(null) },
+                )
+            }
         }
     }
 
