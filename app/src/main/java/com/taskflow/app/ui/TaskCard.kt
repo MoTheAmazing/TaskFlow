@@ -349,12 +349,22 @@ private fun CompletionButton(checked: Boolean, taskTitle: String, onClick: () ->
                             pendingCheck = true
                             pendingJob = scope.launch {
                                 delay(500)
-                                // Don't clear pendingCheck here: shownChecked
+                                // Don't clear pendingCheck yet: shownChecked
                                 // would flip false until the DB write lands,
                                 // snapping corner/scale back and replaying
                                 // the pop. LaunchedEffect(checked) clears it
-                                // once the real state arrives.
+                                // once the real state arrives. But expire it
+                                // after a grace period regardless: in lists
+                                // where the card leaves, the ghost snapshot
+                                // never sees checked=true, so without expiry
+                                // an Undo returning the same composition
+                                // showed a stuck checked box on an
+                                // incomplete task. By then the ghost has
+                                // collapsed (or the real state has landed),
+                                // so clearing is invisible.
                                 onClick()
+                                delay(450)
+                                pendingCheck = false
                             }
                         }
                     }
