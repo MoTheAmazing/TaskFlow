@@ -2,6 +2,13 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 2.3 — 2027-01-02
+
+- **Auto-backup:** pick a folder in Settings > Backup & restore and TaskFlow keeps `taskflow-backup.json` updated there automatically after task/project changes, with a Back up now button, last-backup time, and an error card if folder access is lost.
+- **Project pages:** tapping a project card morphs it into the project page (and back); tasks inside a project are grouped Overdue / Coming up / Done with counts, sorted by due date, and Done can be collapsed, remembered per project.
+- **Smoother motion:** gesture animations keep their velocity when you re-grab or reverse them, and the composer sheet settles based on where your flick is heading.
+- **Fixes:** undoing a completion now unchecks the checkbox too, and completed tasks always open with the round checkbox.
+
 ## 2.2 — 2026-12-29
 
 - **Local calendar:** read-only device calendar events mixed into Today and an endless Todoist-style Upcoming feed with week strip; per-calendar show/hide filters grouped by account in Settings > Calendar; long-press a day or tap + to add a task for that date; add-event opens your calendar app.
