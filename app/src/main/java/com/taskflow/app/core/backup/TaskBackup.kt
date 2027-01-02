@@ -9,9 +9,11 @@ import java.time.LocalDate
 import java.util.UUID
 
 // Version 2 adds repeatFrequency, repeatInterval and the spawnedFromId
-// link on tasks. spawnedFromId is optional within v2: v1 backups and early
-// v2 backups without it import with no link. Older app versions (v1) reject
-// unknown formatVersion > 1 instead of silently dropping recurrence.
+// link on tasks. spawnedFromId and repeatAnchorDay are optional within
+// v2: v1 backups and early v2 backups without them import with no link
+// and no anchor (the anchor is then derived from the due day). Older
+// app versions (v1) reject unknown formatVersion > 1 instead of
+// silently dropping recurrence.
 const val BACKUP_FORMAT_VERSION = 2
 const val BACKUP_MIME_TYPE = "application/json"
 
@@ -34,6 +36,7 @@ data class BackupTask(
     val repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
     val repeatInterval: Int = 1,
     val spawnedFromId: String? = null,
+    val repeatAnchorDay: Int? = null,
 ) {
     fun toTask(
         idOverride: String = id,
@@ -52,6 +55,7 @@ data class BackupTask(
         repeatFrequency = repeatFrequency,
         repeatInterval = normalizeRepeatInterval(repeatInterval),
         spawnedFromId = spawnedFromIdOverride,
+        repeatAnchorDay = repeatAnchorDay,
     )
 
     companion object {
@@ -68,6 +72,7 @@ data class BackupTask(
             repeatFrequency = task.repeatFrequency,
             repeatInterval = normalizeRepeatInterval(task.repeatInterval),
             spawnedFromId = task.spawnedFromId,
+            repeatAnchorDay = task.repeatAnchorDay,
         )
     }
 }
@@ -114,6 +119,7 @@ private data class TaskSignature(
     val createdAt: Long,
     val repeatFrequency: RepeatFrequency,
     val repeatInterval: Int,
+    val repeatAnchorDay: Int?,
 )
 
 private fun Task.signature(canonicalCategory: String = category): TaskSignature = TaskSignature(
@@ -127,6 +133,7 @@ private fun Task.signature(canonicalCategory: String = category): TaskSignature 
     createdAt = createdAt,
     repeatFrequency = repeatFrequency,
     repeatInterval = normalizeRepeatInterval(repeatInterval),
+    repeatAnchorDay = repeatAnchorDay,
 )
 
 private fun BackupTask.signature(canonicalCategory: String = category): TaskSignature = TaskSignature(
@@ -140,6 +147,7 @@ private fun BackupTask.signature(canonicalCategory: String = category): TaskSign
     createdAt = createdAt,
     repeatFrequency = repeatFrequency,
     repeatInterval = normalizeRepeatInterval(repeatInterval),
+    repeatAnchorDay = repeatAnchorDay,
 )
 
 object TaskBackupCodec {
@@ -176,6 +184,7 @@ object TaskBackupCodec {
                     "repeatFrequency" to task.repeatFrequency.name,
                     "repeatInterval" to normalizeRepeatInterval(task.repeatInterval),
                     "spawnedFromId" to task.spawnedFromId,
+                    "repeatAnchorDay" to task.repeatAnchorDay,
                 )
             },
         )
@@ -286,6 +295,19 @@ object TaskBackupCodec {
         } else {
             null
         }
+        // Optional monthly/yearly anchor day (1..31). Absent or null
+        // means no stored anchor; anything else invalid rejects the
+        // backup rather than guessing a series anchor.
+        val repeatAnchorDay: Int? = if (obj.containsKey("repeatAnchorDay")) {
+            when (val raw = obj["repeatAnchorDay"]) {
+                null -> null
+                is Long -> raw.takeIf { it in 1L..31L }?.toInt() ?: return null
+                is Int -> raw.takeIf { it in 1..31 } ?: return null
+                else -> return null
+            }
+        } else {
+            null
+        }
 
         return BackupTask(
             id = id,
@@ -300,6 +322,7 @@ object TaskBackupCodec {
             repeatFrequency = repeatFrequency,
             repeatInterval = repeatInterval,
             spawnedFromId = spawnedFromId,
+            repeatAnchorDay = repeatAnchorDay,
         )
     }
 
