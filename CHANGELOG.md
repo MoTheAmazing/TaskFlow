@@ -2,6 +2,12 @@
 
 All notable changes to TaskFlow, newest first. Official releases only.
 
+## 2.4 — 2027-01-02
+
+- **Recurring tasks:** set a task to repeat daily, weekly, monthly or yearly, every 1–365 of them, from the schedule menu — or just type it, like "Gym every monday" or "Pay rent every 2 months". Completing a recurring task creates the next occurrence; undoing the completion (or unchecking it later) removes that next occurrence again, so there's only ever one live copy. Recurring tasks show a repeat chip on their card.
+- **Month-end done right:** a monthly task due Jan 31 repeats Feb 28, then back to Mar 31, Apr 30, May 31; a Feb 29 yearly task returns to Feb 29 in leap years. Completing late skips ahead to the next future occurrence, keeping the same anchor day.
+- **Fixes:** turning Repeat off in the composer now keeps the shown due date as a one-off instead of dropping it. Backups and auto-backup include repeat settings; older backups still import.
+
 ## 2.3 — 2027-01-02
 
 - **Auto-backup:** pick a folder in Settings > Backup & restore and TaskFlow keeps `taskflow-backup.json` updated there automatically after task/project changes, with a Back up now button, last-backup time, and an error card if folder access is lost.
