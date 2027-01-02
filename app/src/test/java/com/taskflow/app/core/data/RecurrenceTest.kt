@@ -348,6 +348,181 @@ class RecurrenceTest {
         assertTrue(dao.getAll().single().isCompleted)
     }
 
+    private fun spawnChain(start: Task, count: Int): List<Task> {
+        val spawned = mutableListOf<Task>()
+        var current = start
+        repeat(count) { index ->
+            val next = nextOccurrenceTask(
+                completed = current,
+                now = current.dueAt!!,
+                zone = utc,
+                newId = "spawned-${index + 1}",
+            )!!
+            spawned.add(next)
+            current = next
+        }
+        return spawned
+    }
+
+    @Test
+    fun monthlyAnchorSurvivesSpawnChainAcrossShortMonths() {
+        val jan31 = Task(
+            id = "rent",
+            title = "Rent",
+            dueAt = millis(LocalDateTime.of(2027, 1, 31, 0, 0)),
+            hasDueTime = false,
+            createdAt = 1000L,
+            repeatFrequency = RepeatFrequency.MONTHLY,
+            repeatInterval = 1,
+            repeatAnchorDay = 31,
+        )
+        val chain = spawnChain(jan31, 6)
+        assertEquals(
+            listOf(
+                LocalDate.of(2027, 2, 28),
+                LocalDate.of(2027, 3, 31),
+                LocalDate.of(2027, 4, 30),
+                LocalDate.of(2027, 5, 31),
+                LocalDate.of(2027, 6, 30),
+                LocalDate.of(2027, 7, 31),
+            ),
+            chain.map { local(it.dueAt!!).toLocalDate() },
+        )
+        assertTrue(chain.all { it.repeatAnchorDay == 31 })
+    }
+
+    @Test
+    fun yearlyAnchorRestoresFeb29InLeapYearsAcrossSpawnChain() {
+        val feb29 = Task(
+            id = "leap",
+            title = "Leap day",
+            dueAt = millis(LocalDateTime.of(2024, 2, 29, 9, 0)),
+            hasDueTime = true,
+            createdAt = 1000L,
+            repeatFrequency = RepeatFrequency.YEARLY,
+            repeatInterval = 1,
+            repeatAnchorDay = 29,
+        )
+        val chain = spawnChain(feb29, 4)
+        assertEquals(
+            listOf(
+                LocalDateTime.of(2025, 2, 28, 9, 0),
+                LocalDateTime.of(2026, 2, 28, 9, 0),
+                LocalDateTime.of(2027, 2, 28, 9, 0),
+                LocalDateTime.of(2028, 2, 29, 9, 0),
+            ),
+            chain.map { local(it.dueAt!!) },
+        )
+        assertTrue(chain.all { it.repeatAnchorDay == 29 })
+    }
+
+    @Test
+    fun lateCompletionStepsForwardKeepingAnchor() {
+        // Feb 28 occurrence of a Jan 31 series, completed Apr 1:
+        // Mar 31 is already past, so next is Apr 30 (anchor 31 clamped),
+        // not Apr 28.
+        val feb28 = Task(
+            id = "rent",
+            title = "Rent",
+            dueAt = millis(LocalDateTime.of(2027, 2, 28, 0, 0)),
+            hasDueTime = false,
+            createdAt = 1000L,
+            repeatFrequency = RepeatFrequency.MONTHLY,
+            repeatInterval = 1,
+            repeatAnchorDay = 31,
+        )
+        val late = nextOccurrenceTask(
+            completed = feb28,
+            now = millis(LocalDateTime.of(2027, 4, 1, 12, 0)),
+            zone = utc,
+            newId = "next",
+        )!!
+        assertEquals(LocalDate.of(2027, 4, 30), local(late.dueAt!!).toLocalDate())
+        assertEquals(31, late.repeatAnchorDay)
+
+        // Completed Mar 30 instead: Mar 31 is still ahead.
+        val justInTime = nextOccurrenceTask(
+            completed = feb28,
+            now = millis(LocalDateTime.of(2027, 3, 30, 12, 0)),
+            zone = utc,
+            newId = "next",
+        )!!
+        assertEquals(LocalDate.of(2027, 3, 31), local(justInTime.dueAt!!).toLocalDate())
+    }
+
+    @Test
+    fun nullAnchorDerivesFromCurrentDueDayAtSpawn() {
+        // Pre-anchor Jan 31 task: derives 31, so Feb 28 -> Mar 31.
+        val jan31NoAnchor = Task(
+            id = "old-1",
+            title = "Old monthly",
+            dueAt = millis(LocalDateTime.of(2027, 1, 31, 0, 0)),
+            hasDueTime = false,
+            createdAt = 1000L,
+            repeatFrequency = RepeatFrequency.MONTHLY,
+            repeatInterval = 1,
+            repeatAnchorDay = null,
+        )
+        val chain = spawnChain(jan31NoAnchor, 2)
+        assertEquals(LocalDate.of(2027, 2, 28), local(chain[0].dueAt!!).toLocalDate())
+        assertEquals(31, chain[0].repeatAnchorDay)
+        assertEquals(LocalDate.of(2027, 3, 31), local(chain[1].dueAt!!).toLocalDate())
+
+        // Pre-anchor task already clamped to Feb 28 can only derive 28.
+        val feb28NoAnchor = jan31NoAnchor.copy(
+            id = "old-2",
+            dueAt = millis(LocalDateTime.of(2027, 2, 28, 0, 0)),
+        )
+        val derived = spawnChain(feb28NoAnchor, 1).single()
+        assertEquals(LocalDate.of(2027, 3, 28), local(derived.dueAt!!).toLocalDate())
+        assertEquals(28, derived.repeatAnchorDay)
+    }
+
+    @Test
+    fun resolveAnchorPreservesOnEditAndReanchorsOnDueChange() {
+        val feb28Due = millis(LocalDateTime.of(2027, 2, 28, 0, 0))
+        val existing = Task(
+            id = "rent",
+            title = "Rent",
+            dueAt = feb28Due,
+            hasDueTime = false,
+            createdAt = 1000L,
+            repeatFrequency = RepeatFrequency.MONTHLY,
+            repeatInterval = 1,
+            repeatAnchorDay = 31,
+            spawnedFromId = "jan-occurrence",
+        )
+        // Editing (title/interval) with the due date unchanged keeps 31.
+        assertEquals(
+            31,
+            resolveRepeatAnchorDay(RepeatFrequency.MONTHLY, feb28Due, existing, utc),
+        )
+        // Moving the due date re-anchors to the new due day.
+        assertEquals(
+            15,
+            resolveRepeatAnchorDay(
+                RepeatFrequency.MONTHLY,
+                millis(LocalDateTime.of(2027, 3, 15, 0, 0)),
+                existing,
+                utc,
+            ),
+        )
+        // Daily/weekly/none store no anchor.
+        assertNull(resolveRepeatAnchorDay(RepeatFrequency.WEEKLY, feb28Due, existing, utc))
+        assertNull(resolveRepeatAnchorDay(RepeatFrequency.NONE, feb28Due, existing, utc))
+        assertNull(resolveRepeatAnchorDay(RepeatFrequency.MONTHLY, null, existing, utc))
+        // A brand-new monthly task anchors to its due day.
+        assertEquals(
+            31,
+            resolveRepeatAnchorDay(
+                RepeatFrequency.MONTHLY,
+                millis(LocalDateTime.of(2027, 1, 31, 0, 0)),
+                null,
+                utc,
+            ),
+        )
+    }
+
     private class FakeTaskDao : TaskDao {
         private val items = LinkedHashMap<String, Task>()
         private val flow = MutableStateFlow<List<Task>>(emptyList())

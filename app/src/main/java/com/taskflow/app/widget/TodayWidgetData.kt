@@ -54,7 +54,7 @@ internal data class TodayWidgetSnapshot(
 
 internal suspend fun loadWidgetTasks(context: Context): List<Task> = withContext(Dispatchers.IO) {
     val appContext = context.applicationContext
-    val database = Room.databaseBuilder(appContext, TaskDatabase::class.java, "taskflow.db").build()
+    val database = Room.databaseBuilder(appContext, TaskDatabase::class.java, "taskflow.db").addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).build()
     try {
         TaskRepository(database.taskDao()).tasks.first()
     } finally {

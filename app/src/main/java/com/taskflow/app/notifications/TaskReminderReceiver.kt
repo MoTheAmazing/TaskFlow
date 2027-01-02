@@ -36,7 +36,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
                 if (!ThemePreferences(context).taskRemindersEnabled.first()) return@launch
                 // Re-read the task: it may have been completed, deleted, or
                 // renamed after the alarm was scheduled.
-                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").build()
+                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).build()
                 val task = try {
                     database.taskDao().getAll().firstOrNull { it.id == taskId }
                 } finally {
@@ -91,7 +91,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").build()
+                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).build()
                 try {
                     database.taskDao().complete(taskId)
                 } finally {

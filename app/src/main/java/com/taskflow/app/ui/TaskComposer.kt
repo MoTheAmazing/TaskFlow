@@ -172,6 +172,50 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Schedule state after picking a repeat frequency in the composer. */
+internal data class ComposerSchedulePick(
+    val dueAt: Long?,
+    val hasDueTime: Boolean,
+    val repeatFrequency: RepeatFrequency,
+    val repeatInterval: Int,
+)
+
+/**
+ * Resolves a repeat-frequency pick against the schedule currently
+ * shown (which may come from a live parsed phrase like "every
+ * monday", not from the stored/manual fields). Turning repeat off
+ * keeps the shown due date/time as a one-off instead of dropping it;
+ * turning it on snapshots the shown date/time, or defaults to today
+ * (date-only) when there is no date yet. The interval resets when
+ * repeat goes off and is kept when switching between frequencies.
+ */
+internal fun composerRepeatPick(
+    currentDueAt: Long?,
+    currentHasDueTime: Boolean,
+    currentInterval: Int,
+    frequency: RepeatFrequency,
+    todayStartMillis: Long,
+): ComposerSchedulePick = when {
+    frequency == RepeatFrequency.NONE -> ComposerSchedulePick(
+        dueAt = currentDueAt,
+        hasDueTime = currentDueAt != null && currentHasDueTime,
+        repeatFrequency = RepeatFrequency.NONE,
+        repeatInterval = 1,
+    )
+    currentDueAt == null -> ComposerSchedulePick(
+        dueAt = todayStartMillis,
+        hasDueTime = false,
+        repeatFrequency = frequency,
+        repeatInterval = normalizeRepeatInterval(currentInterval),
+    )
+    else -> ComposerSchedulePick(
+        dueAt = currentDueAt,
+        hasDueTime = currentHasDueTime,
+        repeatFrequency = frequency,
+        repeatInterval = normalizeRepeatInterval(currentInterval),
+    )
+}
+
 /**
  * Retained new-task draft: dismissing the composer (scrim, back, drag)
  * keeps what was typed and restores it silently next open. Saving clears
@@ -512,20 +556,18 @@ internal fun TaskComposer(
     }
 
     fun pickRepeatFrequency(frequency: RepeatFrequency) {
-        val currentDue = effectiveDueAt
-        val currentHasTime = effectiveHasDueTime
-        selectedRepeatFrequency = frequency
-        if (frequency == RepeatFrequency.NONE) {
-            selectedRepeatInterval = 1
-        } else if (currentDue == null) {
-            // A repeat needs a due date; default to today (date-only).
-            selectedDueAt = LocalDate.now()
-                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            selectedHasDueTime = false
-        } else {
-            selectedDueAt = currentDue
-            selectedHasDueTime = currentHasTime
-        }
+        val pick = composerRepeatPick(
+            currentDueAt = effectiveDueAt,
+            currentHasDueTime = effectiveHasDueTime,
+            currentInterval = selectedRepeatInterval,
+            frequency = frequency,
+            todayStartMillis = LocalDate.now()
+                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+        )
+        selectedDueAt = pick.dueAt
+        selectedHasDueTime = pick.hasDueTime
+        selectedRepeatFrequency = pick.repeatFrequency
+        selectedRepeatInterval = pick.repeatInterval
         manualDueOverride = true
     }
 

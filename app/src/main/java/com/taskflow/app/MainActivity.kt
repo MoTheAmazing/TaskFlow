@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import com.taskflow.app.core.data.Priority
 import com.taskflow.app.core.data.RepeatFrequency
 import com.taskflow.app.core.data.normalizeRepeatInterval
+import com.taskflow.app.core.data.resolveRepeatAnchorDay
 import com.taskflow.app.core.deeplink.parseAddTaskUri
 import com.taskflow.app.core.deeplink.parseEditTaskUri
 import com.taskflow.app.core.data.Task
@@ -187,7 +188,7 @@ internal fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
 
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val database = Room.databaseBuilder(application, TaskDatabase::class.java, "taskflow.db")
-        .addMigrations(TaskDatabase.MIGRATION_1_2)
+        .addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3)
         .build()
     private val repository = TaskRepository(database.taskDao())
     private val reminderScheduler = TaskReminderScheduler(application)
@@ -400,6 +401,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 // spawned this task, or uncompleting the original could
                 // no longer find and remove it.
                 spawnedFromId = existing?.spawnedFromId,
+                // Keep the series anchor when the due date is unchanged
+                // (editing Feb 28 must not re-anchor Jan 31 -> 28);
+                // re-anchor from the due day when it moves.
+                repeatAnchorDay = resolveRepeatAnchorDay(safeFrequency, dueAt, existing),
             )
             repository.save(task)
             if (task.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(task)

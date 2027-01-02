@@ -51,6 +51,21 @@ class TaskBackupTest {
             repeatInterval = 2,
             spawnedFromId = "task-1",
         ),
+        Task(
+            id = "task-4",
+            title = "Rent",
+            description = "",
+            category = "Home",
+            priority = Priority.NONE,
+            dueAt = 1767052800000L,
+            hasDueTime = false,
+            isCompleted = false,
+            createdAt = 1766850000000L,
+            repeatFrequency = RepeatFrequency.MONTHLY,
+            repeatInterval = 1,
+            spawnedFromId = "task-3",
+            repeatAnchorDay = 31,
+        ),
     )
 
     private val sampleProjects = listOf("Home", "Personal", "Study", "Work")
@@ -361,6 +376,7 @@ class TaskBackupTest {
         val task = (result as BackupParseResult.Valid).backup.tasks.single().toTask()
         assertEquals(RepeatFrequency.NONE, task.repeatFrequency)
         assertEquals(1, task.repeatInterval)
+        assertNull(task.repeatAnchorDay)
     }
 
     @Test
@@ -505,6 +521,110 @@ class TaskBackupTest {
             "\"repeatInterval\": 1",
             "\"repeatInterval\": 1, \"spawnedFromId\": \"  \"",
         ))
+    }
+
+    @Test
+    fun v2BackupWithoutAnchorImportsWithNullAnchorAndInvalidAnchorRejected() {
+        val noAnchorJson = """
+            {
+              "formatVersion": 2,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.4",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "early-v2-anchor",
+                  "title": "Rent",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": 1767052800000,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1766850000000,
+                  "repeatFrequency": "MONTHLY",
+                  "repeatInterval": 1
+                }
+              ]
+            }
+        """.trimIndent()
+        val result = TaskBackupCodec.decode(noAnchorJson)
+        assertTrue("Expected valid early v2 backup, got $result", result is BackupParseResult.Valid)
+        assertNull((result as BackupParseResult.Valid).backup.tasks.single().repeatAnchorDay)
+
+        // Explicit null is fine; out-of-range or non-number anchors are not.
+        val explicitNull = TaskBackupCodec.decode(
+            noAnchorJson.replace(
+                "\"repeatInterval\": 1",
+                "\"repeatInterval\": 1, \"repeatAnchorDay\": null",
+            ),
+        )
+        assertTrue(explicitNull is BackupParseResult.Valid)
+        for (bad in listOf("0", "32", "\"31\"", "true")) {
+            assertInvalid(noAnchorJson.replace(
+                "\"repeatInterval\": 1",
+                "\"repeatInterval\": 1, \"repeatAnchorDay\": $bad",
+            ))
+        }
+    }
+
+    @Test
+    fun mergeDuplicateSignatureAccountsForAnchorDay() {
+        val existing = listOf(
+            Task(
+                id = "existing-1",
+                title = "Rent",
+                category = "Home",
+                dueAt = 1767052800000L,
+                hasDueTime = false,
+                createdAt = 1000L,
+                repeatFrequency = RepeatFrequency.MONTHLY,
+                repeatInterval = 1,
+                repeatAnchorDay = null,
+            ),
+        )
+        fun backupWithAnchor(anchor: Int?) = TaskBackup(
+            formatVersion = BACKUP_FORMAT_VERSION,
+            exportedAt = sampleInstant.toString(),
+            appVersion = "2.4",
+            projects = listOf("Home"),
+            tasks = listOf(
+                BackupTask(
+                    id = "incoming-1",
+                    title = "Rent",
+                    description = "",
+                    category = "Home",
+                    priority = Priority.NONE,
+                    dueAt = 1767052800000L,
+                    hasDueTime = false,
+                    isCompleted = false,
+                    createdAt = 1000L,
+                    repeatFrequency = RepeatFrequency.MONTHLY,
+                    repeatInterval = 1,
+                    repeatAnchorDay = anchor,
+                ),
+            ),
+        )
+
+        // Same content but a stored anchor: not an exact duplicate.
+        val withAnchor = TaskBackupPlanner.plan(
+            backup = backupWithAnchor(31),
+            existingTasks = existing,
+            existingProjects = listOf("Home"),
+            mode = ImportMode.MERGE,
+        )
+        assertEquals(0, withAnchor.skippedDuplicates)
+        assertEquals(31, withAnchor.tasksToInsert.single().repeatAnchorDay)
+
+        // Identical including the (null) anchor: skipped as duplicate.
+        val identical = TaskBackupPlanner.plan(
+            backup = backupWithAnchor(null),
+            existingTasks = existing,
+            existingProjects = listOf("Home"),
+            mode = ImportMode.MERGE,
+        )
+        assertEquals(1, identical.skippedDuplicates)
+        assertTrue(identical.tasksToInsert.isEmpty())
     }
 
     private fun assertInvalid(json: String) {
