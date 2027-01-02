@@ -1,6 +1,7 @@
 package com.taskflow.app.core.backup
 
 import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.RepeatFrequency
 import com.taskflow.app.core.data.Task
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +47,9 @@ class TaskBackupTest {
             hasDueTime = false,
             isCompleted = false,
             createdAt = 1766850000000L,
+            repeatFrequency = RepeatFrequency.WEEKLY,
+            repeatInterval = 2,
+            spawnedFromId = "task-1",
         ),
     )
 
@@ -321,6 +325,186 @@ class TaskBackupTest {
             }
         """.trimIndent()
         assertInvalid(blankProject)
+    }
+
+    @Test
+    fun backupFormatVersionIsBumpedForRecurrence() {
+        assertEquals(2, BACKUP_FORMAT_VERSION)
+    }
+
+    @Test
+    fun v1LegacyBackupWithoutRepeatFieldsImportsAsNonRecurring() {
+        val v1Json = """
+            {
+              "formatVersion": 1,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.3",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "legacy-1",
+                  "title": "Old task",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": 1767052800000,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1766850000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = TaskBackupCodec.decode(v1Json)
+        assertTrue("Expected valid v1 backup, got $result", result is BackupParseResult.Valid)
+        val task = (result as BackupParseResult.Valid).backup.tasks.single().toTask()
+        assertEquals(RepeatFrequency.NONE, task.repeatFrequency)
+        assertEquals(1, task.repeatInterval)
+    }
+
+    @Test
+    fun decodeRejectsInvalidRepeatValues() {
+        val badFrequency = """
+            {
+              "formatVersion": 2,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.4",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "bad-1",
+                  "title": "Task",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": null,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1,
+                  "repeatFrequency": "HOURLY",
+                  "repeatInterval": 1
+                }
+              ]
+            }
+        """.trimIndent()
+        assertInvalid(badFrequency)
+
+        val zeroInterval = badFrequency
+            .replace("\"HOURLY\"", "\"DAILY\"")
+            .replace("\"repeatInterval\": 1", "\"repeatInterval\": 0")
+        assertInvalid(zeroInterval)
+    }
+
+    @Test
+    fun mergeRemapsSpawnedFromIdWhenParentIdCollides() {
+        val existing = listOf(
+            Task(
+                id = "parent-id",
+                title = "Unrelated existing task",
+                category = "Personal",
+                createdAt = 500L,
+            ),
+        )
+        val backup = TaskBackup(
+            formatVersion = BACKUP_FORMAT_VERSION,
+            exportedAt = sampleInstant.toString(),
+            appVersion = "2.4",
+            projects = listOf("Personal"),
+            tasks = listOf(
+                // Child listed before its parent on purpose.
+                BackupTask(
+                    id = "child-id",
+                    title = "Gym",
+                    description = "",
+                    category = "Personal",
+                    priority = Priority.NONE,
+                    dueAt = 1767139200000L,
+                    hasDueTime = false,
+                    isCompleted = false,
+                    createdAt = 2000L,
+                    repeatFrequency = RepeatFrequency.WEEKLY,
+                    repeatInterval = 1,
+                    spawnedFromId = "parent-id",
+                ),
+                BackupTask(
+                    id = "parent-id",
+                    title = "Gym",
+                    description = "",
+                    category = "Personal",
+                    priority = Priority.NONE,
+                    dueAt = 1766534400000L,
+                    hasDueTime = false,
+                    isCompleted = true,
+                    createdAt = 1000L,
+                    repeatFrequency = RepeatFrequency.WEEKLY,
+                    repeatInterval = 1,
+                ),
+                BackupTask(
+                    id = "orphan-id",
+                    title = "Orphan",
+                    description = "",
+                    category = "Personal",
+                    priority = Priority.NONE,
+                    dueAt = null,
+                    hasDueTime = false,
+                    isCompleted = false,
+                    createdAt = 3000L,
+                    spawnedFromId = "missing-parent",
+                ),
+            ),
+        )
+
+        val plan = TaskBackupPlanner.plan(
+            backup = backup,
+            existingTasks = existing,
+            existingProjects = listOf("Personal"),
+            mode = ImportMode.MERGE,
+            idGenerator = { "remapped-parent" },
+        )
+
+        val byId = plan.tasksToInsert.associateBy { it.id }
+        assertEquals("remapped-parent", byId.getValue("child-id").spawnedFromId)
+        assertNull(byId.getValue("orphan-id").spawnedFromId)
+    }
+
+    @Test
+    fun v2BackupWithoutSpawnedFromIdImportsWithNoLinkAndInvalidLinkRejected() {
+        val noLinkJson = """
+            {
+              "formatVersion": 2,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.4",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "early-v2",
+                  "title": "Gym",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": 1767052800000,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1766850000000,
+                  "repeatFrequency": "WEEKLY",
+                  "repeatInterval": 1
+                }
+              ]
+            }
+        """.trimIndent()
+        val result = TaskBackupCodec.decode(noLinkJson)
+        assertTrue("Expected valid early v2 backup, got $result", result is BackupParseResult.Valid)
+        assertNull((result as BackupParseResult.Valid).backup.tasks.single().spawnedFromId)
+
+        assertInvalid(noLinkJson.replace(
+            "\"repeatInterval\": 1",
+            "\"repeatInterval\": 1, \"spawnedFromId\": 42",
+        ))
+        assertInvalid(noLinkJson.replace(
+            "\"repeatInterval\": 1",
+            "\"repeatInterval\": 1, \"spawnedFromId\": \"  \"",
+        ))
     }
 
     private fun assertInvalid(json: String) {

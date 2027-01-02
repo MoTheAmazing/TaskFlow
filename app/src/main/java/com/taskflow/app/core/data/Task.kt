@@ -21,4 +21,13 @@ data class Task(
     val hasDueTime: Boolean = false,
     val isCompleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    val repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
+    val repeatInterval: Int = 1,
+    /**
+     * Id of the completed occurrence that spawned this task, or null for
+     * tasks that were not spawned by completing a recurring task. Lets
+     * uncompleting the original find and remove this next occurrence
+     * instead of leaving two live copies of the series.
+     */
+    val spawnedFromId: String? = null,
 )
