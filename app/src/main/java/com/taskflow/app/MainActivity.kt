@@ -383,6 +383,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val safeFrequency = if (dueAt == null) RepeatFrequency.NONE else repeatFrequency
             val safeInterval = normalizeRepeatInterval(repeatInterval)
+            val existing = tasks.value.firstOrNull { it.id == taskId }
             val task = Task(
                 id = taskId ?: UUID.randomUUID().toString(),
                 title = title.trim(),
@@ -391,10 +392,14 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 priority = priority,
                 dueAt = dueAt,
                 hasDueTime = hasDueTime,
-                isCompleted = tasks.value.firstOrNull { it.id == taskId }?.isCompleted ?: false,
-                createdAt = tasks.value.firstOrNull { it.id == taskId }?.createdAt ?: System.currentTimeMillis(),
+                isCompleted = existing?.isCompleted ?: false,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                 repeatFrequency = safeFrequency,
                 repeatInterval = safeInterval,
+                // Editing must not sever the link to the occurrence that
+                // spawned this task, or uncompleting the original could
+                // no longer find and remove it.
+                spawnedFromId = existing?.spawnedFromId,
             )
             repository.save(task)
             if (task.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(task)
@@ -434,11 +439,21 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     fun setCompleted(task: Task, isCompleted: Boolean) {
         viewModelScope.launch {
             val updated = task.copy(isCompleted = isCompleted)
-            repository.save(updated)
             if (updated.isCompleted) {
+                repository.save(updated)
                 reminderScheduler.cancel(task.id)
                 NotificationManagerCompat.from(getApplication()).cancel(task.id.hashCode())
             } else {
+                // Manual uncomplete: also remove the next occurrence this
+                // task spawned when it was completed (if still live), so
+                // unchecking in Done doesn't duplicate the series.
+                val removed = database.withTransaction {
+                    repository.uncompleteTask(task)
+                }
+                removed.forEach { spawned ->
+                    reminderScheduler.cancel(spawned.id)
+                    NotificationManagerCompat.from(getApplication()).cancel(spawned.id.hashCode())
+                }
                 reminderScheduler.schedule(updated)
             }
             TodayWidgetUpdater.refresh(getApplication())

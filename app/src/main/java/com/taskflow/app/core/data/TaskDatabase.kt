@@ -36,6 +36,9 @@ abstract class TaskDatabase : RoomDatabase() {
                 db.execSQL(
                     "ALTER TABLE tasks ADD COLUMN repeatInterval INTEGER NOT NULL DEFAULT 1",
                 )
+                db.execSQL(
+                    "ALTER TABLE tasks ADD COLUMN spawnedFromId TEXT",
+                )
             }
         }
     }

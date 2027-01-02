@@ -8,8 +8,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-// Version 2 adds repeatFrequency and repeatInterval on tasks.
-// Older app versions (v1) reject unknown formatVersion > 1 instead of silently dropping recurrence.
+// Version 2 adds repeatFrequency, repeatInterval and the spawnedFromId
+// link on tasks. spawnedFromId is optional within v2: v1 backups and early
+// v2 backups without it import with no link. Older app versions (v1) reject
+// unknown formatVersion > 1 instead of silently dropping recurrence.
 const val BACKUP_FORMAT_VERSION = 2
 const val BACKUP_MIME_TYPE = "application/json"
 
@@ -31,8 +33,13 @@ data class BackupTask(
     val createdAt: Long,
     val repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
     val repeatInterval: Int = 1,
+    val spawnedFromId: String? = null,
 ) {
-    fun toTask(idOverride: String = id, categoryOverride: String = category): Task = Task(
+    fun toTask(
+        idOverride: String = id,
+        categoryOverride: String = category,
+        spawnedFromIdOverride: String? = spawnedFromId,
+    ): Task = Task(
         id = idOverride,
         title = title,
         description = description,
@@ -44,6 +51,7 @@ data class BackupTask(
         createdAt = createdAt,
         repeatFrequency = repeatFrequency,
         repeatInterval = normalizeRepeatInterval(repeatInterval),
+        spawnedFromId = spawnedFromIdOverride,
     )
 
     companion object {
@@ -59,6 +67,7 @@ data class BackupTask(
             createdAt = task.createdAt,
             repeatFrequency = task.repeatFrequency,
             repeatInterval = normalizeRepeatInterval(task.repeatInterval),
+            spawnedFromId = task.spawnedFromId,
         )
     }
 }
@@ -166,6 +175,7 @@ object TaskBackupCodec {
                     "createdAt" to task.createdAt,
                     "repeatFrequency" to task.repeatFrequency.name,
                     "repeatInterval" to normalizeRepeatInterval(task.repeatInterval),
+                    "spawnedFromId" to task.spawnedFromId,
                 )
             },
         )
@@ -265,6 +275,17 @@ object TaskBackupCodec {
         } else {
             1
         }
+        // Optional link to the occurrence that spawned this task. Absent
+        // or null means no link; anything else must be a non-blank id.
+        val spawnedFromId: String? = if (obj.containsKey("spawnedFromId")) {
+            when (val raw = obj["spawnedFromId"]) {
+                null -> null
+                is String -> raw.trim().takeIf { it.isNotEmpty() } ?: return null
+                else -> return null
+            }
+        } else {
+            null
+        }
 
         return BackupTask(
             id = id,
@@ -278,6 +299,7 @@ object TaskBackupCodec {
             createdAt = createdAt,
             repeatFrequency = repeatFrequency,
             repeatInterval = repeatInterval,
+            spawnedFromId = spawnedFromId,
         )
     }
 
@@ -330,11 +352,24 @@ object TaskBackupPlanner {
         backup.projects.forEach(::registerProject)
 
         val usedIds = existingTasks.mapTo(HashSet()) { it.id }
-        val knownSignatures = existingTasks.mapTo(HashSet()) { task ->
-            task.signature(canonicalCategory = registerProject(task.category))
+        val existingIds = existingTasks.mapTo(HashSet()) { it.id }
+        // First existing task per content signature, so a skipped
+        // duplicate's id can still resolve spawnedFromId links to it.
+        val actualIdBySignature = LinkedHashMap<TaskSignature, String>()
+        existingTasks.forEach { task ->
+            actualIdBySignature.putIfAbsent(
+                task.signature(canonicalCategory = registerProject(task.category)),
+                task.id,
+            )
         }
+        val knownSignatures = actualIdBySignature.keys.toMutableSet()
 
-        val tasksToInsert = ArrayList<Task>(backup.tasks.size)
+        // Pass 1: decide each incoming task's actual id (or skip it as a
+        // duplicate), so pass 2 can remap spawnedFromId links even when
+        // a spawned occurrence appears before its parent in the backup.
+        data class Decision(val incoming: BackupTask, val category: String, val resolvedId: String)
+        val decisions = ArrayList<Decision>(backup.tasks.size)
+        val actualIdByIncomingId = HashMap<String, String>()
         var skippedDuplicates = 0
         var remappedIds = 0
 
@@ -343,6 +378,7 @@ object TaskBackupPlanner {
             val signature = incoming.signature(canonicalCategory = canonicalCategory)
             if (signature in knownSignatures) {
                 skippedDuplicates++
+                actualIdBySignature[signature]?.let { actualIdByIncomingId[incoming.id] = it }
                 continue
             }
 
@@ -359,7 +395,21 @@ object TaskBackupPlanner {
 
             usedIds.add(resolvedId)
             knownSignatures.add(signature)
-            tasksToInsert.add(incoming.toTask(idOverride = resolvedId, categoryOverride = canonicalCategory))
+            actualIdBySignature[signature] = resolvedId
+            actualIdByIncomingId[incoming.id] = resolvedId
+            decisions.add(Decision(incoming, canonicalCategory, resolvedId))
+        }
+
+        val tasksToInsert = decisions.map { (incoming, canonicalCategory, resolvedId) ->
+            incoming.toTask(
+                idOverride = resolvedId,
+                categoryOverride = canonicalCategory,
+                spawnedFromIdOverride = remappedSpawnedFromId(
+                    incoming = incoming,
+                    actualIdByIncomingId = actualIdByIncomingId,
+                    knownIds = existingIds,
+                ),
+            )
         }
 
         return ImportPlan(
@@ -382,9 +432,16 @@ object TaskBackupPlanner {
 
         registerProject("Personal")
         backup.projects.forEach(::registerProject)
+        val backupIds = backup.tasks.mapTo(HashSet()) { it.id }
         val tasksToInsert = backup.tasks.map { task ->
             val category = registerProject(task.category)
-            task.toTask(categoryOverride = category)
+            task.toTask(
+                categoryOverride = category,
+                // Keep the link only if its parent is in this backup;
+                // a dangling or self link is dropped, never guessed.
+                spawnedFromIdOverride = task.spawnedFromId
+                    ?.takeIf { it in backupIds && it != task.id },
+            )
         }
 
         return ImportPlan(
@@ -395,5 +452,22 @@ object TaskBackupPlanner {
             projectsToSave = canonicalProjects.values.toList(),
             replaceAll = true,
         )
+    }
+
+    /**
+     * Resolves an incoming task's spawnedFromId to the id its parent
+     * actually has after merge (remapped or pre-existing). Links to a
+     * parent that is neither in the backup nor already on device, and
+     * self-links, are dropped rather than pointing at an unrelated task.
+     */
+    private fun remappedSpawnedFromId(
+        incoming: BackupTask,
+        actualIdByIncomingId: Map<String, String>,
+        knownIds: Set<String>,
+    ): String? {
+        val parentId = incoming.spawnedFromId ?: return null
+        if (parentId == incoming.id) return null
+        return actualIdByIncomingId[parentId]
+            ?: parentId.takeIf { it in knownIds }
     }
 }

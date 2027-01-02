@@ -199,6 +199,7 @@ class RecurrenceTest {
         assertFalse(spawned.isCompleted)
         assertEquals(RepeatFrequency.WEEKLY, spawned.repeatFrequency)
         assertEquals(2, spawned.repeatInterval)
+        assertEquals("orig-1", spawned.spawnedFromId)
         assertEquals(LocalDateTime.of(2027, 1, 16, 10, 0), local(spawned.dueAt!!))
         assertEquals(2, dao.getAll().size)
         assertTrue(dao.getAll().first { it.id == "orig-1" }.isCompleted)
@@ -208,6 +209,130 @@ class RecurrenceTest {
         val afterUndo = dao.getAll()
         assertEquals(1, afterUndo.size)
         assertEquals(recurring, afterUndo.single())
+    }
+
+    private fun recurringTask(id: String = "orig-1") = Task(
+        id = id,
+        title = "Water plants",
+        category = "Home",
+        dueAt = millis(LocalDateTime.of(2027, 1, 2, 10, 0)),
+        hasDueTime = true,
+        createdAt = 1000L,
+        repeatFrequency = RepeatFrequency.WEEKLY,
+        repeatInterval = 1,
+    )
+
+    @Test
+    fun manualUncompleteRemovesIncompleteSpawnedNext() = runBlocking {
+        val dao = FakeTaskDao()
+        val repo = TaskRepository(dao)
+        val recurring = recurringTask()
+        repo.save(recurring)
+        val spawned = repo.completeTask(
+            recurring,
+            now = recurring.dueAt!!,
+            zone = utc,
+            idGenerator = { "spawned-1" },
+        )!!
+        // Even if the spawned next was edited (title/date), it is still
+        // the live next occurrence and uncompleting removes it.
+        repo.save(spawned.copy(title = "Water plants (edited)"))
+
+        val removed = repo.uncompleteTask(recurring.copy(isCompleted = true))
+
+        assertEquals(listOf("spawned-1"), removed.map { it.id })
+        assertEquals(listOf(recurring), dao.getAll())
+    }
+
+    @Test
+    fun manualUncompleteAfterSpawnedCompletedLeavesHistory() = runBlocking {
+        val dao = FakeTaskDao()
+        val repo = TaskRepository(dao)
+        val recurring = recurringTask()
+        repo.save(recurring)
+        val spawned = repo.completeTask(
+            recurring,
+            now = recurring.dueAt!!,
+            zone = utc,
+            idGenerator = { "spawned-1" },
+        )!!
+        // Series advances: completing the spawned next spawns its own next.
+        val grandchild = repo.completeTask(
+            spawned,
+            now = spawned.dueAt!!,
+            zone = utc,
+            idGenerator = { "spawned-2" },
+        )!!
+        assertEquals("spawned-1", grandchild.spawnedFromId)
+
+        val removed = repo.uncompleteTask(recurring.copy(isCompleted = true))
+
+        // Completed history and the live grandchild stay; only the
+        // original is uncompleted.
+        assertTrue(removed.isEmpty())
+        val all = dao.getAll().associateBy { it.id }
+        assertEquals(3, all.size)
+        assertFalse(all.getValue("orig-1").isCompleted)
+        assertTrue(all.getValue("spawned-1").isCompleted)
+        assertFalse(all.getValue("spawned-2").isCompleted)
+    }
+
+    @Test
+    fun manualUncompleteWithSpawnedDeletedOrDetachedJustUncompletes() = runBlocking {
+        val dao = FakeTaskDao()
+        val repo = TaskRepository(dao)
+        val recurring = recurringTask()
+        repo.save(recurring)
+        val spawned = repo.completeTask(
+            recurring,
+            now = recurring.dueAt!!,
+            zone = utc,
+            idGenerator = { "spawned-1" },
+        )!!
+        repo.delete(spawned.id)
+
+        val removed = repo.uncompleteTask(recurring.copy(isCompleted = true))
+        assertTrue(removed.isEmpty())
+        assertEquals(listOf(recurring), dao.getAll())
+
+        // Spawned next detached by turning its repeat off: it stays.
+        val respawned = repo.completeTask(
+            recurring,
+            now = recurring.dueAt!!,
+            zone = utc,
+            idGenerator = { "spawned-2" },
+        )!!
+        repo.save(respawned.copy(repeatFrequency = RepeatFrequency.NONE))
+        val removedDetached = repo.uncompleteTask(recurring.copy(isCompleted = true))
+        assertTrue(removedDetached.isEmpty())
+        assertEquals(setOf("orig-1", "spawned-2"), dao.getAll().map { it.id }.toSet())
+        assertFalse(dao.getAll().first { it.id == "orig-1" }.isCompleted)
+    }
+
+    @Test
+    fun completeUncompleteCompleteSpawnsExactlyOneNext() = runBlocking {
+        val dao = FakeTaskDao()
+        val repo = TaskRepository(dao)
+        val recurring = recurringTask()
+        repo.save(recurring)
+        var counter = 0
+        val ids = { "spawned-${++counter}" }
+
+        repo.completeTask(recurring, now = recurring.dueAt!!, zone = utc, idGenerator = ids)
+        repo.uncompleteTask(recurring.copy(isCompleted = true))
+        val respawned = repo.completeTask(
+            recurring,
+            now = recurring.dueAt!!,
+            zone = utc,
+            idGenerator = ids,
+        )
+
+        assertNotNull(respawned)
+        val live = dao.getAll().filter { !it.isCompleted }
+        assertEquals(1, live.size)
+        assertEquals(respawned!!.id, live.single().id)
+        assertEquals("orig-1", live.single().spawnedFromId)
+        assertEquals(2, dao.getAll().size)
     }
 
     @Test
@@ -230,6 +355,9 @@ class RecurrenceTest {
         override fun observeAll(): Flow<List<Task>> = flow
 
         override suspend fun getAll(): List<Task> = items.values.toList()
+
+        override suspend fun getSpawnedFrom(spawnedFromId: String): List<Task> =
+            items.values.filter { it.spawnedFromId == spawnedFromId }
 
         override suspend fun upsert(task: Task) {
             items[task.id] = task

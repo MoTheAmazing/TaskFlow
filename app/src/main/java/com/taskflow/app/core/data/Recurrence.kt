@@ -108,5 +108,6 @@ fun nextOccurrenceTask(
         dueAt = nextDue,
         isCompleted = false,
         createdAt = now,
+        spawnedFromId = completed.id,
     )
 }
