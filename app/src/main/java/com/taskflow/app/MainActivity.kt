@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.RepeatFrequency
+import com.taskflow.app.core.data.normalizeRepeatInterval
 import com.taskflow.app.core.deeplink.parseAddTaskUri
 import com.taskflow.app.core.deeplink.parseEditTaskUri
 import com.taskflow.app.core.data.Task
@@ -184,7 +186,9 @@ internal fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
 }
 
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
-    private val database = Room.databaseBuilder(application, TaskDatabase::class.java, "taskflow.db").build()
+    private val database = Room.databaseBuilder(application, TaskDatabase::class.java, "taskflow.db")
+        .addMigrations(TaskDatabase.MIGRATION_1_2)
+        .build()
     private val repository = TaskRepository(database.taskDao())
     private val reminderScheduler = TaskReminderScheduler(application)
     private val dailyBriefScheduler = DailyBriefScheduler(application)
@@ -373,8 +377,12 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         priority: Priority,
         dueAt: Long?,
         hasDueTime: Boolean,
+        repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
+        repeatInterval: Int = 1,
     ) {
         viewModelScope.launch {
+            val safeFrequency = if (dueAt == null) RepeatFrequency.NONE else repeatFrequency
+            val safeInterval = normalizeRepeatInterval(repeatInterval)
             val task = Task(
                 id = taskId ?: UUID.randomUUID().toString(),
                 title = title.trim(),
@@ -385,9 +393,40 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 hasDueTime = hasDueTime,
                 isCompleted = tasks.value.firstOrNull { it.id == taskId }?.isCompleted ?: false,
                 createdAt = tasks.value.firstOrNull { it.id == taskId }?.createdAt ?: System.currentTimeMillis(),
+                repeatFrequency = safeFrequency,
+                repeatInterval = safeInterval,
             )
             repository.save(task)
             if (task.isCompleted) reminderScheduler.cancel(task.id) else reminderScheduler.schedule(task)
+            TodayWidgetUpdater.refresh(getApplication())
+        }
+    }
+
+    fun completeTask(task: Task, onResult: (Task?) -> Unit = {}) {
+        viewModelScope.launch {
+            val spawned = database.withTransaction {
+                repository.completeTask(task)
+            }
+            reminderScheduler.cancel(task.id)
+            NotificationManagerCompat.from(getApplication()).cancel(task.id.hashCode())
+            if (spawned != null) {
+                reminderScheduler.schedule(spawned)
+            }
+            TodayWidgetUpdater.refresh(getApplication())
+            onResult(spawned)
+        }
+    }
+
+    fun undoComplete(task: Task, spawnedNext: Task?) {
+        viewModelScope.launch {
+            database.withTransaction {
+                repository.undoComplete(task, spawnedNext)
+            }
+            if (spawnedNext != null) {
+                reminderScheduler.cancel(spawnedNext.id)
+                NotificationManagerCompat.from(getApplication()).cancel(spawnedNext.id.hashCode())
+            }
+            reminderScheduler.schedule(task.copy(isCompleted = false))
             TodayWidgetUpdater.refresh(getApplication())
         }
     }

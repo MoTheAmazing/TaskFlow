@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,7 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.RepeatFrequency
 import com.taskflow.app.core.data.Task
+import com.taskflow.app.core.data.formatRepeatLabel
 import com.taskflow.app.ui.theme.projectColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -203,6 +206,29 @@ internal fun TaskCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 130.dp),
+                        )
+                    }
+                }
+                if (task.repeatFrequency != RepeatFrequency.NONE) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .graphicsLayer { alpha = if (task.isCompleted) 0.55f else 1f }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Repeat,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            formatRepeatLabel(task.repeatFrequency, task.repeatInterval),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

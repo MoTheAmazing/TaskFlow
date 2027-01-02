@@ -1,6 +1,7 @@
 package com.taskflow.app.core.backup
 
 import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.RepeatFrequency
 import com.taskflow.app.core.data.Task
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +47,8 @@ class TaskBackupTest {
             hasDueTime = false,
             isCompleted = false,
             createdAt = 1766850000000L,
+            repeatFrequency = RepeatFrequency.WEEKLY,
+            repeatInterval = 2,
         ),
     )
 
@@ -321,6 +324,75 @@ class TaskBackupTest {
             }
         """.trimIndent()
         assertInvalid(blankProject)
+    }
+
+    @Test
+    fun backupFormatVersionIsBumpedForRecurrence() {
+        assertEquals(2, BACKUP_FORMAT_VERSION)
+    }
+
+    @Test
+    fun v1LegacyBackupWithoutRepeatFieldsImportsAsNonRecurring() {
+        val v1Json = """
+            {
+              "formatVersion": 1,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.3",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "legacy-1",
+                  "title": "Old task",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": 1767052800000,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1766850000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = TaskBackupCodec.decode(v1Json)
+        assertTrue("Expected valid v1 backup, got $result", result is BackupParseResult.Valid)
+        val task = (result as BackupParseResult.Valid).backup.tasks.single().toTask()
+        assertEquals(RepeatFrequency.NONE, task.repeatFrequency)
+        assertEquals(1, task.repeatInterval)
+    }
+
+    @Test
+    fun decodeRejectsInvalidRepeatValues() {
+        val badFrequency = """
+            {
+              "formatVersion": 2,
+              "exportedAt": "2026-12-28T22:15:00Z",
+              "appVersion": "2.4",
+              "projects": ["Personal"],
+              "tasks": [
+                {
+                  "id": "bad-1",
+                  "title": "Task",
+                  "description": "",
+                  "category": "Personal",
+                  "priority": "NONE",
+                  "dueAt": null,
+                  "hasDueTime": false,
+                  "isCompleted": false,
+                  "createdAt": 1,
+                  "repeatFrequency": "HOURLY",
+                  "repeatInterval": 1
+                }
+              ]
+            }
+        """.trimIndent()
+        assertInvalid(badFrequency)
+
+        val zeroInterval = badFrequency
+            .replace("\"HOURLY\"", "\"DAILY\"")
+            .replace("\"repeatInterval\": 1", "\"repeatInterval\": 0")
+        assertInvalid(zeroInterval)
     }
 
     private fun assertInvalid(json: String) {
