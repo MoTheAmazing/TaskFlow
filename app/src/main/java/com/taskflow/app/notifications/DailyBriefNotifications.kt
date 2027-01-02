@@ -115,7 +115,7 @@ class DailyBriefReceiver : BroadcastReceiver() {
                     preferences.briefAfternoonMinutes.first()
                 }
                 DailyBriefScheduler(context).scheduleNext(slot, minutes)
-                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").build()
+                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).build()
                 val tasks = try {
                     database.taskDao().getAll()
                 } finally {
@@ -189,7 +189,7 @@ class NotificationRescheduleReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").build()
+                val database = Room.databaseBuilder(context, TaskDatabase::class.java, "taskflow.db").addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).build()
                 try {
                     val tasks = database.taskDao().getAll()
                     val taskScheduler = TaskReminderScheduler(context)
