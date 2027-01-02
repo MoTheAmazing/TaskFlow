@@ -1,5 +1,8 @@
 package com.taskflow.app.core.nlp
 
+import com.taskflow.app.core.data.MAX_REPEAT_INTERVAL
+import com.taskflow.app.core.data.MIN_REPEAT_INTERVAL
+import com.taskflow.app.core.data.RepeatFrequency
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -14,8 +17,10 @@ data class ParsedTask(
     val dueAt: LocalDateTime?,
     val recognizedDate: Boolean,
     val recognizedTime: Boolean,
-    /** Ranges in the original input that were consumed as date/time phrases. */
+    /** Ranges in the original input that were consumed as date/time/repeat phrases. */
     val matchedRanges: List<IntRange> = emptyList(),
+    val repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
+    val repeatInterval: Int = 1,
 )
 
 class NaturalLanguageParser(
@@ -42,6 +47,20 @@ class NaturalLanguageParser(
         var time: LocalTime? = null
         var dateRecognized = false
         var timeRecognized = false
+        var repeatFrequency = RepeatFrequency.NONE
+        var repeatInterval = 1
+        var repeatAnchorDate: LocalDate? = null
+
+        val repeatMatch = repeatPattern.find(remainder)
+        if (repeatMatch != null) {
+            val parsedRepeat = parseRepeat(repeatMatch.value, now.toLocalDate())
+            if (parsedRepeat != null) {
+                repeatFrequency = parsedRepeat.frequency
+                repeatInterval = parsedRepeat.interval
+                repeatAnchorDate = parsedRepeat.anchorDate
+                consume(repeatMatch.range)
+            }
+        }
 
         val timeMatch = timePattern.find(remainder)
         if (timeMatch != null) {
@@ -108,6 +127,11 @@ class NaturalLanguageParser(
             }
         }
 
+        if (!dateRecognized && repeatFrequency != RepeatFrequency.NONE) {
+            date = repeatAnchorDate ?: now.toLocalDate()
+            dateRecognized = true
+        }
+
         if (!dateRecognized && timeRecognized) {
             date = now.toLocalDate()
             dateRecognized = true
@@ -137,6 +161,8 @@ class NaturalLanguageParser(
             recognizedDate = dateRecognized || (timeRecognized && dueAt != null),
             recognizedTime = timeRecognized && dueAt != null,
             matchedRanges = if (dueAt != null) matchedRanges.sortedBy { it.first } else emptyList(),
+            repeatFrequency = if (dueAt != null) repeatFrequency else RepeatFrequency.NONE,
+            repeatInterval = if (dueAt != null) repeatInterval else 1,
         )
     }
 
@@ -229,10 +255,57 @@ class NaturalLanguageParser(
     private fun monthNumber(value: String): Int? =
         monthNames[value.lowercase(Locale.ROOT).take(3)]
 
+    private data class ParsedRepeat(
+        val frequency: RepeatFrequency,
+        val interval: Int,
+        val anchorDate: LocalDate? = null,
+    )
+
+    private fun parseRepeat(value: String, today: LocalDate): ParsedRepeat? {
+        val normalized = value.lowercase(Locale.ROOT).replace(whitespacePattern, " ").trim()
+        when (normalized) {
+            "daily", "every day" -> return ParsedRepeat(RepeatFrequency.DAILY, 1)
+            "weekly", "every week" -> return ParsedRepeat(RepeatFrequency.WEEKLY, 1)
+            "monthly", "every month" -> return ParsedRepeat(RepeatFrequency.MONTHLY, 1)
+            "yearly", "every year" -> return ParsedRepeat(RepeatFrequency.YEARLY, 1)
+        }
+        val everyIntervalMatch = everyIntervalPattern.matchEntire(normalized)
+        if (everyIntervalMatch != null) {
+            val interval = everyIntervalMatch.groupValues[1].toIntOrNull() ?: return null
+            if (interval !in MIN_REPEAT_INTERVAL..MAX_REPEAT_INTERVAL) return null
+            val frequency = when (everyIntervalMatch.groupValues[2]) {
+                "day", "days" -> RepeatFrequency.DAILY
+                "week", "weeks" -> RepeatFrequency.WEEKLY
+                "month", "months" -> RepeatFrequency.MONTHLY
+                "year", "years" -> RepeatFrequency.YEARLY
+                else -> return null
+            }
+            return ParsedRepeat(frequency, interval)
+        }
+        val everyWeekdayMatch = everyWeekdayPattern.matchEntire(normalized)
+        if (everyWeekdayMatch != null) {
+            val target = weekday(everyWeekdayMatch.groupValues[1]) ?: return null
+            val daysAhead = (target.value - today.dayOfWeek.value + 7) % 7
+            return ParsedRepeat(
+                frequency = RepeatFrequency.WEEKLY,
+                interval = 1,
+                anchorDate = today.plusDays(daysAhead.toLong()),
+            )
+        }
+        return null
+    }
+
     companion object {
         private val whitespacePattern = Regex("\\s+")
         private val trailingAtPattern = Regex("(?i)\\s+at\\s*$")
         private val leadingAtPattern = Regex("(?i)^\\s*at\\s+")
+        private val repeatPattern = Regex(
+            "(?i)\\b(?:every\\s+(?:\\d{1,3}\\s+(?:days?|weeks?|months?|years?)|day|week|month|year|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)|daily|weekly|monthly|yearly)\\b",
+        )
+        private val everyIntervalPattern = Regex("^every (\\d{1,3}) (days?|weeks?|months?|years?)$")
+        private val everyWeekdayPattern = Regex(
+            "^every (monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)$",
+        )
         private val timePattern = Regex(
             "(?i)(?<![\\w:])(?:[01]?\\d|2[0-3]):[0-5]\\d(?!\\d)|(?<!\\w)(?:1[0-2]|0?[1-9])(?::[0-5]\\d)?\\s*[ap]m\\b"
         )

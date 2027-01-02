@@ -14,6 +14,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks")
     suspend fun getAll(): List<Task>
 
+    @Query("SELECT * FROM tasks WHERE spawnedFromId = :spawnedFromId")
+    suspend fun getSpawnedFrom(spawnedFromId: String): List<Task>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(task: Task)
 
