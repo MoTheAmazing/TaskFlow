@@ -58,6 +58,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -145,8 +147,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.taskflow.app.core.data.MAX_REPEAT_INTERVAL
+import com.taskflow.app.core.data.MIN_REPEAT_INTERVAL
 import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.RepeatFrequency
 import com.taskflow.app.core.data.Task
+import com.taskflow.app.core.data.formatRepeatLabel
+import com.taskflow.app.core.data.normalizeRepeatInterval
 import com.taskflow.app.core.nlp.NaturalLanguageParser
 import com.taskflow.app.ui.theme.projectColors
 import java.time.DayOfWeek
@@ -177,6 +184,8 @@ private object ComposerDraft {
     var priority: Priority = Priority.NONE
     var dueAt: Long? = null
     var hasDueTime: Boolean = false
+    var repeatFrequency: RepeatFrequency = RepeatFrequency.NONE
+    var repeatInterval: Int = 1
     var manualDueOverride: Boolean = false
 
     fun clear() {
@@ -186,6 +195,8 @@ private object ComposerDraft {
         priority = Priority.NONE
         dueAt = null
         hasDueTime = false
+        repeatFrequency = RepeatFrequency.NONE
+        repeatInterval = 1
         manualDueOverride = false
     }
 }
@@ -241,7 +252,7 @@ internal fun TaskComposer(
     // scrim/gate during exit (they sit above the real FAB).
     onReopen: () -> Unit = {},
     onDelete: () -> Unit,
-    onSave: (String, String, String, Priority, Long?, Boolean) -> Unit,
+    onSave: (String, String, String, Priority, Long?, Boolean, RepeatFrequency, Int) -> Unit,
 ) {
     val visible by visibleState
     val colors = MaterialTheme.colorScheme
@@ -279,6 +290,12 @@ internal fun TaskComposer(
     }
     var selectedHasDueTime by rememberSaveable(task?.id) {
         mutableStateOf(task?.hasDueTime ?: ComposerDraft.hasDueTime)
+    }
+    var selectedRepeatFrequency by rememberSaveable(task?.id) {
+        mutableStateOf(task?.repeatFrequency ?: ComposerDraft.repeatFrequency)
+    }
+    var selectedRepeatInterval by rememberSaveable(task?.id) {
+        mutableStateOf(task?.repeatInterval ?: ComposerDraft.repeatInterval)
     }
     var manualDueOverride by rememberSaveable(task?.id) {
         mutableStateOf(if (isNew) ComposerDraft.manualDueOverride else false)
@@ -330,6 +347,7 @@ internal fun TaskComposer(
     var showTimePicker by remember { mutableStateOf(false) }
     var scheduleMenuExpanded by remember { mutableStateOf(false) }
     var scheduleTimeMode by remember { mutableStateOf(false) }
+    var scheduleRepeatMode by remember { mutableStateOf(false) }
     var projectMenuExpanded by remember { mutableStateOf(false) }
     var priorityMenuExpanded by remember { mutableStateOf(false) }
     val anyMenuOpen = scheduleMenuExpanded || projectMenuExpanded || priorityMenuExpanded
@@ -345,6 +363,20 @@ internal fun TaskComposer(
         selectedDueAt
     }
     val effectiveHasDueTime = if (parseLive) parsed.recognizedTime else selectedHasDueTime
+    val effectiveRepeatFrequency = if (effectiveDueAt == null) {
+        RepeatFrequency.NONE
+    } else if (parseLive && parsed.repeatFrequency != RepeatFrequency.NONE) {
+        parsed.repeatFrequency
+    } else {
+        selectedRepeatFrequency
+    }
+    val effectiveRepeatInterval = if (effectiveRepeatFrequency == RepeatFrequency.NONE) {
+        1
+    } else if (parseLive && parsed.repeatFrequency != RepeatFrequency.NONE) {
+        parsed.repeatInterval
+    } else {
+        normalizeRepeatInterval(selectedRepeatInterval)
+    }
     val finalTitle = if (parseLive) parsed.title else text.trim()
     val canSave = finalTitle.isNotBlank()
     val highlightRanges = if (parseLive) parsed.matchedRanges else emptyList()
@@ -417,6 +449,8 @@ internal fun TaskComposer(
         ComposerDraft.priority = priority
         ComposerDraft.dueAt = selectedDueAt
         ComposerDraft.hasDueTime = selectedHasDueTime
+        ComposerDraft.repeatFrequency = selectedRepeatFrequency
+        ComposerDraft.repeatInterval = selectedRepeatInterval
         ComposerDraft.manualDueOverride = manualDueOverride
     }
 
@@ -438,6 +472,8 @@ internal fun TaskComposer(
             val capturedPriority = priority
             val capturedDueAt = effectiveDueAt
             val capturedHasDueTime = effectiveHasDueTime
+            val capturedRepeatFrequency = if (capturedDueAt == null) RepeatFrequency.NONE else effectiveRepeatFrequency
+            val capturedRepeatInterval = normalizeRepeatInterval(effectiveRepeatInterval)
             val capturedTitle = finalTitle
             closeSheet {
                 onSave(
@@ -447,6 +483,8 @@ internal fun TaskComposer(
                     capturedPriority,
                     capturedDueAt,
                     capturedHasDueTime,
+                    capturedRepeatFrequency,
+                    capturedRepeatInterval,
                 )
             }
         }
@@ -459,6 +497,10 @@ internal fun TaskComposer(
     fun applyManualDue(dueAt: Long?, hasTime: Boolean) {
         selectedDueAt = dueAt
         selectedHasDueTime = hasTime
+        if (dueAt == null) {
+            selectedRepeatFrequency = RepeatFrequency.NONE
+            selectedRepeatInterval = 1
+        }
         manualDueOverride = true
     }
 
@@ -467,6 +509,35 @@ internal fun TaskComposer(
         // immediately re-parse; manual schedules leave the title alone.
         if (parseLive) text = parsed.title
         applyManualDue(null, false)
+    }
+
+    fun pickRepeatFrequency(frequency: RepeatFrequency) {
+        val currentDue = effectiveDueAt
+        val currentHasTime = effectiveHasDueTime
+        selectedRepeatFrequency = frequency
+        if (frequency == RepeatFrequency.NONE) {
+            selectedRepeatInterval = 1
+        } else if (currentDue == null) {
+            // A repeat needs a due date; default to today (date-only).
+            selectedDueAt = LocalDate.now()
+                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            selectedHasDueTime = false
+        } else {
+            selectedDueAt = currentDue
+            selectedHasDueTime = currentHasTime
+        }
+        manualDueOverride = true
+    }
+
+    fun pickRepeatInterval(interval: Int) {
+        selectedRepeatInterval = normalizeRepeatInterval(interval)
+        // Snapshot live parsed date/repeat if user tweaks the interval directly.
+        if (parseLive) {
+            selectedDueAt = effectiveDueAt
+            selectedHasDueTime = effectiveHasDueTime
+            selectedRepeatFrequency = effectiveRepeatFrequency
+        }
+        manualDueOverride = true
     }
 
     fun pickDate(date: LocalDate) {
@@ -478,6 +549,11 @@ internal fun TaskComposer(
             null
         }
         val time = existingTime ?: LocalTime.MIDNIGHT
+        // Preserve a live parsed repeat when the user manually adjusts the date.
+        if (parseLive && parsed.repeatFrequency != RepeatFrequency.NONE) {
+            selectedRepeatFrequency = parsed.repeatFrequency
+            selectedRepeatInterval = parsed.repeatInterval
+        }
         applyManualDue(
             LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             existingTime != null,
@@ -488,6 +564,10 @@ internal fun TaskComposer(
         val date = effectiveDueAt?.let {
             Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
         } ?: LocalDate.now()
+        if (parseLive && parsed.repeatFrequency != RepeatFrequency.NONE) {
+            selectedRepeatFrequency = parsed.repeatFrequency
+            selectedRepeatInterval = parsed.repeatInterval
+        }
         if (time == null) {
             // Clear time only, keep the date.
             applyManualDue(
@@ -1321,7 +1401,12 @@ internal fun TaskComposer(
                                     // the delete button takes that space,
                                     // so it stays a filled icon there.
                                     label = if (isNew && effectiveDueAt != null) {
-                                        scheduleChipLabel(effectiveDueAt, effectiveHasDueTime)
+                                        scheduleChipLabel(
+                                            effectiveDueAt,
+                                            effectiveHasDueTime,
+                                            effectiveRepeatFrequency,
+                                            effectiveRepeatInterval,
+                                        )
                                     } else {
                                         null
                                     },
@@ -1338,13 +1423,19 @@ internal fun TaskComposer(
                                     },
                                     contentDescription = "Schedule",
                                     stateDescription = if (effectiveDueAt != null) {
-                                        scheduleChipLabel(effectiveDueAt, effectiveHasDueTime)
+                                        scheduleChipLabel(
+                                            effectiveDueAt,
+                                            effectiveHasDueTime,
+                                            effectiveRepeatFrequency,
+                                            effectiveRepeatInterval,
+                                        )
                                     } else {
                                         "No date"
                                     },
                                     onClick = {
                                         view.tickHaptic()
                                         scheduleTimeMode = false
+                                        scheduleRepeatMode = false
                                         scheduleMenuExpanded = true
                                     },
                                     onLongClick = if (effectiveDueAt != null) {
@@ -1359,9 +1450,16 @@ internal fun TaskComposer(
                                 ScheduleMenu(
                                     expanded = scheduleMenuExpanded,
                                     timeMode = scheduleTimeMode,
+                                    repeatMode = scheduleRepeatMode,
                                     effectiveDueAt = effectiveDueAt,
                                     effectiveHasDueTime = effectiveHasDueTime,
-                                    onDismiss = { scheduleMenuExpanded = false },
+                                    repeatFrequency = effectiveRepeatFrequency,
+                                    repeatInterval = effectiveRepeatInterval,
+                                    onDismiss = {
+                                        scheduleMenuExpanded = false
+                                        scheduleTimeMode = false
+                                        scheduleRepeatMode = false
+                                    },
                                     onPickDate = { date ->
                                         view.tickHaptic()
                                         pickDate(date)
@@ -1376,8 +1474,18 @@ internal fun TaskComposer(
                                         scheduleMenuExpanded = false
                                         showDatePicker = true
                                     },
-                                    onTimeMode = { scheduleTimeMode = true },
-                                    onBackToDates = { scheduleTimeMode = false },
+                                    onTimeMode = {
+                                        scheduleRepeatMode = false
+                                        scheduleTimeMode = true
+                                    },
+                                    onRepeatMode = {
+                                        scheduleTimeMode = false
+                                        scheduleRepeatMode = true
+                                    },
+                                    onBackToDates = {
+                                        scheduleTimeMode = false
+                                        scheduleRepeatMode = false
+                                    },
                                     onPickTime = { time ->
                                         view.tickHaptic()
                                         pickTime(time)
@@ -1388,6 +1496,18 @@ internal fun TaskComposer(
                                         scheduleMenuExpanded = false
                                         scheduleTimeMode = false
                                         showTimePicker = true
+                                    },
+                                    onPickRepeatFrequency = { frequency ->
+                                        view.tickHaptic()
+                                        pickRepeatFrequency(frequency)
+                                        if (frequency == RepeatFrequency.NONE) {
+                                            scheduleRepeatMode = false
+                                            scheduleMenuExpanded = false
+                                        }
+                                    },
+                                    onPickRepeatInterval = { interval ->
+                                        view.tickHaptic()
+                                        pickRepeatInterval(interval)
                                     },
                                 )
                             }
@@ -1816,7 +1936,12 @@ private fun priorityDotColor(priority: Priority): Color {
     }
 }
 
-private fun scheduleChipLabel(dueAt: Long?, hasDueTime: Boolean): String {
+private fun scheduleChipLabel(
+    dueAt: Long?,
+    hasDueTime: Boolean,
+    repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
+    repeatInterval: Int = 1,
+): String {
     if (dueAt == null) return "Schedule"
     val local = Instant.ofEpochMilli(dueAt).atZone(ZoneId.systemDefault())
     val dateLabel = when (local.toLocalDate()) {
@@ -1824,14 +1949,22 @@ private fun scheduleChipLabel(dueAt: Long?, hasDueTime: Boolean): String {
         LocalDate.now().plusDays(1) -> "Tmrw"
         else -> local.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
     }
-    if (!hasDueTime) return dateLabel
-    val timeLabel = local.format(
-        DateTimeFormatter.ofPattern(
-            if (local.minute == 0) "ha" else "h:mma",
-            Locale.getDefault(),
-        ),
-    ).lowercase(Locale.getDefault())
-    return "$dateLabel $timeLabel"
+    val base = if (!hasDueTime) {
+        dateLabel
+    } else {
+        val timeLabel = local.format(
+            DateTimeFormatter.ofPattern(
+                if (local.minute == 0) "ha" else "h:mma",
+                Locale.getDefault(),
+            ),
+        ).lowercase(Locale.getDefault())
+        "$dateLabel $timeLabel"
+    }
+    return if (repeatFrequency != RepeatFrequency.NONE) {
+        "$base · ${formatRepeatLabel(repeatFrequency, repeatInterval)}"
+    } else {
+        base
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -2059,17 +2192,24 @@ private fun SegmentedMenuItem(
 private fun ScheduleMenu(
     expanded: Boolean,
     timeMode: Boolean,
+    repeatMode: Boolean,
     effectiveDueAt: Long?,
     effectiveHasDueTime: Boolean,
+    repeatFrequency: RepeatFrequency,
+    repeatInterval: Int,
     onDismiss: () -> Unit,
     onPickDate: (LocalDate) -> Unit,
     onNoDate: () -> Unit,
     onChooseDate: () -> Unit,
     onTimeMode: () -> Unit,
+    onRepeatMode: () -> Unit,
     onBackToDates: () -> Unit,
     onPickTime: (LocalTime?) -> Unit,
     onCustomTime: () -> Unit,
+    onPickRepeatFrequency: (RepeatFrequency) -> Unit,
+    onPickRepeatInterval: (Int) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
     val selectedDate = effectiveDueAt?.let {
         Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -2085,86 +2225,199 @@ private fun ScheduleMenu(
     fun trailing(date: LocalDate): String = date.format(dateFormatter)
 
     SegmentedMenu(expanded = expanded, onDismiss = onDismiss) {
-        if (!timeMode) {
-            val weekend = today.with(DayOfWeek.SATURDAY).let {
-                if (it.isBefore(today)) it.plusWeeks(1) else it
-            }
-            listOf(
-                "Today" to today,
-                "Tomorrow" to today.plusDays(1),
-                "This Weekend" to weekend,
-                "Next Week" to today.plusWeeks(1),
-            ).forEachIndexed { index, (label, date) ->
+        when {
+            timeMode -> {
                 SegmentedMenuItem(
-                    position = if (index == 0) MenuItemPosition.FIRST else MenuItemPosition.MIDDLE,
-                    label = label,
-                    icon = Icons.Rounded.CalendarMonth,
-                    trailing = trailing(date),
-                    selected = selectedDate == date,
-                    onClick = { onPickDate(date) },
+                    position = MenuItemPosition.FIRST,
+                    label = "Back",
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    onClick = onBackToDates,
                 )
-            }
-            SegmentedMenuItem(
-                position = MenuItemPosition.MIDDLE,
-                label = "Choose date…",
-                icon = Icons.Rounded.CalendarMonth,
-                onClick = onChooseDate,
-            )
-            SegmentedMenuItem(
-                position = MenuItemPosition.LAST,
-                label = if (effectiveHasDueTime) "Change time" else "Add time",
-                icon = Icons.Rounded.Schedule,
-                trailing = selectedTime?.format(
-                    DateTimeFormatter.ofPattern("h:mma", Locale.getDefault()),
-                )?.lowercase(Locale.getDefault()),
-                onClick = onTimeMode,
-            )
-            if (effectiveDueAt != null) {
-                Spacer(modifier = Modifier.height(6.dp))
+                listOf(
+                    "Morning" to LocalTime.of(9, 0),
+                    "Afternoon" to LocalTime.of(15, 0),
+                    "Evening" to LocalTime.of(18, 0),
+                ).forEachIndexed { _, (label, time) ->
+                    SegmentedMenuItem(
+                        position = MenuItemPosition.MIDDLE,
+                        label = label,
+                        icon = Icons.Rounded.Schedule,
+                        trailing = time.format(
+                            DateTimeFormatter.ofPattern("ha", Locale.getDefault()),
+                        ).lowercase(Locale.getDefault()),
+                        selected = selectedTime == time,
+                        onClick = { onPickTime(time) },
+                    )
+                }
                 SegmentedMenuItem(
-                    label = "No date",
-                    icon = Icons.Rounded.Close,
-                    destructive = true,
-                    onClick = onNoDate,
+                    position = MenuItemPosition.LAST,
+                    label = "Custom time…",
+                    icon = Icons.Rounded.Schedule,
+                    onClick = onCustomTime,
                 )
+                if (effectiveHasDueTime) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SegmentedMenuItem(
+                        label = "Clear time",
+                        icon = Icons.Rounded.Close,
+                        destructive = true,
+                        onClick = { onPickTime(null) },
+                    )
+                }
             }
-        } else {
-            SegmentedMenuItem(
-                position = MenuItemPosition.FIRST,
-                label = "Back",
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                onClick = onBackToDates,
-            )
-            listOf(
-                "Morning" to LocalTime.of(9, 0),
-                "Afternoon" to LocalTime.of(15, 0),
-                "Evening" to LocalTime.of(18, 0),
-            ).forEachIndexed { _, (label, time) ->
+            repeatMode -> {
+                SegmentedMenuItem(
+                    position = MenuItemPosition.FIRST,
+                    label = "Back",
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    onClick = onBackToDates,
+                )
+                val options = listOf(
+                    RepeatFrequency.NONE to "None",
+                    RepeatFrequency.DAILY to "Daily",
+                    RepeatFrequency.WEEKLY to "Weekly",
+                    RepeatFrequency.MONTHLY to "Monthly",
+                    RepeatFrequency.YEARLY to "Yearly",
+                )
+                options.forEachIndexed { index, (option, label) ->
+                    val isLast = index == options.lastIndex && repeatFrequency == RepeatFrequency.NONE
+                    SegmentedMenuItem(
+                        position = if (isLast) MenuItemPosition.LAST else MenuItemPosition.MIDDLE,
+                        label = label,
+                        icon = Icons.Rounded.Repeat,
+                        selected = repeatFrequency == option,
+                        onClick = { onPickRepeatFrequency(option) },
+                    )
+                }
+                if (repeatFrequency != RepeatFrequency.NONE) {
+                    val safeInterval = normalizeRepeatInterval(repeatInterval)
+                    val unitLabel = when (repeatFrequency) {
+                        RepeatFrequency.NONE -> ""
+                        RepeatFrequency.DAILY -> if (safeInterval == 1) "day" else "days"
+                        RepeatFrequency.WEEKLY -> if (safeInterval == 1) "week" else "weeks"
+                        RepeatFrequency.MONTHLY -> if (safeInterval == 1) "month" else "months"
+                        RepeatFrequency.YEARLY -> if (safeInterval == 1) "year" else "years"
+                    }
+                    Surface(
+                        shape = menuItemShape(MenuItemPosition.LAST),
+                        color = colors.surfaceContainerHigh,
+                        contentColor = colors.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    onPickRepeatInterval(
+                                        (safeInterval - 1).coerceAtLeast(MIN_REPEAT_INTERVAL),
+                                    )
+                                },
+                                enabled = safeInterval > MIN_REPEAT_INTERVAL,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Remove,
+                                    contentDescription = "Decrease repeat interval",
+                                    tint = if (safeInterval > MIN_REPEAT_INTERVAL) {
+                                        colors.primary
+                                    } else {
+                                        colors.onSurfaceVariant.copy(alpha = 0.4f)
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Text(
+                                "Every $safeInterval $unitLabel",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                            IconButton(
+                                onClick = {
+                                    onPickRepeatInterval(
+                                        (safeInterval + 1).coerceAtMost(MAX_REPEAT_INTERVAL),
+                                    )
+                                },
+                                enabled = safeInterval < MAX_REPEAT_INTERVAL,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Add,
+                                    contentDescription = "Increase repeat interval",
+                                    tint = if (safeInterval < MAX_REPEAT_INTERVAL) {
+                                        colors.primary
+                                    } else {
+                                        colors.onSurfaceVariant.copy(alpha = 0.4f)
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                val weekend = today.with(DayOfWeek.SATURDAY).let {
+                    if (it.isBefore(today)) it.plusWeeks(1) else it
+                }
+                listOf(
+                    "Today" to today,
+                    "Tomorrow" to today.plusDays(1),
+                    "This Weekend" to weekend,
+                    "Next Week" to today.plusWeeks(1),
+                ).forEachIndexed { index, (label, date) ->
+                    SegmentedMenuItem(
+                        position = if (index == 0) MenuItemPosition.FIRST else MenuItemPosition.MIDDLE,
+                        label = label,
+                        icon = Icons.Rounded.CalendarMonth,
+                        trailing = trailing(date),
+                        selected = selectedDate == date,
+                        onClick = { onPickDate(date) },
+                    )
+                }
                 SegmentedMenuItem(
                     position = MenuItemPosition.MIDDLE,
-                    label = label,
-                    icon = Icons.Rounded.Schedule,
-                    trailing = time.format(
-                        DateTimeFormatter.ofPattern("ha", Locale.getDefault()),
-                    ).lowercase(Locale.getDefault()),
-                    selected = selectedTime == time,
-                    onClick = { onPickTime(time) },
+                    label = "Choose date…",
+                    icon = Icons.Rounded.CalendarMonth,
+                    onClick = onChooseDate,
                 )
-            }
-            SegmentedMenuItem(
-                position = MenuItemPosition.LAST,
-                label = "Custom time…",
-                icon = Icons.Rounded.Schedule,
-                onClick = onCustomTime,
-            )
-            if (effectiveHasDueTime) {
-                Spacer(modifier = Modifier.height(6.dp))
                 SegmentedMenuItem(
-                    label = "Clear time",
-                    icon = Icons.Rounded.Close,
-                    destructive = true,
-                    onClick = { onPickTime(null) },
+                    position = MenuItemPosition.MIDDLE,
+                    label = if (effectiveHasDueTime) "Change time" else "Add time",
+                    icon = Icons.Rounded.Schedule,
+                    trailing = selectedTime?.format(
+                        DateTimeFormatter.ofPattern("h:mma", Locale.getDefault()),
+                    )?.lowercase(Locale.getDefault()),
+                    onClick = onTimeMode,
                 )
+                SegmentedMenuItem(
+                    position = MenuItemPosition.LAST,
+                    label = "Repeat",
+                    icon = Icons.Rounded.Repeat,
+                    trailing = if (repeatFrequency != RepeatFrequency.NONE) {
+                        formatRepeatLabel(repeatFrequency, repeatInterval)
+                    } else {
+                        null
+                    },
+                    selected = repeatFrequency != RepeatFrequency.NONE,
+                    onClick = onRepeatMode,
+                )
+                if (effectiveDueAt != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SegmentedMenuItem(
+                        label = "No date",
+                        icon = Icons.Rounded.Close,
+                        destructive = true,
+                        onClick = onNoDate,
+                    )
+                }
             }
         }
     }

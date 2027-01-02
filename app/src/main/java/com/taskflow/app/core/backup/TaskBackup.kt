@@ -1,12 +1,16 @@
 package com.taskflow.app.core.backup
 
 import com.taskflow.app.core.data.Priority
+import com.taskflow.app.core.data.RepeatFrequency
 import com.taskflow.app.core.data.Task
+import com.taskflow.app.core.data.normalizeRepeatInterval
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-const val BACKUP_FORMAT_VERSION = 1
+// Version 2 adds repeatFrequency and repeatInterval on tasks.
+// Older app versions (v1) reject unknown formatVersion > 1 instead of silently dropping recurrence.
+const val BACKUP_FORMAT_VERSION = 2
 const val BACKUP_MIME_TYPE = "application/json"
 
 fun defaultBackupFileName(date: LocalDate = LocalDate.now()): String =
@@ -25,6 +29,8 @@ data class BackupTask(
     val hasDueTime: Boolean,
     val isCompleted: Boolean,
     val createdAt: Long,
+    val repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
+    val repeatInterval: Int = 1,
 ) {
     fun toTask(idOverride: String = id, categoryOverride: String = category): Task = Task(
         id = idOverride,
@@ -36,6 +42,8 @@ data class BackupTask(
         hasDueTime = hasDueTime,
         isCompleted = isCompleted,
         createdAt = createdAt,
+        repeatFrequency = repeatFrequency,
+        repeatInterval = normalizeRepeatInterval(repeatInterval),
     )
 
     companion object {
@@ -49,6 +57,8 @@ data class BackupTask(
             hasDueTime = task.hasDueTime,
             isCompleted = task.isCompleted,
             createdAt = task.createdAt,
+            repeatFrequency = task.repeatFrequency,
+            repeatInterval = normalizeRepeatInterval(task.repeatInterval),
         )
     }
 }
@@ -93,6 +103,8 @@ private data class TaskSignature(
     val hasDueTime: Boolean,
     val isCompleted: Boolean,
     val createdAt: Long,
+    val repeatFrequency: RepeatFrequency,
+    val repeatInterval: Int,
 )
 
 private fun Task.signature(canonicalCategory: String = category): TaskSignature = TaskSignature(
@@ -104,6 +116,8 @@ private fun Task.signature(canonicalCategory: String = category): TaskSignature 
     hasDueTime = hasDueTime,
     isCompleted = isCompleted,
     createdAt = createdAt,
+    repeatFrequency = repeatFrequency,
+    repeatInterval = normalizeRepeatInterval(repeatInterval),
 )
 
 private fun BackupTask.signature(canonicalCategory: String = category): TaskSignature = TaskSignature(
@@ -115,6 +129,8 @@ private fun BackupTask.signature(canonicalCategory: String = category): TaskSign
     hasDueTime = hasDueTime,
     isCompleted = isCompleted,
     createdAt = createdAt,
+    repeatFrequency = repeatFrequency,
+    repeatInterval = normalizeRepeatInterval(repeatInterval),
 )
 
 object TaskBackupCodec {
@@ -148,6 +164,8 @@ object TaskBackupCodec {
                     "hasDueTime" to task.hasDueTime,
                     "isCompleted" to task.isCompleted,
                     "createdAt" to task.createdAt,
+                    "repeatFrequency" to task.repeatFrequency.name,
+                    "repeatInterval" to normalizeRepeatInterval(task.repeatInterval),
                 )
             },
         )
@@ -234,6 +252,19 @@ object TaskBackupCodec {
         val hasDueTime = obj["hasDueTime"] as? Boolean ?: return null
         val isCompleted = obj["isCompleted"] as? Boolean ?: return null
         val createdAt = obj.requireLong("createdAt") ?: return null
+        val repeatFrequency = if (obj.containsKey("repeatFrequency")) {
+            val freqName = obj.requireNonBlankString("repeatFrequency") ?: return null
+            RepeatFrequency.entries.firstOrNull { it.name == freqName } ?: return null
+        } else {
+            RepeatFrequency.NONE
+        }
+        val repeatInterval = if (obj.containsKey("repeatInterval")) {
+            val rawInterval = obj.requireLong("repeatInterval") ?: return null
+            if (rawInterval < 1L || rawInterval > Int.MAX_VALUE) return null
+            rawInterval.toInt()
+        } else {
+            1
+        }
 
         return BackupTask(
             id = id,
@@ -245,6 +276,8 @@ object TaskBackupCodec {
             hasDueTime = hasDueTime,
             isCompleted = isCompleted,
             createdAt = createdAt,
+            repeatFrequency = repeatFrequency,
+            repeatInterval = repeatInterval,
         )
     }
 

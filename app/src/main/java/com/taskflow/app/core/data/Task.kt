@@ -21,4 +21,6 @@ data class Task(
     val hasDueTime: Boolean = false,
     val isCompleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    val repeatFrequency: RepeatFrequency = RepeatFrequency.NONE,
+    val repeatInterval: Int = 1,
 )

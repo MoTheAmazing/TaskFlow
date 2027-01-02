@@ -278,16 +278,17 @@ fun TaskflowApp(viewModel: TaskViewModel) {
         if (task.isCompleted) {
             viewModel.setCompleted(task, false)
         } else {
-            viewModel.setCompleted(task, true)
-            coroutineScope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = "Task completed",
-                    actionLabel = "Undo",
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Short,
-                )
-                if (result == SnackbarResult.ActionPerformed) {
-                    viewModel.setCompleted(task, false)
+            viewModel.completeTask(task) { spawned ->
+                coroutineScope.launch {
+                    val result = snackbarHostState.showSnackbar(
+                        message = if (spawned != null) "Task completed · Next scheduled" else "Task completed",
+                        actionLabel = "Undo",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.undoComplete(task, spawned)
+                    }
                 }
             }
         }
@@ -982,8 +983,18 @@ fun TaskflowApp(viewModel: TaskViewModel) {
                     editingTask?.let(deleteTask)
                     showComposer.value = false
                 },
-                onSave = { title, description, category, priority, dueAt, hasDueTime ->
-                    viewModel.save(editingTask?.id, title, description, category, priority, dueAt, hasDueTime)
+                onSave = { title, description, category, priority, dueAt, hasDueTime, repeatFrequency, repeatInterval ->
+                    viewModel.save(
+                        editingTask?.id,
+                        title,
+                        description,
+                        category,
+                        priority,
+                        dueAt,
+                        hasDueTime,
+                        repeatFrequency,
+                        repeatInterval,
+                    )
                     if (dueAt != null && taskRemindersEnabled) {
                         (context as? MainActivity)?.requestReminderPermissionIfNeeded()
                     }
